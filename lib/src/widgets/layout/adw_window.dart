@@ -8,6 +8,7 @@ import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../navigation/adw_navigation_split_view.dart';
+import '../overlays/adw_toast.dart';
 import 'adw_application.dart';
 
 /// Window edge identifiers for native border resize operations.
@@ -572,6 +573,10 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
           ),
         );
       }
+    }
+
+    if (AdwToastOverlay.maybeOf(context) == null) {
+      windowContent = AdwToastOverlay(child: windowContent);
     }
 
     final Widget windowContentWithResizers = isMobile

@@ -189,6 +189,7 @@ class _AdwButtonState extends State<AdwButton> {
   bool _isHovered = false;
   bool _isPressed = false;
   bool _isFocused = false;
+  bool _focusedByPointer = false;
   final FocusNode _focusNode = FocusNode(debugLabel: 'AdwButton');
 
   bool get _isEnabled => widget.onPressed != null;
@@ -351,8 +352,12 @@ class _AdwButtonState extends State<AdwButton> {
           }
         },
         onShowFocusHighlight: (focused) {
-          if (_isFocused != focused) {
-            setState(() => _isFocused = focused);
+          if (!focused) {
+            _focusedByPointer = false;
+          }
+          final showRing = focused && !_focusedByPointer;
+          if (_isFocused != showRing) {
+            setState(() => _isFocused = showRing);
           }
         },
         actions: _isEnabled
@@ -378,6 +383,8 @@ class _AdwButtonState extends State<AdwButton> {
         },
         onTap: _isEnabled
             ? () {
+                _focusedByPointer = true;
+                if (_isFocused) setState(() => _isFocused = false);
                 _focusNode.requestFocus();
                 widget.onPressed?.call();
               }
