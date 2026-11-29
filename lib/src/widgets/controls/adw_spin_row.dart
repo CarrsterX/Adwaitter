@@ -151,10 +151,10 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
     super.dispose();
   }
 
-  void _increment() {
+  void _increment({bool unfocus = false}) {
     if (_focusNode.hasFocus) {
       _commitText();
-      _focusNode.unfocus();
+      if (unfocus) _focusNode.unfocus();
     }
     final next = (widget.value + widget.step).clamp(widget.min, widget.max);
     if (next != widget.value) {
@@ -162,10 +162,10 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
     }
   }
 
-  void _decrement() {
+  void _decrement({bool unfocus = false}) {
     if (_focusNode.hasFocus) {
       _commitText();
-      _focusNode.unfocus();
+      if (unfocus) _focusNode.unfocus();
     }
     final next = (widget.value - widget.step).clamp(widget.min, widget.max);
     if (next != widget.value) {
@@ -305,13 +305,13 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
                       _SpinButton(
                         isIncrement: false,
                         enabled: canDecrement,
-                        onPressed: _decrement,
+                        onPressed: () => _decrement(unfocus: true),
                       ),
                       const SizedBox(width: 10),
                       _SpinButton(
                         isIncrement: true,
                         enabled: canIncrement,
-                        onPressed: _increment,
+                        onPressed: () => _increment(unfocus: true),
                       ),
                     ],
                   ),
