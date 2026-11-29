@@ -1,3 +1,8 @@
+## 1.0.0-alpha.14
+
+* **Zero Idle CPU & Linux CSD Alignment**: Removed redundant Flutter-side Linux shadow padding in `AdwApplication` (delegating shadow extents to native GTK3 CSD), gated hidden/minimized windows and inactive tabs/search bars/preferences pages with `TickerMode`, and paused text cursors when the window is inactive.
+* **Animation, Scrolling & Resize Performance**: Eliminated per-frame widget rebuilds in `AdwSpinner`, `AdwProgressBar`, and `AdwOverscrollIndicator`, stabilized `AdwNavigationSplitViewScope` callbacks to prevent full sidebar rebuilds during window resize, guarded `AdwScrollbar` metrics updates, and added `RepaintBoundary` isolation across panes, cursors, and animated widgets.
+
 ## 1.0.0-alpha.13
 
 * **Window-Level Toast Overlay**: `AdwWindow` now automatically provides a window-level `AdwToastOverlay` when no ancestor overlay exists, ensuring toasts persist across page navigation.
