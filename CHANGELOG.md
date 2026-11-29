@@ -1,3 +1,9 @@
+## 1.0.0-alpha.13
+
+* **Window-Level Toast Overlay**: `AdwWindow` now automatically provides a window-level `AdwToastOverlay` when no ancestor overlay exists, ensuring toasts persist across page navigation.
+* **Android Keyboard & `AdwSpinRow` Fix**: Kept `AdwBottomInsetConsumer` and `AdwToolbarView`'s `_BottomInsetPadding` unconditionally mounted when `inset == 0` so opening the Android virtual keyboard never remounts pages or drops focus; migrated `AdwSpinRow` to `AdwEditableText` + `TextFieldTapRegion` with fixed-width input.
+* **Focus Ring Consistency**: Suppressed the blue `:focus-visible` ring on pointer taps in `AdwButton` (ring now appears only on keyboard navigation).
+
 ## 1.0.0-alpha.12
 
 * **Mobile Web & Adaptive Dialogs**: Kept `AdwDialog` in centered floating mode on wide mobile landscape viewports (`width >= 540`) instead of covering the sidebar as a bottom sheet.
