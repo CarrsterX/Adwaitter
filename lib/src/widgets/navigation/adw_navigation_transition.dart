@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -318,6 +319,11 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   bool _trackpadActive = false;
   bool _trackpadBlockedByCarousel = false;
   VelocityTracker? _trackpadVelocityTracker;
+  double _webScrollAccumulatedDx = 0.0;
+  bool _webScrollActive = false;
+  double _webScrollTotalDx = 0.0;
+  Timer? _webScrollIdleTimer;
+  VelocityTracker? _webScrollVelocityTracker;
 
   bool get _recentlyPoppedInteractively {
     if (!kIsWeb) return false;
@@ -334,6 +340,8 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   @override
   void dispose() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
     if (_hasActiveUserGesture) {
       final nav = widget.route.navigator;
       _hasActiveUserGesture = false;
@@ -662,6 +670,84 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     _endGesture(velocityDx, effectiveDistance);
   }
 
+  // --- Web two-finger trackpad horizontal scroll support (PointerScrollEvent) ---
+
+  static const double _webScrollSensitivity = 0.22;
+  static const double _webScrollMaxStep = 40.0;
+  static const Duration _webScrollIdleTimeout = Duration(milliseconds: 160);
+
+  void _handleWebPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    if (_trackpadActive) return;
+    if (!_canInteractivePop && !_webScrollActive) return;
+
+    final double rawDx = event.scrollDelta.dx;
+    final double rawDy = event.scrollDelta.dy;
+    if (rawDx == 0.0) return;
+
+    if (!_webScrollActive) {
+      if (rawDx.abs() <= rawDy.abs()) return;
+      if (AdwCarousel.shouldBlockParentSwipeBack(event.position)) return;
+    }
+
+    // With natural scrolling, swiping two fingers right produces negative dx.
+    final double dx = -rawDx;
+    _webScrollAccumulatedDx += dx;
+
+    if (!_webScrollActive) {
+      if (_webScrollAccumulatedDx < 0.0) {
+        _webScrollAccumulatedDx = 0.0;
+        return;
+      }
+      if (_webScrollAccumulatedDx > 14.0) {
+        _webScrollActive = true;
+        _webScrollTotalDx = 0.0;
+        _webScrollVelocityTracker =
+            VelocityTracker.withKind(PointerDeviceKind.trackpad)
+              ..addPosition(event.timeStamp, Offset.zero);
+        _startGesture();
+      } else {
+        _webScrollIdleTimer?.cancel();
+        _webScrollIdleTimer = Timer(_webScrollIdleTimeout, () {
+          _webScrollAccumulatedDx = 0.0;
+        });
+        return;
+      }
+    }
+
+    final double scaledDx =
+        (dx * _webScrollSensitivity).clamp(-_webScrollMaxStep, _webScrollMaxStep);
+    _webScrollTotalDx += scaledDx;
+    _webScrollVelocityTracker?.addPosition(
+      event.timeStamp,
+      Offset(_webScrollTotalDx, 0.0),
+    );
+    final double effectiveDistance =
+        math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
+    _updateGestureDelta(scaledDx, effectiveDistance);
+
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = Timer(
+      _webScrollIdleTimeout,
+      _finishWebScrollGesture,
+    );
+  }
+
+  void _finishWebScrollGesture() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
+    _webScrollAccumulatedDx = 0.0;
+    final tracker = _webScrollVelocityTracker;
+    _webScrollVelocityTracker = null;
+    if (!_webScrollActive) return;
+    _webScrollActive = false;
+    final double effectiveDistance =
+        math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
+    final double velocityDx =
+        tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    _endGesture(velocityDx, effectiveDistance);
+  }
+
   @override
   Widget build(BuildContext context) {
     final platform = defaultTargetPlatform;
@@ -680,6 +766,8 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
     return Listener(
       behavior: HitTestBehavior.translucent,
+      onPointerSignal:
+          (kIsWeb && allowTrackpadSwipe) ? _handleWebPointerSignal : null,
       onPointerPanZoomStart:
           allowTrackpadSwipe ? _handlePointerPanZoomStart : null,
       onPointerPanZoomUpdate:
