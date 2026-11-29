@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/adw_colors.dart';
 import '../theme/adw_theme.dart';
 import '../widgets/layout/adw_sub_window.dart';
+import '../widgets/layout/adw_window.dart';
 import '../widgets/overlays/adw_popover.dart';
 
 /// Marker widget wrapping an input container (e.g. [AdwEntry], [AdwEntryRow],
@@ -2118,7 +2119,7 @@ class AdwEditableText extends StatefulWidget {
   final bool obscureText;
   final bool readOnly;
   final double cursorWidth;
-  final bool cursorOpacityAnimates;
+  final bool? cursorOpacityAnimates;
   final bool showCursor;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
@@ -2141,7 +2142,7 @@ class AdwEditableText extends StatefulWidget {
     this.obscureText = false,
     this.readOnly = false,
     this.cursorWidth = 1.5,
-    this.cursorOpacityAnimates = true,
+    this.cursorOpacityAnimates,
     this.showCursor = true,
     this.textAlign = TextAlign.start,
     this.keyboardType,
@@ -2234,6 +2235,11 @@ class _AdwEditableTextState extends State<AdwEditableText>
   @override
   Widget build(BuildContext context) {
     final hasOverlay = Overlay.maybeOf(context) != null;
+    final bool isWindowActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
+    final bool effectiveCursorOpacityAnimates = widget.cursorOpacityAnimates ??
+        (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.iOS ||
+                defaultTargetPlatform == TargetPlatform.android));
     return TextFieldTapRegion(
       child: Listener(
         behavior: HitTestBehavior.translucent,
@@ -2242,17 +2248,18 @@ class _AdwEditableTextState extends State<AdwEditableText>
         },
         child: _selectionGestureDetectorBuilder.buildGestureDetector(
           behavior: HitTestBehavior.translucent,
-          child: EditableText(
-            key: editableTextKey,
-            controller: widget.controller,
-            focusNode: widget.focusNode,
-            style: widget.style,
-            cursorColor: widget.cursorColor,
-            backgroundCursorColor: widget.backgroundCursorColor,
-            selectionColor: widget.selectionColor,
-            cursorWidth: widget.cursorWidth,
-            cursorOpacityAnimates: widget.cursorOpacityAnimates,
-            showCursor: widget.showCursor,
+          child: RepaintBoundary(
+            child: EditableText(
+              key: editableTextKey,
+              controller: widget.controller,
+              focusNode: widget.focusNode,
+              style: widget.style,
+              cursorColor: widget.cursorColor,
+              backgroundCursorColor: widget.backgroundCursorColor,
+              selectionColor: widget.selectionColor,
+              cursorWidth: widget.cursorWidth,
+              cursorOpacityAnimates: effectiveCursorOpacityAnimates,
+              showCursor: widget.showCursor && isWindowActive,
             showSelectionHandles: _showSelectionHandles,
             onSelectionChanged: _handleSelectionChanged,
             onSelectionHandleTapped: _handleSelectionHandleTapped,
@@ -2289,7 +2296,8 @@ class _AdwEditableTextState extends State<AdwEditableText>
                   }
                   widget.onTapOutside!(event);
                 },
-        ),
+            ),
+          ),
         ),
       ),
     );

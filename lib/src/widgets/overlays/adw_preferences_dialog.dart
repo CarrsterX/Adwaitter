@@ -672,14 +672,20 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
               body = IndexedStack(
                 index: _currentIndex,
                 children: [
-                  for (final page in _dialog.pages)
-                    AdwPreferencesPage(
-                      description: page.description,
-                      banner: page.banner,
-                      padding: page.padding,
-                      maxWidth: page.maxWidth,
-                      groupSpacing: page.groupSpacing,
-                      children: page.children,
+                  for (int i = 0; i < _dialog.pages.length; i++)
+                    TickerMode(
+                      enabled: i == _currentIndex,
+                      child: ExcludeFocus(
+                        excluding: i != _currentIndex,
+                        child: AdwPreferencesPage(
+                          description: _dialog.pages[i].description,
+                          banner: _dialog.pages[i].banner,
+                          padding: _dialog.pages[i].padding,
+                          maxWidth: _dialog.pages[i].maxWidth,
+                          groupSpacing: _dialog.pages[i].groupSpacing,
+                          children: _dialog.pages[i].children,
+                        ),
+                      ),
                     ),
                 ],
               );

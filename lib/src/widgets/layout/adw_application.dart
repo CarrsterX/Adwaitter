@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart'
@@ -323,7 +321,6 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
           builder: (context, radius, navChild) {
             return _AdwWindowShadowFrame(
               radius: radius,
-              isDark: defaultTheme.colors.isDark,
               child: navChild ?? const SizedBox.shrink(),
             );
           },
@@ -541,7 +538,6 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
           builder: (context, radius, navChild) {
             return _AdwWindowShadowFrame(
               radius: radius,
-              isDark: widget.theme.colors.isDark,
               child: navChild ?? const SizedBox.shrink(),
             );
           },
@@ -650,20 +646,15 @@ class AdwWindowShapeScope extends InheritedWidget {
   }
 }
 
-/// Renders the transparent Linux CSD shadow margin and Libadwaita drop shadow
-/// outside the rounded [ClipRRect] using a shared tiny 9-slice GPU texture
-/// (matching GTK4/GSK `GskOutsetShadowNode`) instead of full-window blur
-/// offscreen buffers, saving tens of megabytes of VRAM across windows.
+/// Clips the root window subtree to the active [BorderRadius] and isolates it
+/// in a [RepaintBoundary] on Linux, where native GTK3 CSD (`decoration`) paints
+/// the drop shadow and communicates exact shadow extents to the compositor.
 class _AdwWindowShadowFrame extends StatelessWidget {
-  static const double linuxShadowMargin = 24.0;
-
   final BorderRadius radius;
-  final bool isDark;
   final Widget child;
 
   const _AdwWindowShadowFrame({
     required this.radius,
-    required this.isDark,
     required this.child,
   });
 
@@ -683,102 +674,6 @@ class _AdwWindowShadowFrame extends StatelessWidget {
       return clipped;
     }
 
-    return CustomPaint(
-      painter: _AdwWindowShadowPainter(
-        radius: radius,
-        isDark: isDark,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(linuxShadowMargin),
-        child: clipped,
-      ),
-    );
+    return RepaintBoundary(child: clipped);
   }
-}
-
-/// Shared 144x144 9-slice shadow texture cache (~82 KB VRAM per theme, reused
-/// across main and child windows with zero full-window blur allocations).
-class _AdwNineSliceShadowCache {
-  static const int textureSize = 144;
-  static const double margin = _AdwWindowShadowFrame.linuxShadowMargin;
-  static const Rect centerSlice = Rect.fromLTRB(68, 68, 76, 76);
-
-  static final Map<String, ui.Image> _cache = <String, ui.Image>{};
-
-  static const List<BoxShadow> _darkShadows = AdwColorScheme.subWindowDarkShadows;
-
-  static const List<BoxShadow> _lightShadows = AdwColorScheme.subWindowLightShadows;
-
-  static ui.Image getOrCreate({
-    required BorderRadius radius,
-    required bool isDark,
-  }) {
-    final key = '${isDark ? 'd' : 'l'}:${radius.topLeft.x.toStringAsFixed(1)}';
-    final cached = _cache[key];
-    if (cached != null) return cached;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(
-      recorder,
-      Rect.fromLTWH(0, 0, textureSize.toDouble(), textureSize.toDouble()),
-    );
-    final innerRect = Rect.fromLTWH(
-      margin,
-      margin,
-      textureSize - margin * 2,
-      textureSize - margin * 2,
-    );
-
-    final shadows = isDark ? _darkShadows : _lightShadows;
-    for (final shadow in shadows) {
-      final shadowRect = innerRect
-          .shift(shadow.offset)
-          .inflate(shadow.spreadRadius);
-      final rrect = radius.toRRect(shadowRect);
-      final paint = Paint()..color = shadow.color;
-      if (shadow.blurRadius > 0) {
-        paint.maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          shadow.blurSigma,
-        );
-      }
-      canvas.drawRRect(rrect, paint);
-    }
-
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(textureSize, textureSize);
-    picture.dispose();
-    _cache[key] = image;
-    return image;
-  }
-}
-
-class _AdwWindowShadowPainter extends CustomPainter {
-  final BorderRadius radius;
-  final bool isDark;
-
-  const _AdwWindowShadowPainter({
-    required this.radius,
-    required this.isDark,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-    final image = _AdwNineSliceShadowCache.getOrCreate(
-      radius: radius,
-      isDark: isDark,
-    );
-    final paint = Paint()..filterQuality = FilterQuality.low;
-    canvas.drawImageNine(
-      image,
-      _AdwNineSliceShadowCache.centerSlice,
-      Offset.zero & size,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_AdwWindowShadowPainter oldDelegate) =>
-      oldDelegate.radius != radius || oldDelegate.isDark != isDark;
 }

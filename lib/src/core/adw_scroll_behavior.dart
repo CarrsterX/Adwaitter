@@ -117,11 +117,7 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
     _leadingController = AnimationController(
       vsync: this,
       duration: AdwCurves.normalDuration,
-    )
-      ..addListener(() {
-        setState(() {});
-      })
-      ..addStatusListener((status) {
+    )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed) {
           _leadingIntensity = 0.0;
         }
@@ -130,11 +126,7 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
     _trailingController = AnimationController(
       vsync: this,
       duration: AdwCurves.normalDuration,
-    )
-      ..addListener(() {
-        setState(() {});
-      })
-      ..addStatusListener((status) {
+    )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed) {
           _trailingIntensity = 0.0;
         }
@@ -263,12 +255,10 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
               axis: axisDirectionToAxis(widget.axisDirection),
               color: effectiveColor,
               maxOpacity: maxOpacity,
-              leadingProgress:
-                  Curves.easeOutCubic.transform(_leadingController.value) *
-                      _leadingIntensity,
-              trailingProgress:
-                  Curves.easeOutCubic.transform(_trailingController.value) *
-                      _trailingIntensity,
+              leadingController: _leadingController,
+              trailingController: _trailingController,
+              leadingIntensity: () => _leadingIntensity,
+              trailingIntensity: () => _trailingIntensity,
             ),
             child: widget.child,
           ),
@@ -282,20 +272,31 @@ class _AdwOverscrollPainter extends CustomPainter {
   final Axis axis;
   final Color color;
   final double maxOpacity;
-  final double leadingProgress;
-  final double trailingProgress;
+  final Animation<double> leadingController;
+  final Animation<double> trailingController;
+  final double Function() leadingIntensity;
+  final double Function() trailingIntensity;
 
-  const _AdwOverscrollPainter({
+  _AdwOverscrollPainter({
     required this.axis,
     required this.color,
     required this.maxOpacity,
-    required this.leadingProgress,
-    required this.trailingProgress,
-  });
+    required this.leadingController,
+    required this.trailingController,
+    required this.leadingIntensity,
+    required this.trailingIntensity,
+  }) : super(repaint: Listenable.merge([leadingController, trailingController]));
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+
+    final leadingProgress =
+        Curves.easeOutCubic.transform(leadingController.value) *
+            leadingIntensity();
+    final trailingProgress =
+        Curves.easeOutCubic.transform(trailingController.value) *
+            trailingIntensity();
 
     if (leadingProgress > 0.001) {
       _paintEdgeGlow(canvas, size, isLeading: true, progress: leadingProgress);
@@ -396,7 +397,7 @@ class _AdwOverscrollPainter extends CustomPainter {
     return axis != oldDelegate.axis ||
         color != oldDelegate.color ||
         maxOpacity != oldDelegate.maxOpacity ||
-        leadingProgress != oldDelegate.leadingProgress ||
-        trailingProgress != oldDelegate.trailingProgress;
+        leadingController != oldDelegate.leadingController ||
+        trailingController != oldDelegate.trailingController;
   }
 }

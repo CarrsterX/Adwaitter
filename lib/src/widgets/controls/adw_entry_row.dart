@@ -9,6 +9,7 @@ import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../containers/adw_preferences_group.dart';
+import '../layout/adw_window.dart';
 import 'adw_button.dart';
 
 /// Preference row containing an editable text field (`AdwEntryRow`).
@@ -123,6 +124,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   final FocusNode _focusNode = FocusNode();
   bool _isHovered = false;
   bool _isFocused = false;
+  bool _isWindowActive = true;
 
   bool get _shouldFloat =>
       widget.title == null || _isFocused || _controller.text.isNotEmpty;
@@ -193,10 +195,25 @@ class _AdwEntryRowState extends State<AdwEntryRow>
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool active = AdwWindowScope.maybeOf(context)?.isActive ?? true;
+    if (active != _isWindowActive) {
+      _isWindowActive = active;
+      if (_isWindowActive && _focusNode.hasFocus) {
+        _cursorController.value = 0.0;
+        _cursorController.repeat();
+      } else {
+        _cursorController.stop();
+      }
+    }
+  }
+
   void _handleTextChange() {
     setState(() {});
     _syncLabelAnimation();
-    if (_isFocused) {
+    if (_isFocused && _isWindowActive) {
       _cursorController.value = 0.0;
       _cursorController.repeat();
     }
@@ -208,8 +225,10 @@ class _AdwEntryRowState extends State<AdwEntryRow>
     });
     _syncLabelAnimation();
     if (_focusNode.hasFocus) {
-      _cursorController.value = 0.0;
-      _cursorController.repeat();
+      if (_isWindowActive) {
+        _cursorController.value = 0.0;
+        _cursorController.repeat();
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _focusNode.hasFocus) {
           _editableKey.currentState?.requestKeyboard();
@@ -674,13 +693,16 @@ class _AdwPureEditableText extends StatelessWidget {
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: CustomPaint(
-              painter: _CaretPainter(
-                editableKey: editableKey,
-                controller: controller,
-                focusNode: focusNode,
-                cursorColor: cursorColor,
-                cursorOpacity: cursorOpacity,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _CaretPainter(
+                  editableKey: editableKey,
+                  controller: controller,
+                  focusNode: focusNode,
+                  cursorColor: cursorColor,
+                  cursorOpacity: cursorOpacity,
+                  isWindowActive: AdwWindowScope.maybeOf(context)?.isActive ?? true,
+                ),
               ),
             ),
           ),
@@ -696,6 +718,7 @@ class _CaretPainter extends CustomPainter {
   final FocusNode focusNode;
   final Color cursorColor;
   final Animation<double> cursorOpacity;
+  final bool isWindowActive;
 
   _CaretPainter({
     required this.editableKey,
@@ -703,11 +726,12 @@ class _CaretPainter extends CustomPainter {
     required this.focusNode,
     required this.cursorColor,
     required this.cursorOpacity,
+    required this.isWindowActive,
   }) : super(repaint: cursorOpacity);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!focusNode.hasFocus) return;
+    if (!focusNode.hasFocus || !isWindowActive) return;
     final double opacity = cursorOpacity.value.clamp(0.0, 1.0).toDouble();
     if (opacity <= 0.001) return;
 
@@ -744,7 +768,8 @@ class _CaretPainter extends CustomPainter {
         controller != oldDelegate.controller ||
         focusNode != oldDelegate.focusNode ||
         cursorColor != oldDelegate.cursorColor ||
-        cursorOpacity != oldDelegate.cursorOpacity;
+        cursorOpacity != oldDelegate.cursorOpacity ||
+        isWindowActive != oldDelegate.isWindowActive;
   }
 }
 

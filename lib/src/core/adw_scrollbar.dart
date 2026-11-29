@@ -79,7 +79,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     super.dispose();
   }
 
-  void _updateMetrics(ScrollMetrics metrics) {
+  bool _updateMetrics(ScrollMetrics metrics) {
     final changed = !_hasMetrics ||
         _pixels != metrics.pixels ||
         _minScrollExtent != metrics.minScrollExtent ||
@@ -93,6 +93,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
       _maxScrollExtent = metrics.maxScrollExtent;
       _viewportDimension = metrics.viewportDimension;
     }
+    return changed;
   }
 
   void _scheduleHide() {
@@ -114,8 +115,8 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
   }
 
   bool _handleScrollMetrics(ScrollMetricsNotification notification) {
-    if (notification.depth == 0) {
-      setState(() => _updateMetrics(notification.metrics));
+    if (notification.depth == 0 && _updateMetrics(notification.metrics)) {
+      setState(() {});
     }
     return false;
   }
@@ -249,7 +250,8 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
                   bottom: axis == Axis.vertical ? 6.0 : 2.0,
                   left: axis == Axis.horizontal ? 6.0 : null,
                   right: axis == Axis.vertical ? 2.0 : 6.0,
-                  child: AnimatedOpacity(
+                  child: RepaintBoundary(
+                    child: AnimatedOpacity(
                     opacity: isVisible ? 1.0 : 0.0,
                     duration: isVisible
                         ? animDuration
@@ -395,6 +397,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
                       },
                     ),
                   ),
+                ),
                 ),
             ],
           ),

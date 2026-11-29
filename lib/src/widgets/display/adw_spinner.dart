@@ -129,29 +129,27 @@ class _AdwSpinnerState extends State<AdwSpinner>
         IconTheme.of(context).color ??
         AdwTheme.of(context).colors.windowForeground;
 
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return CustomPaint(
-            painter: _AdwSpinnerPainter(
-              // Linear progress in radians: 2π per SPIN_DURATION_MS.
-              progress: _controller.value * _kNCycles * math.pi * 2,
-              color: resolvedColor,
-            ),
-          );
-        },
+    return RepaintBoundary(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: CustomPaint(
+          willChange: true,
+          painter: _AdwSpinnerPainter(
+            animation: _controller,
+            color: resolvedColor,
+          ),
+        ),
       ),
     );
   }
 }
 
 class _AdwSpinnerPainter extends CustomPainter {
-  const _AdwSpinnerPainter({required this.progress, required this.color});
+  _AdwSpinnerPainter({required this.animation, required this.color})
+      : super(repaint: animation);
 
-  final double progress;
+  final Animation<double> animation;
   final Color color;
 
   @override
@@ -179,7 +177,8 @@ class _AdwSpinnerPainter extends CustomPainter {
     );
 
     // Moving arc, drawn clockwise from `end` to `start`.
-    final baseAngle = progress;
+    // Linear progress in radians: 2π per SPIN_DURATION_MS.
+    final baseAngle = animation.value * _kNCycles * math.pi * 2;
     final startAngle =
         _normalizeAngle(baseAngle + _arcStart(baseAngle) + _kStartAngle);
     final endAngle =
@@ -199,5 +198,5 @@ class _AdwSpinnerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AdwSpinnerPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+      oldDelegate.animation != animation || oldDelegate.color != color;
 }

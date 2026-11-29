@@ -173,6 +173,9 @@ class _ScreenWindowController implements AdwWindowController {
   bool get isTiled => false;
 
   @override
+  bool get isHidden => false;
+
+  @override
   bool get isActive => true;
 
   @override
@@ -415,7 +418,9 @@ class AdwSubWindowManager extends ChangeNotifier {
     } else if (handle._fallbackRoute != null) {
       final route = handle._fallbackRoute!;
       handle._fallbackRoute = null;
-      if (route.isActive) {
+      if (route.isCurrent) {
+        route.navigator?.maybePop();
+      } else if (route.isActive) {
         route.navigator?.removeRoute(route);
       }
     }

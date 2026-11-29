@@ -133,6 +133,8 @@ class AdwNavigationSplitView extends StatefulWidget {
 }
 
 class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
+  static void _noop() {}
+
   final _SlotNotifier _slotNotifier = _SlotNotifier();
   AdwNavigationViewController? _collapsedNavController;
   late bool _preferContentOnCollapse;
@@ -283,8 +285,8 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
 
         return AdwNavigationSplitViewScope(
           isCollapsed: false,
-          showContentPage: () {},
-          showSidebarPage: () {},
+          showContentPage: _noop,
+          showSidebarPage: _noop,
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
             child: Row(
@@ -296,22 +298,24 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerDown: (_) => _preferContentOnCollapse = false,
-                      child: Container(
-                        width: computedSidebarWidth +
-                            (isMobile ? MediaQuery.paddingOf(context).left : 0.0),
-                        decoration: BoxDecoration(
-                          color: effectiveSidebarBg,
-                          border: widget.showBorder
-                              ? Border(
-                                  right: BorderSide(
-                                    color: theme.colors.sidebarBorder,
-                                    width: 1,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: FocusTraversalGroup(
-                          child: wrapPaneSafeArea(widget.sidebar, right: false),
+                      child: RepaintBoundary(
+                        child: Container(
+                          width: computedSidebarWidth +
+                              (isMobile ? MediaQuery.paddingOf(context).left : 0.0),
+                          decoration: BoxDecoration(
+                            color: effectiveSidebarBg,
+                            border: widget.showBorder
+                                ? Border(
+                                    right: BorderSide(
+                                      color: theme.colors.sidebarBorder,
+                                      width: 1,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: FocusTraversalGroup(
+                            child: wrapPaneSafeArea(widget.sidebar, right: false),
+                          ),
                         ),
                       ),
                     ),
@@ -322,10 +326,12 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerDown: (_) => _preferContentOnCollapse = true,
-                      child: Container(
-                        color: theme.colors.windowBackground,
-                        child: FocusTraversalGroup(
-                          child: wrapPaneSafeArea(widget.content, left: false),
+                      child: RepaintBoundary(
+                        child: Container(
+                          color: theme.colors.windowBackground,
+                          child: FocusTraversalGroup(
+                            child: wrapPaneSafeArea(widget.content, left: false),
+                          ),
                         ),
                       ),
                     ),

@@ -120,41 +120,68 @@ class _AdwProgressBarState extends State<AdwProgressBar>
       );
     }
 
-    return ClipRRect(
-      borderRadius: effectiveRadius,
-      child: Container(
+    return RepaintBoundary(
+      child: SizedBox(
+        width: double.infinity,
         height: effectiveHeight,
-        color: effectiveTrack,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final barWidth = width * 0.30;
-            return AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, _) {
-                final t = Curves.easeInOut.transform(_pulseController.value);
-                final left = (width - barWidth) * t;
-                return Stack(
-                  children: [
-                    Positioned(
-                      left: left,
-                      top: 0,
-                      bottom: 0,
-                      width: barWidth,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: effectiveFill,
-                          borderRadius: effectiveRadius,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            );
-          },
+        child: CustomPaint(
+          willChange: true,
+          painter: _AdwIndeterminateProgressPainter(
+            animation: _pulseController,
+            trackColor: effectiveTrack,
+            fillColor: effectiveFill,
+            isOsd: widget.isOsd,
+          ),
         ),
       ),
     );
   }
+}
+
+class _AdwIndeterminateProgressPainter extends CustomPainter {
+  _AdwIndeterminateProgressPainter({
+    required this.animation,
+    required this.trackColor,
+    required this.fillColor,
+    required this.isOsd,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color trackColor;
+  final Color fillColor;
+  final bool isOsd;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final radius = isOsd ? Radius.zero : Radius.circular(size.height / 2);
+    final trackRect = Offset.zero & size;
+    final trackPaint = Paint()..color = trackColor;
+
+    if (isOsd) {
+      canvas.drawRect(trackRect, trackPaint);
+    } else {
+      canvas.drawRRect(RRect.fromRectAndRadius(trackRect, radius), trackPaint);
+    }
+
+    final barWidth = size.width * 0.30;
+    final t = Curves.easeInOut.transform(animation.value);
+    final left = (size.width - barWidth) * t;
+    final fillRect = Rect.fromLTWH(left, 0, barWidth, size.height);
+    final fillPaint = Paint()..color = fillColor;
+
+    if (isOsd) {
+      canvas.drawRect(fillRect, fillPaint);
+    } else {
+      canvas.drawRRect(RRect.fromRectAndRadius(fillRect, radius), fillPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AdwIndeterminateProgressPainter oldDelegate) =>
+      oldDelegate.animation != animation ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.isOsd != isOsd;
 }

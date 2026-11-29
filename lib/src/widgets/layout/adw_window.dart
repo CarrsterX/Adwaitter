@@ -47,6 +47,7 @@ abstract class AdwWindowController {
   bool get isMaximized;
   bool get isFullscreen => false;
   bool get isTiled => false;
+  bool get isHidden => false;
   bool get isActive;
   ValueListenable<bool>? get activeListenable;
   Listenable? get windowStateListenable => null;
@@ -72,11 +73,13 @@ class AdwNativeWindowController implements AdwWindowController {
   final ValueNotifier<bool> _maximizedNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _fullscreenNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _tiledNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _hiddenNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _activeNotifier = ValueNotifier<bool>(true);
   late final Listenable _stateListenable = Listenable.merge([
     _maximizedNotifier,
     _fullscreenNotifier,
     _tiledNotifier,
+    _hiddenNotifier,
   ]);
 
   AdwNativeWindowController({
@@ -95,6 +98,7 @@ class AdwNativeWindowController implements AdwWindowController {
     _maximizedNotifier.dispose();
     _fullscreenNotifier.dispose();
     _tiledNotifier.dispose();
+    _hiddenNotifier.dispose();
     _activeNotifier.dispose();
   }
 
@@ -177,9 +181,11 @@ class AdwNativeWindowController implements AdwWindowController {
             final isMax = map['isMaximized'] as bool?;
             final isFull = map['isFullscreen'] as bool?;
             final isTiled = map['isTiled'] as bool?;
+            final isHidden = map['isHidden'] as bool?;
             if (isMax != null) target._maximizedNotifier.value = isMax;
             if (isFull != null) target._fullscreenNotifier.value = isFull;
             if (isTiled != null) target._tiledNotifier.value = isTiled;
+            if (isHidden != null) target._hiddenNotifier.value = isHidden;
           }
         }
       }
@@ -218,6 +224,9 @@ class AdwNativeWindowController implements AdwWindowController {
 
   @override
   bool get isTiled => _tiledNotifier.value;
+
+  @override
+  bool get isHidden => _hiddenNotifier.value;
 
   @override
   bool get isActive => _activeNotifier.value;
@@ -420,6 +429,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   static const MethodChannel _styleChannel = MethodChannel('libadwaitter/style');
   late final AdwWindowController _effectiveController;
   bool _isActive = true;
+  bool _isAppHidden = false;
   bool _isAndroidDesktopWindow = false;
 
   @override
@@ -473,9 +483,16 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Fallback backdrop detection for platforms without native GTK focus bridge
-    if (_effectiveController.activeListenable == null && mounted) {
-      setState(() => _isActive = state == AppLifecycleState.resumed);
+    final bool hidden =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    final bool updateActive = _effectiveController.activeListenable == null;
+    if (mounted && (hidden != _isAppHidden || updateActive)) {
+      setState(() {
+        _isAppHidden = hidden;
+        if (updateActive) {
+          _isActive = state == AppLifecycleState.resumed;
+        }
+      });
     }
   }
 
@@ -587,8 +604,71 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
             child: windowContent,
           );
 
-    return AdwWindowScope(
-      controller: _effectiveController,
+    final Widget windowBodyStack = Stack(
+      children: [
+        windowContentWithResizers,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: (isMobile && !_isAndroidDesktopWindow
+                  ? MediaQuery.paddingOf(context).top
+                  : 0.0) +
+              AdwMetrics.headerBarHeight,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: AdwWindow.develMode,
+              builder: (context, globalDevel, _) {
+                if (!globalDevel && !widget.isDevel) {
+                  return const SizedBox.shrink();
+                }
+                return CustomPaint(
+                  painter: _AdwDevelStripesPainter(
+                    color: theme.colors.headerBarForeground,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        if (widget.showBorder &&
+            !isSquareCorners &&
+            (theme.colors.isDark || theme.colors.isHighContrast))
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  border: Border.all(
+                    color: theme.colors.windowInnerBorder,
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedContainer(
+              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+              color: effectiveIsActive
+                  ? const Color(0x00000000)
+                  : theme.colors.windowBackdropOverlayColor,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    // Avoid a redundant full-window anti-aliased ClipRRect when AdwApplication
+    // (_AdwWindowShadowFrame) already clips the window to the exact borderRadius.
+    final bool needsInnerClip =
+        shapeScope == null && borderRadius != BorderRadius.zero;
+
+    return TickerMode(
+      enabled: !_effectiveController.isHidden && !_isAppHidden,
+      child: AdwWindowScope(
+        controller: _effectiveController,
       isMaximized: effectiveIsMaximized,
       isActive: effectiveIsActive,
       isDevel: widget.isDevel,
@@ -606,66 +686,15 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
               : null,
           boxShadow: shadows,
         ),
-        child: ClipRRect(
-          borderRadius: borderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              windowContentWithResizers,
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: (isMobile && !_isAndroidDesktopWindow
-                        ? MediaQuery.paddingOf(context).top
-                        : 0.0) +
-                    AdwMetrics.headerBarHeight,
-                child: IgnorePointer(
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: AdwWindow.develMode,
-                    builder: (context, globalDevel, _) {
-                      if (!globalDevel && !widget.isDevel) {
-                        return const SizedBox.shrink();
-                      }
-                      return CustomPaint(
-                        painter: _AdwDevelStripesPainter(
-                          color: theme.colors.headerBarForeground,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              if (widget.showBorder &&
-                  !isSquareCorners &&
-                  (theme.colors.isDark || theme.colors.isHighContrast))
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: borderRadius,
-                        border: Border.all(
-                          color: theme.colors.windowInnerBorder,
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedContainer(
-                    duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                    color: effectiveIsActive
-                        ? const Color(0x00000000)
-                        : theme.colors.windowBackdropOverlayColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: needsInnerClip
+            ? ClipRRect(
+                borderRadius: borderRadius,
+                clipBehavior: Clip.antiAlias,
+                child: windowBodyStack,
+              )
+            : windowBodyStack,
       ),
+    ),
     );
   }
 }
@@ -823,6 +852,8 @@ class _NoopWindowController implements AdwWindowController {
   bool get isFullscreen => false;
   @override
   bool get isTiled => false;
+  @override
+  bool get isHidden => false;
   @override
   bool get isActive => true;
   @override

@@ -459,22 +459,28 @@ Offset _shadowAnchorOffset(
 
 class _AdwPopoverPlacement {
   double? arrowCenterX;
+  bool _disposed = false;
   final ValueNotifier<AdwPopoverArrowSide?> resolvedArrowSide =
       ValueNotifier<AdwPopoverArrowSide?>(null);
   final _ArrowRepaintNotifier arrowRepaint = _ArrowRepaintNotifier();
 
   void updateArrowSide(AdwPopoverArrowSide? side) {
-    if (resolvedArrowSide.value == side) return;
+    if (_disposed || resolvedArrowSide.value == side) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      resolvedArrowSide.value = side;
+      if (!_disposed) {
+        resolvedArrowSide.value = side;
+      }
     });
   }
 
   void notifyArrowRepaint() {
-    arrowRepaint.notify();
+    if (!_disposed) {
+      arrowRepaint.notify();
+    }
   }
 
   void dispose() {
+    _disposed = true;
     resolvedArrowSide.dispose();
     arrowRepaint.dispose();
   }

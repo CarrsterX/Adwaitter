@@ -531,11 +531,14 @@ class AdwTabView extends StatelessWidget {
                           index: clampedIndex,
                           children: [
                             for (int i = 0; i < pages.length; i++)
-                              ExcludeFocus(
-                                excluding: i != clampedIndex,
-                                child: KeyedSubtree(
-                                  key: pages[i].pageKey,
-                                  child: pages[i].child,
+                              TickerMode(
+                                enabled: i == clampedIndex,
+                                child: ExcludeFocus(
+                                  excluding: i != clampedIndex,
+                                  child: KeyedSubtree(
+                                    key: pages[i].pageKey,
+                                    child: pages[i].child,
+                                  ),
                                 ),
                               ),
                           ],
@@ -1856,7 +1859,9 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                   rect: currentRect,
                   child: Offstage(
                     offstage: !showChild,
-                    child: IgnorePointer(
+                    child: TickerMode(
+                      enabled: showChild,
+                      child: IgnorePointer(
                       ignoring: widget.open || rawT > 0.0,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -1905,6 +1910,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                       ),
                     ),
                   ),
+                ),
                 ),
               ],
             );
@@ -2129,11 +2135,13 @@ class _AdwMiniSpinnerState extends State<_AdwMiniSpinner>
 
   @override
   Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _controller,
-      child: CustomPaint(
-        size: const Size(14, 14),
-        painter: _SpinnerArcPainter(color: widget.color),
+    return RepaintBoundary(
+      child: RotationTransition(
+        turns: _controller,
+        child: CustomPaint(
+          size: const Size(14, 14),
+          painter: _SpinnerArcPainter(color: widget.color),
+        ),
       ),
     );
   }

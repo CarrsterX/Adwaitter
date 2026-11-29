@@ -136,8 +136,12 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
           duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
           curve: AdwCurves.standard,
           opacity: widget.revealed ? 1.0 : 0.0,
-          child: IgnorePointer(
-            ignoring: !widget.revealed,
+          child: TickerMode(
+            enabled: widget.revealed,
+            child: ExcludeFocus(
+              excluding: !widget.revealed,
+              child: IgnorePointer(
+                ignoring: !widget.revealed,
             child: CallbackShortcuts(
               bindings: {
                 if (widget.revealed && widget.onClose != null)
@@ -250,6 +254,8 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
           ),
         ),
       ),
+    ),
+    ),
     ),
   );
   }
