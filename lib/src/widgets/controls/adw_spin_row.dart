@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_text_selection.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -151,7 +152,10 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
   }
 
   void _increment() {
-    _focusNode.requestFocus();
+    if (_focusNode.hasFocus) {
+      _commitText();
+      _focusNode.unfocus();
+    }
     final next = (widget.value + widget.step).clamp(widget.min, widget.max);
     if (next != widget.value) {
       widget.onChanged?.call(next);
@@ -159,7 +163,10 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
   }
 
   void _decrement() {
-    _focusNode.requestFocus();
+    if (_focusNode.hasFocus) {
+      _commitText();
+      _focusNode.unfocus();
+    }
     final next = (widget.value - widget.step).clamp(widget.min, widget.max);
     if (next != widget.value) {
       widget.onChanged?.call(next);
@@ -197,7 +204,7 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
       decreasedValue: canDecrement ? decreasedDisplay : null,
       onIncrease: canIncrement ? _increment : null,
       onDecrease: canDecrement ? _decrement : null,
-      child: TapRegion(
+      child: TextFieldTapRegion(
         onTapOutside: (_) {
           if (_focusNode.hasFocus) _focusNode.unfocus();
         },
@@ -259,37 +266,39 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IntrinsicWidth(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 36,
-                            maxWidth: 96,
+                      SizedBox(
+                        width: 72,
+                        child: AdwEditableText(
+                          controller: _textController,
+                          focusNode: _focusNode,
+                          readOnly: !isEnabled,
+                          textAlign: TextAlign.right,
+                          keyboardType: TextInputType.numberWithOptions(
+                            decimal: allowDecimal,
+                            signed: allowNegative,
                           ),
-                          child: EditableText(
-                            controller: _textController,
-                            focusNode: _focusNode,
-                            readOnly: !isEnabled,
-                            textAlign: TextAlign.right,
-                            keyboardType: TextInputType.numberWithOptions(
-                              decimal: allowDecimal,
-                              signed: allowNegative,
-                            ),
-                            textInputAction: TextInputAction.done,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(allowedPattern),
+                          textInputAction: TextInputAction.done,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(allowedPattern),
+                          ],
+                          style: theme.typography.body.copyWith(
+                            color: theme.colors.windowForeground,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
                             ],
-                            style: theme.typography.body.copyWith(
-                              color: theme.colors.windowForeground,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ],
-                            ),
-                            cursorColor: theme.colors.accentColor,
-                            backgroundCursorColor: theme.colors.borderColor,
-                            selectionColor:
-                                theme.colors.accentColor.withValues(alpha: 0.30),
-                            onSubmitted: (_) => _commitText(),
                           ),
+                          cursorColor: theme.colors.accentColor,
+                          backgroundCursorColor: theme.colors.borderColor,
+                          selectionColor:
+                              theme.colors.accentColor.withValues(alpha: 0.30),
+                          onEditingComplete: () {
+                            _commitText();
+                            _focusNode.unfocus();
+                          },
+                          onSubmitted: (_) {
+                            _commitText();
+                            _focusNode.unfocus();
+                          },
                         ),
                       ),
                       const SizedBox(width: 15),

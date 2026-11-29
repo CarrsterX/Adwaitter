@@ -24,10 +24,12 @@ class AdwBottomInsetConsumer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = MediaQuery.maybeOf(context);
-    if (data == null ||
-        (data.padding.bottom == 0.0 && data.viewPadding.bottom == 0.0)) {
+    if (data == null) {
       return child;
     }
+    // Always keep the MediaQuery wrapper mounted so toggling the virtual
+    // keyboard (which changes padding.bottom / viewPadding.bottom) never
+    // changes tree depth and remounts descendant StatefulWidgets or drops focus.
     return MediaQuery(
       data: data.copyWith(
         padding: data.padding.copyWith(bottom: 0.0),

@@ -328,17 +328,24 @@ class _BottomInsetPadding extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double inset = adwBottomSystemInset(context);
-    if (inset <= 0.0) return child;
-    final data = MediaQuery.of(context);
+    final data = MediaQuery.maybeOf(context);
+    // Keep Padding + MediaQuery unconditionally mounted even when inset == 0.0
+    // so opening/closing the mobile virtual keyboard (which flips inset between
+    // navbar height and 0.0) never changes tree depth, remounts pages, or drops
+    // text-field focus.
     return Padding(
       padding: EdgeInsets.only(bottom: inset),
-      child: MediaQuery(
-        data: data.copyWith(
-          padding: data.padding.copyWith(bottom: 0.0),
-          viewPadding: data.viewPadding.copyWith(bottom: 0.0),
-        ),
-        child: child,
-      ),
+      child: data == null
+          ? child
+          : MediaQuery(
+              data: inset > 0.0
+                  ? data.copyWith(
+                      padding: data.padding.copyWith(bottom: 0.0),
+                      viewPadding: data.viewPadding.copyWith(bottom: 0.0),
+                    )
+                  : data,
+              child: child,
+            ),
     );
   }
 }

@@ -6,7 +6,12 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter/services.dart'
-    show Clipboard, HapticFeedback, MethodChannel, TextInputFormatter;
+    show
+        Clipboard,
+        HapticFeedback,
+        MethodChannel,
+        TextInputAction,
+        TextInputFormatter;
 import 'package:flutter/widgets.dart';
 
 import '../theme/adw_colors.dart';
@@ -2117,6 +2122,9 @@ class AdwEditableText extends StatefulWidget {
   final bool showCursor;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final TextAlign textAlign;
+  final TextInputAction? textInputAction;
+  final VoidCallback? onEditingComplete;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TapRegionCallback? onTapOutside;
@@ -2135,8 +2143,11 @@ class AdwEditableText extends StatefulWidget {
     this.cursorWidth = 1.5,
     this.cursorOpacityAnimates = true,
     this.showCursor = true,
+    this.textAlign = TextAlign.start,
     this.keyboardType,
+    this.textInputAction,
     this.inputFormatters,
+    this.onEditingComplete,
     this.onChanged,
     this.onSubmitted,
     this.onTapOutside,
@@ -2263,8 +2274,11 @@ class _AdwEditableTextState extends State<AdwEditableText>
               : TextMagnifierConfiguration.disabled,
           obscureText: widget.obscureText,
           readOnly: widget.readOnly,
+          textAlign: widget.textAlign,
           keyboardType: widget.keyboardType ?? TextInputType.text,
+          textInputAction: widget.textInputAction,
           inputFormatters: widget.inputFormatters,
+          onEditingComplete: widget.onEditingComplete,
           onChanged: widget.onChanged,
           onSubmitted: widget.onSubmitted,
           onTapOutside: widget.onTapOutside == null
