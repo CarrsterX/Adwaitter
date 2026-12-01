@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -50,9 +50,10 @@ class AdwSystemAppearance {
 /// Central appearance coordinator mirroring GNOME Libadwaita's `AdwStyleManager`.
 ///
 /// Acts as the single source of truth for light/dark theme transitions and
-/// system accent color changes, synchronizing live with the host desktop
-/// environment (GNOME `org.gnome.desktop.interface` via `libadwaitter/settings`)
-/// while allowing applications to override preferences centrally.
+/// system accent color changes, synchronizing live with native host platforms
+/// (Linux, Windows, and Android via `libadwaitter/style`) while skipping
+/// automatic system detection on Web and allowing applications to override
+/// preferences centrally.
 class AdwStyleManager extends ChangeNotifier {
   AdwStyleManager._();
 
@@ -147,32 +148,61 @@ class AdwStyleManager extends ChangeNotifier {
   }
 
   /// Initializes the platform bridge for live system theme & accent synchronization.
+  ///
+  /// Active on Linux, Windows, and Android; skips automatic detection on Web
+  /// and unsupported platforms.
   static void initialize() {
     if (_initialized) return;
     _initialized = true;
+    if (kIsWeb) return;
 
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
-      _channel.setMethodCallHandler((call) async {
-        if (call.method == 'onSystemAppearanceChanged') {
-          final Map<dynamic, dynamic>? args =
-              call.arguments as Map<dynamic, dynamic>?;
-          if (args != null) {
-            instance._updateFromMap(args);
-          }
-        }
-      });
-      instance._fetchInitialAppearance();
-      instance._loadSystemEmojiFont();
-    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
       instance._fetchAndroidDynamicAccent();
+      return;
     }
+
+    if (defaultTargetPlatform != TargetPlatform.linux &&
+        defaultTargetPlatform != TargetPlatform.windows) {
+      return;
+    }
+
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onSystemAppearanceChanged') {
+        final Map<dynamic, dynamic>? args =
+            call.arguments as Map<dynamic, dynamic>?;
+        if (args != null) {
+          instance._updateFromMap(args);
+        }
+      }
+    });
+    instance._fetchInitialAppearance();
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      instance._loadSystemEmojiFont();
+    }
+  }
+
+  /// Resets internal state for unit and widget tests.
+  @visibleForTesting
+  static void resetForTesting() {
+    _initialized = false;
+    _emojiFontLoaded = false;
+    _channel.setMethodCallHandler(null);
+    instance._systemAppearance = const AdwSystemAppearance();
+    instance._colorSchemeOverride = null;
+    instance._accentColorOverride = null;
+    instance._customAccentColorOverride = null;
+    instance._systemDynamicAccentLight = null;
+    instance._systemDynamicAccentDark = null;
+    instance._hasPlatformBridge = false;
   }
 
   /// Refreshes system appearance / dynamic accent from the host platform.
   void refreshSystemAppearance() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.android) {
       _fetchAndroidDynamicAccent();
-    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+    } else if (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows) {
       _fetchInitialAppearance();
     }
   }
@@ -252,11 +282,29 @@ class AdwStyleManager extends ChangeNotifier {
       highContrast: highContrast,
     );
 
+    final bool hasDynamicKeys = map.containsKey('dynamicAccentLight') ||
+        map.containsKey('dynamicAccentDark') ||
+        map.containsKey('accentArgb');
+    Color? nextDynamicLight = _systemDynamicAccentLight;
+    Color? nextDynamicDark = _systemDynamicAccentDark;
+    if (hasDynamicKeys) {
+      final int? lightArgb =
+          (map['dynamicAccentLight'] as int?) ?? (map['accentArgb'] as int?);
+      final int? darkArgb =
+          (map['dynamicAccentDark'] as int?) ?? (map['accentArgb'] as int?);
+      nextDynamicLight = lightArgb != null ? Color(lightArgb) : null;
+      nextDynamicDark = darkArgb != null ? Color(darkArgb) : null;
+    }
+
     final bool firstBridgeSync = !_hasPlatformBridge;
+    final bool dynamicChanged = nextDynamicLight != _systemDynamicAccentLight ||
+        nextDynamicDark != _systemDynamicAccentDark;
     _hasPlatformBridge = true;
 
-    if (next != _systemAppearance || firstBridgeSync) {
+    if (next != _systemAppearance || dynamicChanged || firstBridgeSync) {
       _systemAppearance = next;
+      _systemDynamicAccentLight = nextDynamicLight;
+      _systemDynamicAccentDark = nextDynamicDark;
       notifyListeners();
     }
   }

@@ -20,15 +20,36 @@ import 'adw_sub_window_platform_stub.dart'
     as sub_window_platform;
 import 'adw_window.dart';
 
+/// Initial placement strategy for native secondary desktop windows opened via
+/// [AdwSubWindowManager.openWindow].
+///
+/// {@category Layout}
+enum AdwWindowPosition {
+  /// Centers the secondary window over its parent window, falling back to the
+  /// monitor work area if the parent is unavailable or minimized.
+  centerOnParent,
+
+  /// Centers the secondary window on the active monitor work area.
+  centerOnScreen,
+
+  /// Lets the host operating system or compositor choose the initial position.
+  systemDefault,
+
+  /// Places the secondary window at the explicit logical screen coordinates
+  /// supplied via `position`.
+  custom,
+}
+
 /// Builder signature for content hosted inside a native secondary [AdwWindow]
-/// or fallback additional screen on non-Linux platforms.
+/// or fallback additional screen on unsupported platforms.
 typedef AdwSubWindowBuilder = Widget Function(
   BuildContext context,
   AdwSubWindowHandle window,
 );
 
-/// Active handle to a secondary window (native on Linux, or an additional
-/// pushed screen on non-Linux platforms) managed by [AdwSubWindowManager].
+/// Active handle to a secondary window (native on Linux and Windows, or an
+/// additional pushed screen on other platforms) managed by
+/// [AdwSubWindowManager].
 ///
 /// {@category Layout}
 class AdwSubWindowHandle {
@@ -209,10 +230,11 @@ class _ScreenWindowController implements AdwWindowController {
   void beginResizeDrag(AdwWindowEdge edge) {}
 }
 
-/// Manages native secondary desktop windows and popup windows on Linux using
-/// Flutter's multi-window engine (`WindowController` / `PopupWindowController`
-/// / `ViewCollection`), and automatically falls back to additional in-app
-/// screens ([AdwNavigationPageRoute]) on non-Linux platforms.
+/// Manages native secondary desktop windows (Linux and Windows) and native
+/// Linux popup windows using Flutter's multi-window engine
+/// (`WindowController` / `PopupWindowController` / `ViewCollection`), and
+/// automatically falls back to additional in-app screens
+/// ([AdwNavigationPageRoute]) on other platforms.
 ///
 /// {@category Layout}
 class AdwSubWindowManager extends ChangeNotifier {
@@ -221,7 +243,8 @@ class AdwSubWindowManager extends ChangeNotifier {
   /// Shared singleton manager instance.
   static final AdwSubWindowManager instance = AdwSubWindowManager._();
 
-  /// Root navigator key used for fallback in-app screens on non-Linux platforms.
+  /// Root navigator key used for fallback in-app screens when native multi-window
+  /// is unavailable.
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final List<AdwSubWindowHandle> _windows = <AdwSubWindowHandle>[];
   final List<AdwPopupWindowEntry> _popups = <AdwPopupWindowEntry>[];
@@ -243,17 +266,35 @@ class AdwSubWindowManager extends ChangeNotifier {
   static bool get isNativeLinuxWindowingSupported =>
       !_nativeWindowingUnavailable &&
       !kIsWeb &&
+      sub_window_platform.isLinuxHost &&
       defaultTargetPlatform == TargetPlatform.linux &&
       WidgetsBinding.instance.platformDispatcher.engineId != null;
 
-  /// Ensures Flutter's native windowing subsystem is enabled on Linux.
+  static bool get isNativeWindowsWindowingSupported =>
+      !_nativeWindowingUnavailable &&
+      !kIsWeb &&
+      sub_window_platform.isWindowsHost &&
+      defaultTargetPlatform == TargetPlatform.windows &&
+      WidgetsBinding.instance.platformDispatcher.engineId != null;
+
+  static bool get isNativeDesktopWindowingSupported =>
+      isNativeLinuxWindowingSupported || isNativeWindowsWindowingSupported;
+
+  /// Ensures Flutter's native desktop windowing subsystem is enabled on Linux
+  /// and Windows.
   static void ensureInitialized() {
-    if (!isNativeLinuxWindowingSupported) return;
-    flutter_features.isWindowingEnabled = true;
-    final binding = WidgetsBinding.instance;
-    sub_window_platform.ensureLinuxWindowingOwner(binding);
-    instance._ensureRootController();
-    instance.ensureRootWindowRegistered();
+    if (!isNativeDesktopWindowingSupported) return;
+    try {
+      flutter_features.isWindowingEnabled = true;
+      final binding = WidgetsBinding.instance;
+      sub_window_platform.ensureDesktopWindowingOwner(binding);
+      instance._ensureRootController();
+      if (isNativeLinuxWindowingSupported) {
+        instance.ensureRootWindowRegistered();
+      }
+    } catch (_) {
+      _nativeWindowingUnavailable = true;
+    }
   }
 
   void _ensureRootController() {
@@ -299,9 +340,9 @@ class AdwSubWindowManager extends ChangeNotifier {
     return WindowScope.maybeOf(context) ?? _rootWindowController;
   }
 
-  /// Opens a secondary [AdwWindow]. On Linux this creates a native OS window;
-  /// on non-Linux platforms (or when native windowing is unavailable) it pushes
-  /// an additional full screen onto the app's root navigator.
+  /// Opens a secondary [AdwWindow]. On Linux and Windows this creates a native
+  /// OS window; on other platforms (or when native windowing is unavailable)
+  /// it pushes an additional full screen onto the app's root navigator.
   AdwSubWindowHandle openWindow({
     Size size = const Size(800, 600),
     BoxConstraints? constraints = const BoxConstraints(
@@ -310,13 +351,18 @@ class AdwSubWindowManager extends ChangeNotifier {
     ),
     String title = '',
     int? parentViewId = 0,
+    AdwWindowPosition initialPosition = AdwWindowPosition.centerOnParent,
+    Offset? position,
     BuildContext? context,
     required AdwSubWindowBuilder builder,
     VoidCallback? onClosed,
   }) {
-    if (isNativeLinuxWindowingSupported) {
+    if (isNativeDesktopWindowingSupported) {
       try {
         ensureInitialized();
+        if (!isNativeDesktopWindowingSupported) {
+          throw UnsupportedError('Native desktop windowing unavailable.');
+        }
 
         late final AdwSubWindowHandle handle;
         final delegate = _AdwSubWindowDelegate(
@@ -325,27 +371,40 @@ class AdwSubWindowManager extends ChangeNotifier {
           },
         );
 
-        final linuxController = sub_window_platform.createLinuxSubWindow(
-          binding: WidgetsBinding.instance,
-          delegate: delegate,
-          size: size,
-          constraints: constraints,
-          title: title,
-          parentViewId: parentViewId,
-        );
-        if (linuxController == null) {
-          throw UnsupportedError('Linux sub-window creation unavailable.');
+        final subController = isNativeLinuxWindowingSupported
+            ? sub_window_platform.createLinuxSubWindow(
+                binding: WidgetsBinding.instance,
+                delegate: delegate,
+                size: size,
+                constraints: constraints,
+                title: title,
+                parentViewId: parentViewId,
+                initialPosition: initialPosition.name,
+                position: position,
+              )
+            : sub_window_platform.createWindowsSubWindow(
+                binding: WidgetsBinding.instance,
+                delegate: delegate,
+                size: size,
+                constraints: constraints,
+                title: title,
+                parentViewId: parentViewId,
+                initialPosition: initialPosition.name,
+                position: position,
+              );
+        if (subController == null) {
+          throw UnsupportedError('Desktop sub-window creation unavailable.');
         }
 
         final adwController = AdwNativeWindowController(
-          viewId: linuxController.rootView.viewId,
+          viewId: subController.rootView.viewId,
           onCloseOverride: () => closeWindow(handle),
         );
 
         handle = AdwSubWindowHandle._(
-          windowController: linuxController,
+          windowController: subController,
           adwController: adwController,
-          fallbackViewId: linuxController.rootView.viewId,
+          fallbackViewId: subController.rootView.viewId,
           builder: builder,
           onClosed: onClosed,
         );
@@ -358,7 +417,7 @@ class AdwSubWindowManager extends ChangeNotifier {
       }
     }
 
-    // Non-Linux / fallback: present the secondary window as an additional screen.
+    // Fallback: present the secondary window as an additional screen.
     late final AdwSubWindowHandle handle;
     final fallbackId = _nextFallbackViewId--;
     final screenController = _ScreenWindowController(

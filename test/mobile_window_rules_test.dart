@@ -756,4 +756,282 @@ void main() {
     expect(footerRect.bottom, lessThanOrEqualTo(dialogRect.bottom));
     expect(dialogRect.bottom - footerRect.bottom, lessThan(10.0));
   });
+
+  testWidgets(
+      'AdwWindow uses square corners on Windows and headerbar buttons invoke system actions',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    const channel = MethodChannel('libadwaitter/window');
+    final recordedMethods = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+      recordedMethods.add(call.method);
+      switch (call.method) {
+        case 'isMaximized':
+        case 'isFullscreen':
+        case 'isTiled':
+          return false;
+        case 'isActive':
+          return true;
+        default:
+          return null;
+      }
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    late AdwWindowScope scope;
+    AdwWindowShapeScope? shapeScope;
+
+    await tester.pumpWidget(
+      AdwApplication(
+        home: AdwWindow(
+          headerBar: const AdwHeaderBar(
+            title: Text('Windows Test'),
+          ),
+          child: Builder(
+            builder: (context) {
+              scope = AdwWindowScope.of(context);
+              shapeScope = AdwWindowShapeScope.maybeOf(context);
+              return const Center(child: Text('Windows Body'));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(scope.isMaximized, isFalse);
+    expect(shapeScope?.borderRadiusNotifier.value, BorderRadius.zero);
+
+    final windowDecoratedBox = tester.widget<DecoratedBox>(
+      find
+          .descendant(
+            of: find.byType(AdwWindow),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final decoration = windowDecoratedBox.decoration as BoxDecoration;
+    expect(decoration.borderRadius, BorderRadius.zero);
+    expect(decoration.boxShadow, isEmpty);
+    expect(decoration.border, isNull);
+    expect(
+      find.descendant(
+        of: find.byType(AdwWindow),
+        matching: find.byType(ClipRRect),
+      ),
+      findsNothing,
+    );
+
+    final controlButtons = find.byType(AdwWindowControlButton);
+    expect(controlButtons, findsNWidgets(3));
+
+    await tester.tap(controlButtons.at(0));
+    await tester.pump();
+    await tester.tap(controlButtons.at(1));
+    await tester.pump();
+    await tester.tap(controlButtons.at(2));
+    await tester.pump();
+
+    expect(
+      recordedMethods,
+      containsAllInOrder(<String>['minimize', 'maximize', 'close']),
+    );
+  });
+
+  testWidgets(
+      'AdwStyleManager syncs Windows accent color, color scheme, and live updates',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    AdwStyleManager.resetForTesting();
+    addTearDown(() {
+      AdwStyleManager.resetForTesting();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    const styleChannel = MethodChannel('libadwaitter/style');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(styleChannel, (MethodCall call) async {
+      if (call.method == 'getSystemAppearance') {
+        return <String, Object>{
+          'colorScheme': 'prefer-dark',
+          'accentColor': 'purple',
+          'highContrast': false,
+          'dynamicAccentLight': 0xFF2E2E51,
+          'dynamicAccentDark': 0xFF404071,
+        };
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(styleChannel, null);
+    });
+
+    late AdwColorScheme colors;
+
+    await tester.pumpWidget(
+      AdwApplication(
+        home: AdwWindow(
+          child: Builder(
+            builder: (context) {
+              colors = AdwTheme.of(context).colors;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(colors.isDark, isTrue);
+    expect(AdwStyleManager.instance.accentColor, AdwAccentColor.purple);
+    expect(colors.accentColor, const Color(0xFF404071));
+
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'libadwaitter/style',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onSystemAppearanceChanged', <String, Object>{
+          'colorScheme': 'prefer-light',
+          'accentColor': 'blue',
+          'highContrast': false,
+          'dynamicAccentLight': 0xFF0078D4,
+          'dynamicAccentDark': 0xFF60CDFF,
+        }),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+
+    expect(colors.isDark, isFalse);
+    expect(AdwStyleManager.instance.accentColor, AdwAccentColor.blue);
+    expect(colors.accentColor, const Color(0xFF0078D4));
+  });
+
+  testWidgets(
+      'AdwStyleManager skips platform style channel on unsupported Apple platforms',
+      (WidgetTester tester) async {
+    const styleChannel = MethodChannel('libadwaitter/style');
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(styleChannel, (MethodCall call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() {
+      AdwStyleManager.resetForTesting();
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(styleChannel, null);
+    });
+
+    for (final platform in const [TargetPlatform.macOS, TargetPlatform.iOS]) {
+      AdwStyleManager.resetForTesting();
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpWidget(
+        const AdwApplication(
+          home: AdwWindow(
+            child: SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+
+    expect(calls, isEmpty);
+  });
+
+  testWidgets(
+      'AdwSubWindowManager.openWindow degrades cleanly to fallback screen in headless Windows tests',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    late AdwSubWindowHandle handle;
+
+    await tester.pumpWidget(
+      AdwApplication(
+        home: AdwWindow(
+          child: Center(
+            child: AdwButton(
+              onPressed: () {
+                handle = AdwSubWindowManager.instance.openWindow(
+                  title: 'Tab View Demo',
+                  builder: (context, win) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('Secondary Tab Window'),
+                      AdwButton(
+                        onPressed: win.close,
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              child: const Text('Run the Demo'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Run the Demo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Secondary Tab Window'), findsOneWidget);
+    handle.close();
+    await tester.pumpAndSettle();
+    expect(find.text('Secondary Tab Window'), findsNothing);
+  });
+
+  testWidgets(
+      'AdwNativeWindowController.attachSubWindow forwards initialPosition and coordinates',
+      (WidgetTester tester) async {
+    const channel = MethodChannel('libadwaitter/window');
+    final payloads = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+      if (call.method == 'attachSubWindow' && call.arguments is Map) {
+        payloads.add(call.arguments as Map<Object?, Object?>);
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await AdwNativeWindowController.attachSubWindow(
+      windowHandle: 1234,
+      viewHandle: 0,
+      viewId: 1,
+      parentViewId: 0,
+    );
+    await AdwNativeWindowController.attachSubWindow(
+      windowHandle: 5678,
+      viewHandle: 0,
+      viewId: 2,
+      parentViewId: 0,
+      initialPosition: AdwWindowPosition.custom.name,
+      position: const Offset(120, 80),
+    );
+
+    expect(payloads, hasLength(2));
+    expect(payloads[0]['parentViewId'], 0);
+    expect(payloads[0]['initialPosition'], 'centerOnParent');
+    expect(payloads[0].containsKey('positionX'), isFalse);
+
+    expect(payloads[1]['initialPosition'], 'custom');
+    expect(payloads[1]['positionX'], 120.0);
+    expect(payloads[1]['positionY'], 80.0);
+  });
 }

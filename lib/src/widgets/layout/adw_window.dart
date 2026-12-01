@@ -107,6 +107,8 @@ class AdwNativeWindowController implements AdwWindowController {
     required int viewHandle,
     required int viewId,
     int? parentViewId,
+    String initialPosition = 'centerOnParent',
+    Offset? position,
   }) async {
     if (kIsWeb) return;
     try {
@@ -115,6 +117,9 @@ class AdwNativeWindowController implements AdwWindowController {
         'viewHandle': viewHandle,
         'viewId': viewId,
         if (parentViewId != null) 'parentViewId': parentViewId,
+        'initialPosition': initialPosition,
+        if (position != null) 'positionX': position.dx,
+        if (position != null) 'positionY': position.dy,
       });
     } catch (_) {}
   }
@@ -499,8 +504,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   AdwWindowController _createDefaultController() {
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.linux ||
-            defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.macOS)) {
+            defaultTargetPlatform == TargetPlatform.windows)) {
       return AdwNativeWindowController();
     }
     return _NoopWindowController();
@@ -513,11 +517,14 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
+    final bool isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final bool isFullViewport = kIsWeb || isMobile;
     final effectiveIsMaximized =
         widget.isMaximized ?? (isFullViewport ? true : _effectiveController.isMaximized);
     final effectiveIsFullscreen = _effectiveController.isFullscreen;
     final isSquareCorners = isFullViewport ||
+        isWindows ||
         effectiveIsMaximized ||
         effectiveIsFullscreen ||
         _effectiveController.isTiled;
@@ -600,7 +607,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
         ? windowContent
         : AdwWindowResizeOverlay(
             controller: _effectiveController,
-            enabled: !effectiveIsMaximized,
+            enabled: !effectiveIsMaximized && !effectiveIsFullscreen,
             child: windowContent,
           );
 

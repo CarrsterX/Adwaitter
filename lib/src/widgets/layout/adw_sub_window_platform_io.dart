@@ -1,17 +1,33 @@
 // ignore_for_file: invalid_use_of_internal_member, invalid_use_of_protected_member, implementation_imports
 
 import 'dart:ffi' as ffi;
+import 'dart:io' show Platform;
 
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/src/widgets/_window_linux.dart';
+import 'package:flutter/src/widgets/_window_win32.dart';
 import 'package:flutter/widgets.dart';
 
 import 'adw_window.dart';
 
-void ensureLinuxWindowingOwner(WidgetsBinding binding) {
-  if (binding.windowingOwner is! WindowingOwnerLinux) {
-    binding.windowingOwner = createDefaultWindowingOwner();
+bool get isLinuxHost => Platform.isLinux;
+
+bool get isWindowsHost => Platform.isWindows;
+
+void ensureDesktopWindowingOwner(WidgetsBinding binding) {
+  if (Platform.isLinux) {
+    if (binding.windowingOwner is! WindowingOwnerLinux) {
+      binding.windowingOwner = createDefaultWindowingOwner();
+    }
+  } else if (Platform.isWindows) {
+    if (binding.windowingOwner is! WindowingOwnerWin32) {
+      binding.windowingOwner = createDefaultWindowingOwner();
+    }
   }
+}
+
+void ensureLinuxWindowingOwner(WidgetsBinding binding) {
+  ensureDesktopWindowingOwner(binding);
 }
 
 bool registerLinuxRootWindowHandles(
@@ -46,6 +62,8 @@ WindowController? createLinuxSubWindow({
   required BoxConstraints? constraints,
   required String title,
   required int? parentViewId,
+  String initialPosition = 'centerOnParent',
+  Offset? position,
 }) {
   final owner = binding.windowingOwner as WindowingOwnerLinux;
   final linuxController = WindowControllerLinux(
@@ -68,8 +86,41 @@ WindowController? createLinuxSubWindow({
     viewHandle: linuxController.flutterViewHandle.address,
     viewId: linuxController.rootView.viewId,
     parentViewId: parentViewId,
+    initialPosition: initialPosition,
+    position: position,
   );
   return linuxController;
+}
+
+WindowController? createWindowsSubWindow({
+  required WidgetsBinding binding,
+  required WindowControllerDelegate delegate,
+  required Size size,
+  required BoxConstraints? constraints,
+  required String title,
+  required int? parentViewId,
+  String initialPosition = 'centerOnParent',
+  Offset? position,
+}) {
+  final owner = binding.windowingOwner;
+  if (owner is! WindowingOwnerWin32) return null;
+  final winController = WindowControllerWin32(
+    owner: owner,
+    delegate: delegate,
+    size: size,
+    constraints: constraints,
+    title: title,
+    resizable: true,
+  );
+  AdwNativeWindowController.attachSubWindow(
+    windowHandle: winController.windowHandle.address,
+    viewHandle: 0,
+    viewId: winController.rootView.viewId,
+    parentViewId: parentViewId,
+    initialPosition: initialPosition,
+    position: position,
+  );
+  return winController;
 }
 
 void configureLinuxPopupWindow(PopupWindowController popupController) {
