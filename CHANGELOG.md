@@ -1,3 +1,7 @@
+## 1.0.0-alpha.16
+
+* Updated `AdwStyleManager`, `AdwSubWindow` (including platform IO/stub), and `AdwWindow` with mobile/desktop window rules and tests.
+
 ## 1.0.0-alpha.15
 
 * Aligned version with `libadwaitter` (`1.0.0-alpha.15`).
