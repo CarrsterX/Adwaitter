@@ -1,3 +1,7 @@
+## 1.0.0-alpha.15
+
+* Aligned version with `libadwaitter` (`1.0.0-alpha.15`).
+
 ## 1.0.0-alpha.14
 
 * **Zero Idle CPU & Linux CSD Alignment**: Removed redundant Flutter-side Linux shadow padding in `AdwApplication` (delegating shadow extents to native GTK3 CSD), gated hidden/minimized windows and inactive tabs/search bars/preferences pages with `TickerMode`, and paused text cursors when the window is inactive.
