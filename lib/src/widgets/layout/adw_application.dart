@@ -646,9 +646,9 @@ class AdwWindowShapeScope extends InheritedWidget {
   }
 }
 
-/// Clips the root window subtree to the active [BorderRadius] and isolates it
-/// in a [RepaintBoundary] on Linux, where native GTK3 CSD (`decoration`) paints
-/// the drop shadow and communicates exact shadow extents to the compositor.
+/// Clips the root window subtree to the active [BorderRadius] and fills the
+/// four 15x15px corner wedges behind [ClipRRect] with the matching drop shadow
+/// on Linux so `FlView`'s rectangular GL blit never erases GTK3's CSD shadow.
 class _AdwWindowShadowFrame extends StatelessWidget {
   final BorderRadius radius;
   final Widget child;
@@ -674,6 +674,30 @@ class _AdwWindowShadowFrame extends StatelessWidget {
       return clipped;
     }
 
-    return RepaintBoundary(child: clipped);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x57000000),
+                      offset: Offset(0, 2),
+                      blurRadius: 8,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        RepaintBoundary(child: clipped),
+      ],
+    );
   }
 }

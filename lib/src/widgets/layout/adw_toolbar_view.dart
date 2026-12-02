@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
@@ -285,36 +287,87 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
       );
     }
 
-    // Paint topBar last (VerticalDirection.up) so raised headerbar shadows
-    // cast cleanly onto the content area below it, while preserving logical
-    // top -> content -> bottom keyboard Tab order.
+    // Paint topBar last so raised headerbar shadows cast cleanly onto the
+    // content area below it, while preserving logical top -> content -> bottom
+    // keyboard Tab order and avoiding RenderFlex overflow on transient small
+    // window sizes (e.g., first frame of Wayland subwindows).
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
-      child: Column(
-        verticalDirection: VerticalDirection.up,
-        children: [
-          if (resolvedBottomBar != null)
-            FocusTraversalOrder(
-              order: const NumericFocusOrder(3.0),
-              child: _BottomInsetPadding(child: resolvedBottomBar),
+      child: ClipRect(
+        child: CustomMultiChildLayout(
+          delegate: _AdwToolbarLayoutDelegate(),
+          children: [
+            if (resolvedBottomBar != null)
+              LayoutId(
+                id: _AdwToolbarSlot.bottomBar,
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(3.0),
+                  child: _BottomInsetPadding(child: resolvedBottomBar),
+                ),
+              ),
+            LayoutId(
+              id: _AdwToolbarSlot.body,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(2.0),
+                child: (widget.bottomBar == null && widget.bottomSafeArea)
+                    ? _BottomInsetPadding(child: body)
+                    : body,
+              ),
             ),
-          Expanded(
-            child: FocusTraversalOrder(
-              order: const NumericFocusOrder(2.0),
-              child: (widget.bottomBar == null && widget.bottomSafeArea)
-                  ? _BottomInsetPadding(child: body)
-                  : body,
-            ),
-          ),
-          if (resolvedTopBar != null)
-            FocusTraversalOrder(
-              order: const NumericFocusOrder(1.0),
-              child: resolvedTopBar,
-            ),
-        ],
+            if (resolvedTopBar != null)
+              LayoutId(
+                id: _AdwToolbarSlot.topBar,
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1.0),
+                  child: resolvedTopBar,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
+}
+
+enum _AdwToolbarSlot { bottomBar, body, topBar }
+
+class _AdwToolbarLayoutDelegate extends MultiChildLayoutDelegate {
+  _AdwToolbarLayoutDelegate();
+
+  @override
+  void performLayout(Size size) {
+    final widthConstraints = BoxConstraints(
+      minWidth: size.width,
+      maxWidth: size.width,
+    );
+    Size topSize = Size.zero;
+    if (hasChild(_AdwToolbarSlot.topBar)) {
+      topSize = layoutChild(_AdwToolbarSlot.topBar, widthConstraints);
+      positionChild(_AdwToolbarSlot.topBar, Offset.zero);
+    }
+    Size bottomSize = Size.zero;
+    if (hasChild(_AdwToolbarSlot.bottomBar)) {
+      bottomSize = layoutChild(_AdwToolbarSlot.bottomBar, widthConstraints);
+    }
+    final double bodyHeight =
+        math.max(0.0, size.height - topSize.height - bottomSize.height);
+    if (hasChild(_AdwToolbarSlot.body)) {
+      layoutChild(
+        _AdwToolbarSlot.body,
+        BoxConstraints.tight(Size(size.width, bodyHeight)),
+      );
+      positionChild(_AdwToolbarSlot.body, Offset(0, topSize.height));
+    }
+    if (hasChild(_AdwToolbarSlot.bottomBar)) {
+      positionChild(
+        _AdwToolbarSlot.bottomBar,
+        Offset(0, math.max(topSize.height, size.height - bottomSize.height)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRelayout(covariant _AdwToolbarLayoutDelegate oldDelegate) => false;
 }
 
 
