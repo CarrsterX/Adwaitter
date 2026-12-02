@@ -1,3 +1,7 @@
+## 1.0.0-alpha.17
+
+* Fixed Linux GTK3 CSD corner shadow wedges in `AdwApplication` and prevented transient layout overflow in `AdwToolbarView`.
+
 ## 1.0.0-alpha.16
 
 * Updated `AdwStyleManager`, `AdwSubWindow` (including platform IO/stub), and `AdwWindow` with mobile/desktop window rules and tests.
