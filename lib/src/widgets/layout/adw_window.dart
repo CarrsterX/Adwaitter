@@ -51,6 +51,9 @@ abstract class AdwWindowController {
   bool get isActive;
   ValueListenable<bool>? get activeListenable;
   Listenable? get windowStateListenable => null;
+  ValueListenable<bool>? get maximizeButtonHoveredListenable => null;
+  ValueListenable<bool>? get maximizeButtonPressedListenable => null;
+  void setMaximizeButtonRect(Rect? physicalRect, {Object? owner}) {}
   void close();
   void minimize();
   void maximize();
@@ -75,6 +78,12 @@ class AdwNativeWindowController implements AdwWindowController {
   final ValueNotifier<bool> _tiledNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _hiddenNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _activeNotifier = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _maximizeButtonHoveredNotifier =
+      ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _maximizeButtonPressedNotifier =
+      ValueNotifier<bool>(false);
+  Rect? _lastMaximizeButtonRect;
+  Object? _maximizeButtonOwner;
   late final Listenable _stateListenable = Listenable.merge([
     _maximizedNotifier,
     _fullscreenNotifier,
@@ -100,6 +109,8 @@ class AdwNativeWindowController implements AdwWindowController {
     _tiledNotifier.dispose();
     _hiddenNotifier.dispose();
     _activeNotifier.dispose();
+    _maximizeButtonHoveredNotifier.dispose();
+    _maximizeButtonPressedNotifier.dispose();
   }
 
   static Future<void> attachSubWindow({
@@ -193,6 +204,22 @@ class AdwNativeWindowController implements AdwWindowController {
             if (isHidden != null) target._hiddenNotifier.value = isHidden;
           }
         }
+      } else if (call.method == 'onMaximizeButtonStateChanged') {
+        final Map? map = call.arguments as Map?;
+        if (map != null) {
+          final targetId = (map['viewId'] as int?) ?? 0;
+          final target = _controllersByViewId[targetId];
+          if (target != null) {
+            final isHovered = map['isHovered'] as bool?;
+            final isPressed = map['isPressed'] as bool?;
+            if (isHovered != null) {
+              target._maximizeButtonHoveredNotifier.value = isHovered;
+            }
+            if (isPressed != null) {
+              target._maximizeButtonPressedNotifier.value = isPressed;
+            }
+          }
+        }
       }
     });
   }
@@ -241,6 +268,55 @@ class AdwNativeWindowController implements AdwWindowController {
 
   @override
   Listenable get windowStateListenable => _stateListenable;
+
+  @override
+  ValueListenable<bool> get maximizeButtonHoveredListenable =>
+      _maximizeButtonHoveredNotifier;
+
+  @override
+  ValueListenable<bool> get maximizeButtonPressedListenable =>
+      _maximizeButtonPressedNotifier;
+
+  @override
+  void setMaximizeButtonRect(Rect? physicalRect, {Object? owner}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
+    final Rect? normalized = (physicalRect == null || physicalRect.isEmpty)
+        ? null
+        : Rect.fromLTRB(
+            physicalRect.left.roundToDouble(),
+            physicalRect.top.roundToDouble(),
+            physicalRect.right.roundToDouble(),
+            physicalRect.bottom.roundToDouble(),
+          );
+    if (normalized == null) {
+      if (owner != null &&
+          _maximizeButtonOwner != null &&
+          !identical(owner, _maximizeButtonOwner)) {
+        return;
+      }
+      _maximizeButtonOwner = null;
+      if (_lastMaximizeButtonRect == null) return;
+      _lastMaximizeButtonRect = null;
+      _channel.invokeMethod(
+        'setMaximizeButtonRect',
+        <String, Object>{'viewId': viewId, 'clear': true},
+      ).catchError((_) {});
+      return;
+    }
+    _maximizeButtonOwner = owner;
+    if (normalized == _lastMaximizeButtonRect) return;
+    _lastMaximizeButtonRect = normalized;
+    _channel.invokeMethod(
+      'setMaximizeButtonRect',
+      <String, Object>{
+        'viewId': viewId,
+        'left': normalized.left,
+        'top': normalized.top,
+        'right': normalized.right,
+        'bottom': normalized.bottom,
+      },
+    ).catchError((_) {});
+  }
 
   @override
   void close() {
@@ -379,6 +455,12 @@ class AdwWindowScope extends InheritedWidget {
 class AdwWindow extends StatefulWidget {
   /// Global reactive toggle for the `.devel` window style class (`window.devel`).
   static final ValueNotifier<bool> develMode = ValueNotifier<bool>(false);
+
+  /// Enables native Windows 11 Snap Layouts on the maximize button.
+  ///
+  /// Has no effect on Windows 10, Linux, macOS, Web, Android, or iOS.
+  static final ValueNotifier<bool> windowsSnapLayouts =
+      ValueNotifier<bool>(true);
 
   /// Optional controller managing native CSD window actions and state.
   final AdwWindowController? controller;
@@ -867,6 +949,12 @@ class _NoopWindowController implements AdwWindowController {
   ValueListenable<bool>? get activeListenable => null;
   @override
   Listenable? get windowStateListenable => null;
+  @override
+  ValueListenable<bool>? get maximizeButtonHoveredListenable => null;
+  @override
+  ValueListenable<bool>? get maximizeButtonPressedListenable => null;
+  @override
+  void setMaximizeButtonRect(Rect? physicalRect, {Object? owner}) {}
   @override
   void close() {}
   @override

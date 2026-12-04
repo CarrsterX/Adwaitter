@@ -206,6 +206,15 @@ class _ScreenWindowController implements AdwWindowController {
   Listenable? get windowStateListenable => null;
 
   @override
+  ValueListenable<bool>? get maximizeButtonHoveredListenable => null;
+
+  @override
+  ValueListenable<bool>? get maximizeButtonPressedListenable => null;
+
+  @override
+  void setMaximizeButtonRect(Rect? physicalRect, {Object? owner}) {}
+
+  @override
   void close() => onClose();
 
   @override

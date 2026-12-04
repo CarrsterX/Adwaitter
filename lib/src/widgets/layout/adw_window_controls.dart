@@ -1,5 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_curves.dart';
@@ -40,7 +42,7 @@ enum AdwWindowControlsSide {
 
 /// Individual GNOME window control button (Close, Maximize, Minimize, Fullscreen).
 ///
-/// Follows upstream Libadwaita metrics (`34×34px` hitbox, `24×24px` circular
+/// Follows upstream Libadwaita metrics (`34Ã—34px` hitbox, `24Ã—24px` circular
 /// glyph) and dispatches pointer events directly for immediate desktop response.
 ///
 /// {@category Layout}
@@ -63,6 +65,9 @@ class AdwWindowControlButton extends StatefulWidget {
   /// Inner circular background diameter in logical pixels. Defaults to `24.0`.
   final double circleSize;
 
+  /// Optional override enabling native Windows 11 Snap Layouts on hover.
+  final bool? enableWindowsSnapLayouts;
+
   /// Creates an individual GNOME window control button.
   const AdwWindowControlButton({
     super.key,
@@ -72,18 +77,203 @@ class AdwWindowControlButton extends StatefulWidget {
     this.isFullscreen = false,
     this.buttonSize = 34.0,
     this.circleSize = 24.0,
+    this.enableWindowsSnapLayouts,
   });
 
   @override
   State<AdwWindowControlButton> createState() => _AdwWindowControlButtonState();
 }
 
-class _AdwWindowControlButtonState extends State<AdwWindowControlButton> {
+class _AdwWindowControlButtonState extends State<AdwWindowControlButton>
+    with WidgetsBindingObserver {
   bool _isHovered = false;
   bool _isPressed = false;
+  AdwWindowController? _boundController;
+  bool _nativeHovered = false;
+  bool _nativePressed = false;
+  bool _rectSyncScheduled = false;
+  bool _observerAttached = false;
+  Timer? _rectSettleTimer;
+
+  bool get _isWindowsMaximizeButton =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.windows &&
+      widget.type == AdwWindowButtonType.maximize;
+
+  bool get _isWindowsSnapLayoutsEnabled =>
+      _isWindowsMaximizeButton &&
+      (widget.enableWindowsSnapLayouts ?? AdwWindow.windowsSnapLayouts.value);
+
+  @override
+  void initState() {
+    super.initState();
+    AdwWindow.windowsSnapLayouts.addListener(_scheduleSettledRectSync);
+  }
+
+  void _bindController(AdwWindowController? controller) {
+    if (_boundController == controller) return;
+    _unbindController();
+    _boundController = controller;
+    if (_boundController != null && _isWindowsMaximizeButton) {
+      _boundController!.maximizeButtonHoveredListenable
+          ?.addListener(_onNativeStateChanged);
+      _boundController!.maximizeButtonPressedListenable
+          ?.addListener(_onNativeStateChanged);
+      _boundController!.windowStateListenable
+          ?.addListener(_scheduleMaximizeRectSync);
+      _nativeHovered =
+          _boundController!.maximizeButtonHoveredListenable?.value ?? false;
+      _nativePressed =
+          _boundController!.maximizeButtonPressedListenable?.value ?? false;
+    }
+  }
+
+  void _unbindController() {
+    if (_boundController == null) return;
+    _boundController!.maximizeButtonHoveredListenable
+        ?.removeListener(_onNativeStateChanged);
+    _boundController!.maximizeButtonPressedListenable
+        ?.removeListener(_onNativeStateChanged);
+    _boundController!.windowStateListenable
+        ?.removeListener(_scheduleMaximizeRectSync);
+    _boundController!.setMaximizeButtonRect(null, owner: this);
+    _boundController = null;
+    _nativeHovered = false;
+    _nativePressed = false;
+  }
+
+  void _onNativeStateChanged() {
+    if (!mounted || _boundController == null) return;
+    final bool hovered =
+        _boundController!.maximizeButtonHoveredListenable?.value ?? false;
+    final bool pressed =
+        _boundController!.maximizeButtonPressedListenable?.value ?? false;
+    if (hovered != _nativeHovered || pressed != _nativePressed) {
+      setState(() {
+        _nativeHovered = hovered;
+        _nativePressed = pressed;
+      });
+    }
+  }
+
+  void _scheduleMaximizeRectSync() {
+    if (!_isWindowsMaximizeButton || _rectSyncScheduled || !mounted) return;
+    _rectSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rectSyncScheduled = false;
+      _syncMaximizeButtonRect();
+    });
+  }
+
+  void _scheduleSettledRectSync() {
+    _scheduleMaximizeRectSync();
+    if (!_isWindowsMaximizeButton || !mounted) return;
+    _rectSettleTimer?.cancel();
+    _rectSettleTimer = Timer(const Duration(milliseconds: 60), () {
+      if (mounted) {
+        _syncMaximizeButtonRect();
+      }
+    });
+  }
+
+  void _syncMaximizeButtonRect() {
+    if (!mounted || !_isWindowsMaximizeButton || _boundController == null) {
+      return;
+    }
+    if (!_isWindowsSnapLayoutsEnabled) {
+      _boundController!.setMaximizeButtonRect(null, owner: this);
+      return;
+    }
+    final bool routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final RenderObject? ro = context.findRenderObject();
+    if (!routeCurrent ||
+        ro is! RenderBox ||
+        !ro.hasSize ||
+        !ro.attached ||
+        ro.size.isEmpty) {
+      _boundController!.setMaximizeButtonRect(null, owner: this);
+      return;
+    }
+    final Offset topLeft = ro.localToGlobal(Offset.zero);
+    final Size windowSize = MediaQuery.sizeOf(context);
+    if (topLeft.dx < -1.0 ||
+        topLeft.dy < -1.0 ||
+        topLeft.dx + ro.size.width > windowSize.width + 1.0 ||
+        topLeft.dy + ro.size.height > windowSize.height + 1.0) {
+      _boundController!.setMaximizeButtonRect(null, owner: this);
+      return;
+    }
+    final double dpr = View.of(context).devicePixelRatio;
+    _boundController!.setMaximizeButtonRect(
+      Rect.fromLTWH(
+        topLeft.dx * dpr,
+        topLeft.dy * dpr,
+        ro.size.width * dpr,
+        ro.size.height * dpr,
+      ),
+      owner: this,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_isWindowsMaximizeButton) {
+      if (!_observerAttached) {
+        WidgetsBinding.instance.addObserver(this);
+        _observerAttached = true;
+      }
+      _bindController(AdwWindowScope.maybeOf(context)?.controller);
+      _scheduleSettledRectSync();
+    } else {
+      if (_observerAttached) {
+        WidgetsBinding.instance.removeObserver(this);
+        _observerAttached = false;
+      }
+      _unbindController();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwWindowControlButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_isWindowsMaximizeButton) {
+      if (!_observerAttached) {
+        WidgetsBinding.instance.addObserver(this);
+        _observerAttached = true;
+      }
+      _bindController(AdwWindowScope.maybeOf(context)?.controller);
+      _scheduleSettledRectSync();
+    } else {
+      if (_observerAttached) {
+        WidgetsBinding.instance.removeObserver(this);
+        _observerAttached = false;
+      }
+      _unbindController();
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    _scheduleSettledRectSync();
+  }
+
+  @override
+  void dispose() {
+    AdwWindow.windowsSnapLayouts.removeListener(_scheduleSettledRectSync);
+    _rectSettleTimer?.cancel();
+    _rectSettleTimer = null;
+    if (_observerAttached) {
+      WidgetsBinding.instance.removeObserver(this);
+      _observerAttached = false;
+    }
+    _unbindController();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    _scheduleMaximizeRectSync();
     final theme = AdwTheme.of(context);
     final Color currentColor = theme.colors.windowForeground;
 
@@ -91,18 +281,22 @@ class _AdwWindowControlButtonState extends State<AdwWindowControlButton> {
     // windowcontrols > button > image: background-color: color-mix(in srgb, currentColor 10%, transparent);
     // windowcontrols > button:hover > image: background-color: color-mix(in srgb, currentColor 15%, transparent);
     // windowcontrols > button:active > image: background-color: color-mix(in srgb, currentColor 30%, transparent);
+    final bool effectiveHovered = _isHovered || _nativeHovered;
+    final bool effectivePressed = _isPressed || _nativePressed;
     Color bg;
-    if (_isPressed) {
+    if (effectivePressed) {
       bg = currentColor.withValues(alpha: 0.30);
-    } else if (_isHovered) {
+    } else if (effectiveHovered) {
       bg = currentColor.withValues(alpha: 0.15);
     } else {
       bg = currentColor.withValues(alpha: 0.10);
     }
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
+      cursor: SystemMouseCursors.basic,
+      onEnter: (_) {
+        setState(() => _isHovered = true);
+      },
       onExit: (_) {
         setState(() {
           _isHovered = false;
@@ -310,7 +504,7 @@ class _GnomeWindowControlSvgPainter extends CustomPainter {
   }
 }
 
-/// Official in-app GNOME window control buttons container (`-`, `□`, `✕`).
+/// Official in-app GNOME window control buttons container (`-`, `â–¡`, `âœ•`).
 ///
 /// Follows upstream Libadwaita CSS (`windowcontrols { border-spacing: 3px; }`)
 /// and synchronizes button visibility and order with the host desktop shell
@@ -352,6 +546,9 @@ class AdwWindowControls extends StatelessWidget {
   /// Titlebar side represented by this group. Defaults to [AdwWindowControlsSide.auto].
   final AdwWindowControlsSide side;
 
+  /// Optional override enabling native Windows 11 Snap Layouts on hover.
+  final bool? enableWindowsSnapLayouts;
+
   /// Creates a GNOME window controls button group.
   const AdwWindowControls({
     super.key,
@@ -363,6 +560,7 @@ class AdwWindowControls extends StatelessWidget {
     this.showClose,
     this.spacing = 3.0,
     this.side = AdwWindowControlsSide.auto,
+    this.enableWindowsSnapLayouts,
   });
 
   @override
@@ -423,6 +621,7 @@ class AdwWindowControls extends StatelessWidget {
                   type: AdwWindowButtonType.maximize,
                   isMaximized: isMaximized,
                   onPressed: effectiveOnMaximize,
+                  enableWindowsSnapLayouts: enableWindowsSnapLayouts,
                 ),
               );
               break;
