@@ -1,3 +1,7 @@
+## 1.0.0-alpha.19
+
+* Removed Flutter-side corner-wedge `BoxShadow` in `AdwApplication` in favor of the native GTK3 CSD shadow atlas.
+
 ## 1.0.0-alpha.18
 
 * Added Windows 11 Snap Layouts support and toggle on `AdwWindowControls` (`AdwWindow`, `AdwSubWindow`, `AdwWindowControls`).
