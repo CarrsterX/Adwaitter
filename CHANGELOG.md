@@ -1,3 +1,7 @@
+## 1.0.0-alpha.18
+
+* Added Windows 11 Snap Layouts support and toggle on `AdwWindowControls` (`AdwWindow`, `AdwSubWindow`, `AdwWindowControls`).
+
 ## 1.0.0-alpha.17
 
 * Fixed Linux GTK3 CSD corner shadow wedges in `AdwApplication` and prevented transient layout overflow in `AdwToolbarView`.
