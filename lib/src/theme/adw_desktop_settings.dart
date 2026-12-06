@@ -188,7 +188,8 @@ class AdwDesktopSettings {
     }
 
     if (defaultTargetPlatform != TargetPlatform.linux &&
-        defaultTargetPlatform != TargetPlatform.android) {
+        defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.windows) {
       return;
     }
     _initialized = true;
@@ -257,26 +258,29 @@ class AdwDesktopSettings {
   static void _fetchInitialSettings() async {
     await refreshAnimationSettings();
 
-    if (defaultTargetPlatform != TargetPlatform.linux) return;
-
-    try {
-      final String? layout =
-          await _channel.invokeMethod<String>('getWindowButtonLayout');
-      if (layout != null) {
-        windowButtonLayout.value = AdwWindowButtonLayout.parse(layout);
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      try {
+        final String? layout =
+            await _channel.invokeMethod<String>('getWindowButtonLayout');
+        if (layout != null) {
+          windowButtonLayout.value = AdwWindowButtonLayout.parse(layout);
+        }
+      } catch (_) {
+        // Gracefully retain default button layout if channel is unavailable
       }
-    } catch (_) {
-      // Gracefully retain default button layout if channel is unavailable
     }
 
-    try {
-      final Map<dynamic, dynamic>? a11y = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getAccessibilitySettings');
-      if (a11y != null) {
-        _updateAccessibilityFromMap(a11y);
+    if (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows) {
+      try {
+        final Map<dynamic, dynamic>? a11y = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getAccessibilitySettings');
+        if (a11y != null) {
+          _updateAccessibilityFromMap(a11y);
+        }
+      } catch (_) {
+        // Gracefully retain accessibility defaults if channel is unavailable
       }
-    } catch (_) {
-      // Gracefully retain GNOME accessibility defaults if channel is unavailable
     }
   }
 
