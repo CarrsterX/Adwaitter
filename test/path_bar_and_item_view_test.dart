@@ -1608,6 +1608,215 @@ void main() {
         isNull,
       );
     });
+
+    testWidgets(
+        'AdwTabOverview thumbnail close button renders visible 28x28 circular backdrop',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Home',
+            child: const Center(child: Text('Body')),
+          ),
+        ],
+      );
+      final darkTheme = AdwThemeData.dark();
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          AdwTheme(
+            data: darkTheme,
+            child: SizedBox(
+              width: 800,
+              height: 600,
+              child: AdwTabOverview(
+                controller: controller,
+                open: true,
+                onOpenChanged: (_) {},
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final circleContainers = tester.widgetList<Container>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).shape == BoxShape.circle &&
+              (w.decoration! as BoxDecoration).color ==
+                  darkTheme.colors.tabOverviewCloseBackground,
+        ),
+      );
+      expect(circleContainers, isNotEmpty);
+      expect(darkTheme.colors.tabOverviewCloseBackground.a, greaterThan(0.7));
+      expect(
+        darkTheme.colors.tabOverviewCloseBackground,
+        isNot(darkTheme.colors.viewBackground),
+      );
+
+      final closeButtonSize = tester.getSize(
+        find
+            .byWidgetPredicate(
+              (w) =>
+                  w is Container &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration! as BoxDecoration).shape == BoxShape.circle &&
+                  (w.decoration! as BoxDecoration).color ==
+                      darkTheme.colors.tabOverviewCloseBackground,
+            )
+            .first,
+      );
+      expect(closeButtonSize, const Size(28, 28));
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'AdwTabOverview animates remaining thumbnails smoothly when closing the last tab',
+        (tester) async {
+      final pages = [
+        AdwTabPage(title: 'Tab 1', child: const SizedBox.shrink()),
+        AdwTabPage(title: 'Tab 2', child: const SizedBox.shrink()),
+      ];
+      final controller = AdwTabViewController(initialPages: pages);
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          SizedBox(
+            width: 800,
+            height: 600,
+            child: AdwTabOverview(
+              controller: controller,
+              open: true,
+              onOpenChanged: (_) {},
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final initialTab1 = tester.getRect(find.text('Tab 1'));
+      final initialTab2 = tester.getRect(find.text('Tab 2'));
+      expect(initialTab1.left, lessThan(initialTab2.left));
+
+      controller.closePage(pages[1]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      final midTab1 = tester.getRect(find.text('Tab 1'));
+      await tester.pumpAndSettle();
+      final finalTab1 = tester.getRect(find.text('Tab 1'));
+
+      expect(midTab1.center.dx, greaterThan(initialTab1.center.dx));
+      expect(midTab1.center.dx, lessThan(finalTab1.center.dx));
+
+      final viewportCenterX =
+          tester.getSize(find.byType(AdwTabOverview)).width / 2;
+      expect((finalTab1.center.dx - viewportCenterX).abs(), lessThan(4.0));
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'AdwTabOverview New Tab morph originates from the new tab grid slot, not fallback center',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(title: 'Tab 1', child: const SizedBox.shrink()),
+        ],
+      );
+      bool open = true;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => SizedBox(
+              width: 800,
+              height: 600,
+              child: AdwTabOverview(
+                controller: controller,
+                open: open,
+                enableNewTab: true,
+                onCreateTab: () {
+                  controller.addPage(
+                    AdwTabPage(title: 'Tab 2', child: const SizedBox.shrink()),
+                  );
+                },
+                onOpenChanged: (next) => setState(() => open = next),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('New Tab'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+
+      final viewportCenterX =
+          tester.getSize(find.byType(AdwTabOverview)).width / 2;
+      final animatingChildRect = tester.getRect(
+        find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+      );
+      expect(animatingChildRect.center.dx, greaterThan(viewportCenterX + 40));
+
+      await tester.pumpAndSettle();
+      expect(open, isFalse);
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'AdwPathBar expands to available width by default and respects custom maxWidth',
+        (tester) async {
+      await tester.pumpWidget(
+        _wrapWithApp(
+          const Center(
+            child: SizedBox(
+              width: 760,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AdwPathBar(
+                    segments: [
+                      AdwPathSegment(label: 'Home', value: '/home', isRoot: true),
+                    ],
+                  ),
+                  SizedBox(height: 8),
+                  AdwPathBar(
+                    maxWidth: 420.0,
+                    segments: [
+                      AdwPathSegment(label: 'Home', value: '/home', isRoot: true),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bars = find.byType(AdwPathBar);
+      expect(tester.getSize(bars.at(0)).width, 760.0);
+      expect(tester.getSize(bars.at(1)).width, 420.0);
+
+      final dark = AdwThemeData.dark().colors;
+      final composited = Color.alphaBlend(
+        dark.subtleIconForeground,
+        dark.viewBackground,
+      );
+      expect((composited.r * 255).round(), closeTo(0x48, 1));
+      expect((composited.g * 255).round(), closeTo(0x48, 1));
+      expect((composited.b * 255).round(), closeTo(0x4B, 1));
+    });
   });
 }
 

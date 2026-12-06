@@ -77,6 +77,12 @@ class AdwColorScheme {
   Color get viewActiveColor =>
       AdwColors.colorMixTransparent(windowForeground, 0.08);
 
+  /// Subtle muted icon foreground (e.g. inactive favorite/star icons in list views,
+  /// `19%` of [windowForeground], compositing to `#48484B` over dark `viewBackground`).
+  Color get subtleIconForeground => isHighContrast
+      ? secondaryForeground
+      : AdwColors.colorMixTransparent(windowForeground, 0.19);
+
   /// Background color for selected items in a navigation sidebar (`$selected_color`: `10%`).
   Color get sidebarSelectedBackground =>
       AdwColors.colorMixTransparent(windowForeground, 0.10);
@@ -388,8 +394,9 @@ class AdwColorScheme {
   Color get tabBarShadowColor =>
       isDark ? const Color(0x4D000000) : const Color(0x1F000006);
 
-  /// Translucent backdrop for close/unpin buttons inside `AdwTabOverview` thumbnails.
-  Color get tabOverviewCloseBackground => const Color(0x88242428);
+  /// Translucent circular backdrop for close/unpin buttons inside `AdwTabOverview` thumbnails.
+  Color get tabOverviewCloseBackground =>
+      isDark ? const Color(0xD63E3E44) : const Color(0xB82E2E32);
 
   /// Outer hairline border color for `AdwDialog` in dark/high-contrast modes.
   Color get dialogBorderColor =>

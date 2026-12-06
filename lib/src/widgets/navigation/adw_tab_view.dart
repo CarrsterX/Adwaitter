@@ -1266,11 +1266,13 @@ class _TabCircleIconButton extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget child;
   final Color? backgroundColor;
+  final double size;
 
   const _TabCircleIconButton({
     required this.onTap,
     required this.child,
     this.backgroundColor,
+    this.size = 24.0,
   });
 
   @override
@@ -1319,8 +1321,8 @@ class _TabCircleIconButtonState extends State<_TabCircleIconButton> {
         onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         child: Container(
-          width: 24,
-          height: 24,
+          width: widget.size,
+          height: widget.size,
           decoration: BoxDecoration(
             color: bg,
             shape: BoxShape.circle,
@@ -1625,6 +1627,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   late final AnimationController _transitionController;
   Rect? _cachedTargetRect;
   Rect? _cachedBodyRect;
+  bool _pendingCloseMeasure = false;
 
   @override
   void initState() {
@@ -1692,6 +1695,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
       _transitionController.duration = duration;
 
       if (widget.open) {
+        _pendingCloseMeasure = false;
         _cachedBodyRect = _measureTabViewBodyRect();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !widget.open) return;
@@ -1702,8 +1706,22 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
         _searchActive = false;
         _searchQuery = '';
         _searchController.clear();
-        _cachedTargetRect = _measureSelectedThumbnailRect();
-        _transitionController.reverse();
+        final measuredRect = _measureSelectedThumbnailRect();
+        if (measuredRect != null) {
+          _pendingCloseMeasure = false;
+          _cachedTargetRect = measuredRect;
+          _transitionController.reverse();
+        } else {
+          _pendingCloseMeasure = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || widget.open) return;
+            setState(() {
+              _pendingCloseMeasure = false;
+              _cachedTargetRect = _measureSelectedThumbnailRect();
+            });
+            _transitionController.reverse();
+          });
+        }
       }
     }
   }
@@ -1748,7 +1766,8 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
           builder: (context, _) {
             final rawT = _transitionController.value;
             final showOverview = widget.open || rawT > 0.0;
-            final showChild = !widget.open || rawT < 1.0;
+            final showChild =
+                (!widget.open && !_pendingCloseMeasure) || rawT < 1.0;
 
             const adwEase = Cubic(0.25, 0.1, 0.25, 1.0);
             final curvedT = adwEase.transform(rawT);
@@ -1922,91 +1941,145 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                                   pinnedCardW +
                                                               (pinnedCols - 1) *
                                                                   pinnedGap;
-                                                      return Center(
-                                                        child: SizedBox(
-                                                          width: pinnedGridW,
-                                                          child: Wrap(
-                                                            alignment:
-                                                                WrapAlignment
-                                                                    .start,
-                                                            spacing: pinnedGap,
-                                                            runSpacing:
-                                                                pinnedGap,
-                                                            children: [
-                                                              for (final page
-                                                                  in pinned)
-                                                                SizedBox(
-                                                                  width:
-                                                                      pinnedCardW,
-                                                                  height: 110,
+                                                      const double pinnedCardH =
+                                                          110.0;
+                                                      final double pinnedAvailW =
+                                                          pinnedConstraints
+                                                              .maxWidth;
+                                                      final int pinnedRows =
+                                                          (pinned.length +
+                                                                  pinnedCols -
+                                                                  1) ~/
+                                                              pinnedCols;
+                                                      final double pinnedTotalH =
+                                                          pinnedRows *
+                                                                  pinnedCardH +
+                                                              (pinnedRows - 1) *
+                                                                  pinnedGap;
+                                                      final double
+                                                          pinnedGridLeft =
+                                                          math.max(
+                                                        0.0,
+                                                        (pinnedAvailW -
+                                                                pinnedGridW) /
+                                                            2.0,
+                                                      );
+                                                      final Duration
+                                                          reflowDuration =
+                                                          AdwCurves.resolve(
+                                                        context,
+                                                        const Duration(
+                                                          milliseconds: 240,
+                                                        ),
+                                                      );
+                                                      return AnimatedContainer(
+                                                        duration:
+                                                            reflowDuration,
+                                                        curve:
+                                                            AdwCurves.standard,
+                                                        width: pinnedAvailW,
+                                                        height: pinnedTotalH,
+                                                        child: Stack(
+                                                          clipBehavior:
+                                                              Clip.none,
+                                                          children: [
+                                                            for (int i = 0;
+                                                                i <
+                                                                    pinned
+                                                                        .length;
+                                                                i++)
+                                                              AnimatedPositioned(
+                                                                key: ObjectKey(
+                                                                  pinned[i],
+                                                                ),
+                                                                duration:
+                                                                    reflowDuration,
+                                                                curve: AdwCurves
+                                                                    .standard,
+                                                                left: pinnedGridLeft +
+                                                                    (i %
+                                                                            pinnedCols) *
+                                                                        (pinnedCardW +
+                                                                            pinnedGap),
+                                                                top: (i ~/
+                                                                        pinnedCols) *
+                                                                    (pinnedCardH +
+                                                                        pinnedGap),
+                                                                width:
+                                                                    pinnedCardW,
+                                                                height:
+                                                                    pinnedCardH,
+                                                                child: Opacity(
+                                                                  opacity: (hideSelectedThumbnail &&
+                                                                          widget.controller.selectedPage ==
+                                                                              pinned[i])
+                                                                      ? 0.0
+                                                                      : 1.0,
                                                                   child:
-                                                                      Opacity(
-                                                                    opacity: (hideSelectedThumbnail &&
-                                                                            widget.controller.selectedPage ==
-                                                                                page)
-                                                                        ? 0.0
-                                                                        : 1.0,
-                                                                    child:
-                                                                        _AdwTabThumbnailCard(
-                                                                      thumbnailKey:
-                                                                          _thumbnailKeyFor(
-                                                                        page,
-                                                                      ),
-                                                                      page:
-                                                                          page,
-                                                                      virtualWidth: (_cachedBodyRect
-                                                                                  ?.width ??
-                                                                              480.0)
-                                                                          .clamp(
-                                                                        320.0,
-                                                                        680.0,
-                                                                      ),
-                                                                      isSelected: widget
-                                                                              .controller
-                                                                              .selectedPage ==
-                                                                          page,
-                                                                      showIcon:
-                                                                          widget
-                                                                              .showThumbnailIcons,
-                                                                      onSelect:
-                                                                          () {
-                                                                        widget
-                                                                            .controller
-                                                                            .selectPage(
-                                                                          page,
-                                                                        );
-                                                                        widget
-                                                                            .onOpenChanged(
-                                                                          false,
-                                                                        );
-                                                                      },
-                                                                      onCloseOrUnpin: () => widget
-                                                                          .controller
-                                                                          .setPagePinned(
-                                                                        page,
-                                                                        false,
-                                                                      ),
-                                                                      onIndicatorTap: () => widget
-                                                                          .controller
-                                                                          .onIndicatorActivated
-                                                                          ?.call(
-                                                                        page,
-                                                                      ),
-                                                                      onContextMenu: widget
-                                                                                  .onContextMenu !=
-                                                                              null
-                                                                          ? (pos) =>
-                                                                              widget.onContextMenu!(
-                                                                                context,
-                                                                                page,
-                                                                                pos,
-                                                                              )
-                                                                          : null,
+                                                                      _AdwTabThumbnailCard(
+                                                                    thumbnailKey:
+                                                                        _thumbnailKeyFor(
+                                                                      pinned[i],
                                                                     ),
+                                                                    page:
+                                                                        pinned[
+                                                                            i],
+                                                                    virtualWidth: (_cachedBodyRect
+                                                                                ?.width ??
+                                                                            480.0)
+                                                                        .clamp(
+                                                                      320.0,
+                                                                      680.0,
+                                                                    ),
+                                                                    virtualAspect:
+                                                                        pinnedCardH /
+                                                                            pinnedCardW,
+                                                                    isSelected: widget
+                                                                            .controller
+                                                                            .selectedPage ==
+                                                                        pinned[
+                                                                            i],
+                                                                    showIcon: widget
+                                                                        .showThumbnailIcons,
+                                                                    onSelect:
+                                                                        () {
+                                                                      widget
+                                                                          .controller
+                                                                          .selectPage(
+                                                                        pinned[
+                                                                            i],
+                                                                      );
+                                                                      widget
+                                                                          .onOpenChanged(
+                                                                        false,
+                                                                      );
+                                                                    },
+                                                                    onCloseOrUnpin: () => widget
+                                                                        .controller
+                                                                        .setPagePinned(
+                                                                      pinned[i],
+                                                                      false,
+                                                                    ),
+                                                                    onIndicatorTap: () => widget
+                                                                        .controller
+                                                                        .onIndicatorActivated
+                                                                        ?.call(
+                                                                      pinned[i],
+                                                                    ),
+                                                                    onContextMenu: widget
+                                                                                .onContextMenu !=
+                                                                            null
+                                                                        ? (pos) =>
+                                                                            widget.onContextMenu!(
+                                                                              context,
+                                                                              pinned[i],
+                                                                              pos,
+                                                                            )
+                                                                        : null,
                                                                   ),
                                                                 ),
-                                                            ],
-                                                          ),
+                                                              ),
+                                                          ],
                                                         ),
                                                       );
                                                     },
@@ -2076,88 +2149,134 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                         cols * cardWidth +
                                                             (cols - 1) *
                                                                 spacing;
+                                                    final int rows = unpinned
+                                                            .isEmpty
+                                                        ? 0
+                                                        : ((unpinned.length +
+                                                                cols -
+                                                                1) ~/
+                                                            cols);
+                                                    final double totalHeight =
+                                                        rows == 0
+                                                            ? 0.0
+                                                            : rows *
+                                                                    cardHeight +
+                                                                (rows - 1) *
+                                                                    spacing;
+                                                    final double gridLeft =
+                                                        math.max(
+                                                      0.0,
+                                                      (availW - gridWidth) /
+                                                          2.0,
+                                                    );
+                                                    final Duration
+                                                        reflowDuration =
+                                                        AdwCurves.resolve(
+                                                      context,
+                                                      const Duration(
+                                                        milliseconds: 240,
+                                                      ),
+                                                    );
 
-                                                    return Center(
-                                                      child: SizedBox(
-                                                        width: gridWidth,
-                                                        child: Wrap(
-                                                          alignment:
-                                                              WrapAlignment
-                                                                  .start,
-                                                          spacing: spacing,
-                                                          runSpacing: spacing,
-                                                          children: [
-                                                            for (final page
-                                                                in unpinned)
-                                                              SizedBox(
-                                                                width:
-                                                                    cardWidth,
-                                                                height:
-                                                                    cardHeight,
-                                                                child: Opacity(
-                                                                  opacity: (hideSelectedThumbnail &&
-                                                                          widget.controller.selectedPage ==
-                                                                              page)
-                                                                      ? 0.0
-                                                                      : 1.0,
-                                                                  child:
-                                                                      _AdwTabThumbnailCard(
-                                                                    thumbnailKey:
-                                                                        _thumbnailKeyFor(
-                                                                      page,
-                                                                    ),
-                                                                    page: page,
-                                                                    virtualWidth: (_cachedBodyRect
-                                                                                ?.width ??
-                                                                            480.0)
-                                                                        .clamp(
-                                                                      320.0,
-                                                                      680.0,
-                                                                    ),
-                                                                    isSelected: widget
-                                                                            .controller
-                                                                            .selectedPage ==
-                                                                        page,
-                                                                    showIcon: widget
-                                                                        .showThumbnailIcons,
-                                                                    onSelect:
-                                                                        () {
-                                                                      widget
-                                                                          .controller
-                                                                          .selectPage(
-                                                                        page,
-                                                                      );
-                                                                      widget
-                                                                          .onOpenChanged(
-                                                                        false,
-                                                                      );
-                                                                    },
-                                                                    onCloseOrUnpin: () => widget
-                                                                        .controller
-                                                                        .closePage(
-                                                                      page,
-                                                                    ),
-                                                                    onIndicatorTap: () => widget
-                                                                        .controller
-                                                                        .onIndicatorActivated
-                                                                        ?.call(
-                                                                      page,
-                                                                    ),
-                                                                    onContextMenu: widget
-                                                                                .onContextMenu !=
-                                                                            null
-                                                                        ? (pos) =>
-                                                                            widget.onContextMenu!(
-                                                                              context,
-                                                                              page,
-                                                                              pos,
-                                                                            )
-                                                                        : null,
+                                                    return AnimatedContainer(
+                                                      duration: reflowDuration,
+                                                      curve: AdwCurves.standard,
+                                                      width: availW,
+                                                      height: totalHeight,
+                                                      child: Stack(
+                                                        clipBehavior: Clip.none,
+                                                        children: [
+                                                          for (int i = 0;
+                                                              i <
+                                                                  unpinned
+                                                                      .length;
+                                                              i++)
+                                                            AnimatedPositioned(
+                                                              key: ObjectKey(
+                                                                unpinned[i],
+                                                              ),
+                                                              duration:
+                                                                  reflowDuration,
+                                                              curve: AdwCurves
+                                                                  .standard,
+                                                              left: gridLeft +
+                                                                  (i % cols) *
+                                                                      (cardWidth +
+                                                                          spacing),
+                                                              top: (i ~/ cols) *
+                                                                  (cardHeight +
+                                                                      spacing),
+                                                              width: cardWidth,
+                                                              height:
+                                                                  cardHeight,
+                                                              child: Opacity(
+                                                                opacity: (hideSelectedThumbnail &&
+                                                                        widget.controller.selectedPage ==
+                                                                            unpinned[i])
+                                                                    ? 0.0
+                                                                    : 1.0,
+                                                                child:
+                                                                    _AdwTabThumbnailCard(
+                                                                  thumbnailKey:
+                                                                      _thumbnailKeyFor(
+                                                                    unpinned[i],
                                                                   ),
+                                                                  page:
+                                                                      unpinned[
+                                                                          i],
+                                                                  virtualWidth: (_cachedBodyRect
+                                                                              ?.width ??
+                                                                          480.0)
+                                                                      .clamp(
+                                                                    320.0,
+                                                                    680.0,
+                                                                  ),
+                                                                  virtualAspect:
+                                                                      bodyAspect,
+                                                                  isSelected: widget
+                                                                          .controller
+                                                                          .selectedPage ==
+                                                                      unpinned[
+                                                                          i],
+                                                                  showIcon: widget
+                                                                      .showThumbnailIcons,
+                                                                  onSelect: () {
+                                                                    widget
+                                                                        .controller
+                                                                        .selectPage(
+                                                                      unpinned[
+                                                                          i],
+                                                                    );
+                                                                    widget
+                                                                        .onOpenChanged(
+                                                                      false,
+                                                                    );
+                                                                  },
+                                                                  onCloseOrUnpin: () => widget
+                                                                      .controller
+                                                                      .closePage(
+                                                                    unpinned[i],
+                                                                  ),
+                                                                  onIndicatorTap: () => widget
+                                                                      .controller
+                                                                      .onIndicatorActivated
+                                                                      ?.call(
+                                                                    unpinned[i],
+                                                                  ),
+                                                                  onContextMenu: widget
+                                                                              .onContextMenu !=
+                                                                          null
+                                                                      ? (pos) =>
+                                                                          widget.onContextMenu!(
+                                                                            context,
+                                                                            unpinned[i],
+                                                                            pos,
+                                                                          )
+                                                                      : null,
                                                                 ),
                                                               ),
-                                                          ],
-                                                        ),
+                                                            ),
+                                                        ],
                                                       ),
                                                     );
                                                   },
@@ -2317,6 +2436,7 @@ class _AdwTabThumbnailCard extends StatefulWidget {
   final GlobalKey? thumbnailKey;
   final AdwTabPage page;
   final double virtualWidth;
+  final double virtualAspect;
   final bool isSelected;
   final bool showIcon;
   final VoidCallback onSelect;
@@ -2328,6 +2448,7 @@ class _AdwTabThumbnailCard extends StatefulWidget {
     this.thumbnailKey,
     required this.page,
     this.virtualWidth = 680.0,
+    this.virtualAspect = 0.68,
     required this.isSelected,
     this.showIcon = true,
     required this.onSelect,
@@ -2389,28 +2510,17 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                               child: IgnorePointer(
                                 child: ExcludeFocus(
                                   child: ExcludeSemantics(
-                                    child: LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        if (constraints.maxWidth <= 0 ||
-                                            constraints.maxHeight <= 0) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        final virtualWidth =
-                                            widget.virtualWidth;
-                                        final aspect = constraints.maxHeight /
-                                            constraints.maxWidth;
-                                        final virtualHeight =
-                                            virtualWidth * aspect;
-                                        return FittedBox(
-                                          fit: BoxFit.cover,
-                                          alignment: Alignment.center,
-                                          child: SizedBox(
-                                            width: virtualWidth,
-                                            height: virtualHeight,
-                                            child: widget.page.child,
-                                          ),
-                                        );
-                                      },
+                                    child: FittedBox(
+                                      fit: BoxFit.cover,
+                                      alignment: Alignment.center,
+                                      child: RepaintBoundary(
+                                        child: SizedBox(
+                                          width: widget.virtualWidth,
+                                          height: widget.virtualWidth *
+                                              widget.virtualAspect,
+                                          child: widget.page.child,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -2422,6 +2532,7 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                               left: 8,
                               top: 8,
                               child: _TabCircleIconButton(
+                                size: 28,
                                 backgroundColor: closeBg,
                                 onTap: widget.page.indicatorActivates
                                     ? widget.onIndicatorTap
@@ -2439,6 +2550,7 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                             right: 8,
                             top: 8,
                             child: _TabCircleIconButton(
+                              size: 28,
                               backgroundColor: closeBg,
                               onTap: widget.onCloseOrUnpin,
                               child: CustomPaint(
@@ -2449,6 +2561,7 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                                       )
                                     : const _TabCloseCrossPainter(
                                         color: AdwColors.light1,
+                                        strokeWidth: 2.0,
                                       ),
                               ),
                             ),
@@ -2572,15 +2685,19 @@ class _SpinnerArcPainter extends CustomPainter {
 
 class _TabCloseCrossPainter extends CustomPainter {
   final Color color;
+  final double strokeWidth;
 
-  const _TabCloseCrossPainter({required this.color});
+  const _TabCloseCrossPainter({
+    required this.color,
+    this.strokeWidth = 1.8,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
       Offset(size.width * 0.22, size.height * 0.22),
@@ -2596,7 +2713,7 @@ class _TabCloseCrossPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TabCloseCrossPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }
 
 class _TabUnpinPainter extends CustomPainter {

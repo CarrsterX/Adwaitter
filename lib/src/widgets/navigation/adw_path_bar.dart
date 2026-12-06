@@ -229,7 +229,9 @@ class AdwPathBar extends StatefulWidget {
   /// Height of the bar in logical pixels. Defaults to `34.0`.
   final double height;
 
-  /// Maximum width of the bar in logical pixels. Defaults to `560.0`.
+  /// Maximum width of the bar in logical pixels. Defaults to `double.infinity`
+  /// so it expands to fill available width (e.g. inside [AdwHeaderBar]); pass a
+  /// finite value (e.g. `560.0` or `720.0`) to cap its width.
   final double maxWidth;
 
   /// Whether to draw `/` separators between breadcrumb segments. Defaults to `true`.
@@ -282,7 +284,7 @@ class AdwPathBar extends StatefulWidget {
     this.placeholder,
     this.progress,
     this.height = AdwMetrics.buttonMinHeight,
-    this.maxWidth = 560.0,
+    this.maxWidth = double.infinity,
     this.showSeparators = true,
     this.selectAllOnFocus = true,
     this.editOnCurrentSegmentTap = true,
@@ -551,7 +553,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
       builder: (context, constraints) {
         final double resolvedWidth = constraints.maxWidth.isFinite
             ? math.min(constraints.maxWidth, widget.maxWidth)
-            : widget.maxWidth;
+            : (widget.maxWidth.isFinite ? widget.maxWidth : 560.0);
 
         return CallbackShortcuts(
           bindings: <ShortcutActivator, VoidCallback>{
