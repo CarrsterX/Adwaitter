@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_curves.dart';
@@ -286,58 +288,44 @@ class AdwHeaderBar extends StatelessWidget {
                     ),
                   ],
           ),
-          child: Stack(
-            children: [
-              // 1. Background layer for native window dragging and double-click maximization
-              if (bottomSheetScope == null)
-                Positioned.fill(
-                  child: _AdwHeaderBarDragArea(
-                    onStartDrag: () => controller?.startDragging(),
-                    onDoubleTap: () => controller?.maximize(),
-                  ),
+          child: () {
+            Widget headerContent = AnimatedOpacity(
+              opacity: isWindowActive ? 1.0 : 0.55,
+              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+              child: CustomMultiChildLayout(
+                delegate: _AdwHeaderBarLayoutDelegate(
+                  padding: resolvedPadding,
                 ),
-              // 2. Foreground structured layout conforming to GTK4 AdwHeaderBar
-              Positioned.fill(
-                child: AnimatedOpacity(
-                  opacity: isWindowActive ? 1.0 : 0.55,
-                  duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                  child: CustomMultiChildLayout(
-                    delegate: _AdwHeaderBarLayoutDelegate(
-                      padding: resolvedPadding,
+                children: [
+                  if (startGroup != null)
+                    LayoutId(
+                      id: _AdwHeaderBarLayoutDelegate.startId,
+                      child: startGroup,
                     ),
-                    children: [
-                      if (startGroup != null)
-                        LayoutId(
-                          id: _AdwHeaderBarLayoutDelegate.startId,
-                          child: Listener(
-                            behavior: HitTestBehavior.opaque,
-                            child: startGroup,
-                          ),
-                        ),
-                      if (effectiveTitle != null)
-                        LayoutId(
-                          id: _AdwHeaderBarLayoutDelegate.titleId,
-                          child: titleWidget != null
-                              ? Listener(
-                                  behavior: HitTestBehavior.opaque,
-                                  child: effectiveTitle,
-                                )
-                              : IgnorePointer(child: effectiveTitle),
-                        ),
-                      if (endGroup != null)
-                        LayoutId(
-                          id: _AdwHeaderBarLayoutDelegate.endId,
-                          child: Listener(
-                            behavior: HitTestBehavior.opaque,
-                            child: endGroup,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                  if (effectiveTitle != null)
+                    LayoutId(
+                      id: _AdwHeaderBarLayoutDelegate.titleId,
+                      child: titleWidget != null
+                          ? effectiveTitle
+                          : IgnorePointer(child: effectiveTitle),
+                    ),
+                  if (endGroup != null)
+                    LayoutId(
+                      id: _AdwHeaderBarLayoutDelegate.endId,
+                      child: endGroup,
+                    ),
+                ],
               ),
-            ],
-          ),
+            );
+            if (bottomSheetScope == null) {
+              headerContent = _AdwHeaderBarDragArea(
+                onStartDrag: () => controller?.startDragging(),
+                onDoubleTap: () => controller?.maximize(),
+                child: headerContent,
+              );
+            }
+            return headerContent;
+          }(),
         );
       },
     );
@@ -350,10 +338,12 @@ class AdwHeaderBar extends StatelessWidget {
 class _AdwHeaderBarDragArea extends StatefulWidget {
   final VoidCallback onStartDrag;
   final VoidCallback onDoubleTap;
+  final Widget child;
 
   const _AdwHeaderBarDragArea({
     required this.onStartDrag,
     required this.onDoubleTap,
+    required this.child,
   });
 
   @override
@@ -361,24 +351,82 @@ class _AdwHeaderBarDragArea extends StatefulWidget {
 }
 
 class _AdwHeaderBarDragAreaState extends State<_AdwHeaderBarDragArea> {
+  final GlobalKey _listenerKey = GlobalKey();
   int? _activePointer;
   Offset? _downPosition;
   bool _dragStarted = false;
+  bool _hitInteractive = false;
+  Timer? _holdTimer;
   DateTime? _lastTapUpTime;
   Offset? _lastTapUpPosition;
 
   @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  ({bool isEditable, bool isInteractive}) _classifyHit(PointerDownEvent event) {
+    final hitResult = BoxHitTestResult();
+    WidgetsBinding.instance.hitTestInView(
+      hitResult,
+      event.position,
+      event.viewId,
+    );
+    final selfRenderObject = _listenerKey.currentContext?.findRenderObject();
+    bool isInteractive = false;
+    for (final entry in hitResult.path) {
+      if (entry.target == selfRenderObject) break;
+      if (entry.target is RenderEditable) {
+        return (isEditable: true, isInteractive: true);
+      }
+      if (entry.target is RenderPointerListener &&
+          (entry.target as RenderPointerListener).onPointerDown != null) {
+        isInteractive = true;
+      }
+    }
+    return (isEditable: false, isInteractive: isInteractive);
+  }
+
+  void _triggerWindowDrag(int pointer) {
+    _holdTimer?.cancel();
+    _dragStarted = true;
+    if (_hitInteractive) {
+      GestureBinding.instance.cancelPointer(pointer);
+    }
+    widget.onStartDrag();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Listener(
-      behavior: HitTestBehavior.translucent,
+      key: _listenerKey,
+      behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
         if (event.kind == PointerDeviceKind.mouse &&
-            event.buttons != kPrimaryMouseButton) {
+            (event.buttons & kPrimaryMouseButton) == 0) {
           return;
         }
+        final hit = _classifyHit(event);
+        if (hit.isEditable) return;
+
+        _holdTimer?.cancel();
         _activePointer = event.pointer;
         _downPosition = event.position;
         _dragStarted = false;
+        _hitInteractive = hit.isInteractive;
+
+        final holdDelay = _hitInteractive
+            ? const Duration(milliseconds: 350)
+            : const Duration(milliseconds: 280);
+        _holdTimer = Timer(holdDelay, () {
+          if (!mounted ||
+              _activePointer != event.pointer ||
+              _dragStarted) {
+            return;
+          }
+          _triggerWindowDrag(event.pointer);
+        });
       },
       onPointerMove: (event) {
         if (event.pointer != _activePointer ||
@@ -386,18 +434,21 @@ class _AdwHeaderBarDragAreaState extends State<_AdwHeaderBarDragArea> {
             _downPosition == null) {
           return;
         }
-        if ((event.position - _downPosition!).distance >= 2.0) {
-          _dragStarted = true;
-          widget.onStartDrag();
+        final threshold = _hitInteractive ? 10.0 : 3.0;
+        if ((event.position - _downPosition!).distance >= threshold) {
+          _triggerWindowDrag(event.pointer);
         }
       },
       onPointerUp: (event) {
         if (event.pointer != _activePointer) return;
+        _holdTimer?.cancel();
         final wasDragged = _dragStarted;
+        final wasInteractive = _hitInteractive;
         _activePointer = null;
         _downPosition = null;
         _dragStarted = false;
-        if (wasDragged) {
+        _hitInteractive = false;
+        if (wasDragged || wasInteractive) {
           _lastTapUpTime = null;
           _lastTapUpPosition = null;
           return;
@@ -407,7 +458,7 @@ class _AdwHeaderBarDragAreaState extends State<_AdwHeaderBarDragArea> {
             _lastTapUpPosition != null &&
             now.difference(_lastTapUpTime!) <=
                 const Duration(milliseconds: 300) &&
-            (event.position - _lastTapUpPosition!).distance <= 12.0) {
+            (event.position - _lastTapUpPosition!).distance <= 16.0) {
           _lastTapUpTime = null;
           _lastTapUpPosition = null;
           widget.onDoubleTap();
@@ -418,12 +469,14 @@ class _AdwHeaderBarDragAreaState extends State<_AdwHeaderBarDragArea> {
       },
       onPointerCancel: (event) {
         if (event.pointer == _activePointer) {
+          _holdTimer?.cancel();
           _activePointer = null;
           _downPosition = null;
           _dragStarted = false;
+          _hitInteractive = false;
         }
       },
-      child: const SizedBox.expand(),
+      child: widget.child,
     );
   }
 }

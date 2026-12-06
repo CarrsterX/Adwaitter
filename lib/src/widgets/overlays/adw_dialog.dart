@@ -293,38 +293,32 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
               : null,
           child: ClipRRect(
             borderRadius: radius,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: AdwDialogScope(
-                    close: () => Navigator.of(context).maybePop(),
-                    title: widget.title,
-                    isBottomSheet: isBottomSheet,
-                    child: () {
-                      final bool isMobile = !kIsWeb &&
-                          (defaultTargetPlatform == TargetPlatform.android ||
-                              defaultTargetPlatform == TargetPlatform.iOS);
-                      // Floating (non bottom-sheet) dialogs never touch the
-                      // system navbar, so they must not reserve its inset.
-                      // Keep Padding + AdwBottomInsetConsumer unconditionally
-                      // mounted so transitioning viewInsets (virtual keyboard
-                      // open/close) never remounts child or drops focus.
-                      final double navBottomInset = (isBottomSheet && isMobile)
-                          ? adwBottomSystemInset(context)
-                          : 0.0;
-                      return Padding(
-                        padding: EdgeInsets.only(bottom: navBottomInset),
-                        child: AdwBottomInsetConsumer(
-                          child: KeyedSubtree(
-                            key: _childKey,
-                            child: widget.child,
-                          ),
-                        ),
-                      );
-                    }(),
+            child: AdwDialogScope(
+              close: () => Navigator.of(context).maybePop(),
+              title: widget.title,
+              isBottomSheet: isBottomSheet,
+              child: () {
+                final bool isMobile = !kIsWeb &&
+                    (defaultTargetPlatform == TargetPlatform.android ||
+                        defaultTargetPlatform == TargetPlatform.iOS);
+                // Floating (non bottom-sheet) dialogs never touch the
+                // system navbar, so they must not reserve its inset.
+                // Keep Padding + AdwBottomInsetConsumer unconditionally
+                // mounted so transitioning viewInsets (virtual keyboard
+                // open/close) never remounts child or drops focus.
+                final double navBottomInset = (isBottomSheet && isMobile)
+                    ? adwBottomSystemInset(context)
+                    : 0.0;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: navBottomInset),
+                  child: AdwBottomInsetConsumer(
+                    child: KeyedSubtree(
+                      key: _childKey,
+                      child: widget.child,
+                    ),
                   ),
-                ),
-              ],
+                );
+              }(),
             ),
           ),
         );

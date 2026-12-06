@@ -62,6 +62,51 @@ class AdwAboutOtherApp {
   });
 }
 
+/// Property row entry for [AdwAboutSection] inside [AdwAboutDialog].
+class AdwAboutProperty {
+  final String title;
+  final String value;
+  final Widget? trailing;
+  final bool copyOnTap;
+  final VoidCallback? onPressed;
+
+  const AdwAboutProperty({
+    required this.title,
+    required this.value,
+    this.trailing,
+    this.copyOnTap = false,
+    this.onPressed,
+  });
+}
+
+/// Grouped section of property rows or custom widgets for [AdwAboutDialog].
+class AdwAboutSection {
+  final String? title;
+  final List<AdwAboutProperty> properties;
+  final List<Widget> children;
+
+  const AdwAboutSection({
+    this.title,
+    this.properties = const [],
+    this.children = const [],
+  });
+}
+
+/// Custom subpage entry pushed inside [AdwAboutDialog]'s navigation view.
+class AdwAboutSubpage {
+  final String title;
+  final String? subtitle;
+  final Widget? prefix;
+  final WidgetBuilder builder;
+
+  const AdwAboutSubpage({
+    required this.title,
+    this.subtitle,
+    this.prefix,
+    required this.builder,
+  });
+}
+
 /// Official GNOME Libadwaita about dialog (`AdwAboutDialog`).
 ///
 /// Adaptive modal dialog on desktop (floating) and bottom sheet on mobile,
@@ -147,6 +192,18 @@ class AdwAboutDialog extends StatefulWidget {
   /// Callback invoked when the user activates any external URL link.
   final ValueChanged<String>? onOpenUrl;
 
+  /// Custom property/widget sections displayed on the main page.
+  final List<AdwAboutSection> sections;
+
+  /// Custom subpage entries navigated from the main page.
+  final List<AdwAboutSubpage> subpages;
+
+  /// Preferred width of the dialog in logical pixels. Defaults to `360.0`.
+  final double contentWidth;
+
+  /// Optional preferred height of the dialog in logical pixels.
+  final double? contentHeight;
+
   /// Creates a GNOME Libadwaita about dialog.
   const AdwAboutDialog({
     super.key,
@@ -171,6 +228,10 @@ class AdwAboutDialog extends StatefulWidget {
     this.otherApps = const [],
     this.otherAppsTitle,
     this.onOpenUrl,
+    this.sections = const [],
+    this.subpages = const [],
+    this.contentWidth = 360.0,
+    this.contentHeight,
   });
 
   @override
@@ -249,8 +310,9 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
     final isNarrow = MediaQuery.sizeOf(context).width <= 600;
 
     return AdwDialog(
-      contentWidth: 360,
-      contentHeight: isNarrow ? math.max(480.0, screenHeight - 170.0) : 848.0,
+      contentWidth: widget.contentWidth,
+      contentHeight: widget.contentHeight ??
+          (isNarrow ? math.max(480.0, screenHeight - 170.0) : 848.0),
       child: AdwToastOverlay(
         child: AdwNavigationView(
           controller: _navController,
@@ -352,6 +414,60 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
             ),
           ],
           const SizedBox(height: 24),
+          for (final section in widget.sections) ...[
+            AdwPreferencesGroup(
+              margin: EdgeInsets.zero,
+              title: section.title != null ? Text(section.title!) : null,
+              children: [
+                for (final prop in section.properties)
+                  Builder(
+                    builder: (rowContext) => AdwActionRow.property(
+                      title: Text(prop.title),
+                      subtitle: Text(prop.value),
+                      trailing: prop.trailing,
+                      onPressed: prop.onPressed ??
+                          (prop.copyOnTap
+                              ? () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: prop.value),
+                                  );
+                                  AdwToastOverlay.of(rowContext).addToast(
+                                    const AdwToast(
+                                      title: Text('Copied to clipboard'),
+                                    ),
+                                  );
+                                }
+                              : null),
+                    ),
+                  ),
+                ...section.children,
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (widget.subpages.isNotEmpty) ...[
+            AdwPreferencesGroup(
+              margin: EdgeInsets.zero,
+              children: [
+                for (final subpage in widget.subpages)
+                  AdwActionRow(
+                    prefix: subpage.prefix,
+                    title: Text(subpage.title),
+                    subtitle: subpage.subtitle != null
+                        ? Text(subpage.subtitle!)
+                        : null,
+                    trailing: _ChevronRightIcon(
+                      color: theme.colors.windowForeground,
+                    ),
+                    onPressed: () => _pushSubpage(
+                      subpage.title,
+                      (_) => Builder(builder: subpage.builder),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           if (_hasDetails || widget.releaseNotes != null) ...[
             AdwPreferencesGroup(
               margin: EdgeInsets.zero,
@@ -975,6 +1091,10 @@ Future<void> showAdwAboutDialog({
   List<AdwAboutOtherApp> otherApps = const [],
   String? otherAppsTitle,
   ValueChanged<String>? onOpenUrl,
+  List<AdwAboutSection> sections = const [],
+  List<AdwAboutSubpage> subpages = const [],
+  double contentWidth = 360.0,
+  double? contentHeight,
 }) {
   return showAdwDialog<void>(
     context: context,
@@ -1000,6 +1120,10 @@ Future<void> showAdwAboutDialog({
       otherApps: otherApps,
       otherAppsTitle: otherAppsTitle,
       onOpenUrl: onOpenUrl,
+      sections: sections,
+      subpages: subpages,
+      contentWidth: contentWidth,
+      contentHeight: contentHeight,
     ),
   );
 }

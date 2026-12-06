@@ -35,6 +35,7 @@
 library adwaitter;
 
 // Core framework behaviors
+export 'src/core/adw_insets.dart';
 export 'src/core/adw_scroll_behavior.dart';
 export 'src/core/adw_scrollbar.dart';
 export 'src/core/adw_spring.dart';
@@ -99,6 +100,7 @@ export 'src/widgets/navigation/adw_navigation_split_view.dart';
 export 'src/widgets/navigation/adw_navigation_transition.dart';
 export 'src/widgets/navigation/adw_navigation_view.dart';
 export 'src/widgets/navigation/adw_overlay_split_view.dart';
+export 'src/widgets/navigation/adw_path_bar.dart';
 export 'src/widgets/navigation/adw_sidebar.dart';
 export 'src/widgets/navigation/adw_sidebar_item.dart';
 export 'src/widgets/navigation/adw_tab_view.dart';
@@ -120,6 +122,7 @@ export 'src/widgets/overlays/adw_tooltip.dart';
 // Widgets: Display
 export 'src/widgets/display/adw_avatar.dart';
 export 'src/widgets/display/adw_emblem.dart';
+export 'src/widgets/display/adw_item_view.dart';
 export 'src/widgets/display/adw_level_bar.dart';
 export 'src/widgets/display/adw_progress_bar.dart';
 export 'src/widgets/display/adw_spinner.dart';

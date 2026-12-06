@@ -15,7 +15,8 @@ import 'adw_scrollbar.dart';
 /// * Applies [ClampingScrollPhysics] (non-bouncing Linux/desktop bounds).
 /// * Renders [AdwOverscrollIndicator] (GTK4 `overshoot` radial edge glow)
 ///   when a user drags, flings, or scrolls past content boundaries.
-/// * Enables drag scrolling for touch, trackpad, stylus, and mouse devices.
+/// * Enables drag scrolling for touch, trackpad, and stylus devices (while
+///   mouse uses wheel and scrollbar so click-drag selection never scrolls).
 ///
 /// {@category Core}
 class AdwScrollBehavior extends ScrollBehavior {
@@ -30,7 +31,6 @@ class AdwScrollBehavior extends ScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => const {
         PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
         PointerDeviceKind.trackpad,
         PointerDeviceKind.stylus,
         PointerDeviceKind.invertedStylus,

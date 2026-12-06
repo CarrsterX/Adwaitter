@@ -370,26 +370,51 @@ class _AdwButtonState extends State<AdwButton> {
                 ),
               }
             : const <Type, Action<Intent>>{},
-        child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          if (_isEnabled) setState(() => _isPressed = true);
-        },
-        onTapUp: (_) {
-          if (_isEnabled) setState(() => _isPressed = false);
-        },
-        onTapCancel: () {
-          if (_isEnabled) setState(() => _isPressed = false);
-        },
-        onTap: _isEnabled
-            ? () {
-                _focusedByPointer = true;
-                if (_isFocused) setState(() => _isFocused = false);
-                _focusNode.requestFocus();
-                widget.onPressed?.call();
-              }
-            : null,
-        child: Stack(
+        child: _isEnabled
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (_) => setState(() => _isPressed = true),
+                onTapUp: (_) => setState(() => _isPressed = false),
+                onTapCancel: () => setState(() => _isPressed = false),
+                onTap: () {
+                  _focusedByPointer = true;
+                  if (_isFocused) setState(() => _isFocused = false);
+                  _focusNode.requestFocus();
+                  widget.onPressed?.call();
+                },
+                child: _buildButtonBody(
+                  context,
+                  theme,
+                  backgroundColor,
+                  borderColor,
+                  borderRadius,
+                  defaultPadding,
+                  buttonContent,
+                ),
+              )
+            : _buildButtonBody(
+                context,
+                theme,
+                backgroundColor,
+                borderColor,
+                borderRadius,
+                defaultPadding,
+                buttonContent,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildButtonBody(
+    BuildContext context,
+    AdwThemeData theme,
+    Color backgroundColor,
+    Color borderColor,
+    BorderRadius borderRadius,
+    EdgeInsets defaultPadding,
+    Widget buttonContent,
+  ) {
+    return Stack(
           fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: [
@@ -466,9 +491,6 @@ class _AdwButtonState extends State<AdwButton> {
                 ),
               ),
           ],
-        ),
-      ),
-      ),
-    );
+        );
   }
 }

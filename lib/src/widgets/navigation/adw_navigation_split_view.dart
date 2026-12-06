@@ -136,6 +136,8 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
   static void _noop() {}
 
   final _SlotNotifier _slotNotifier = _SlotNotifier();
+  final GlobalKey _sidebarSubtreeKey = GlobalKey();
+  final GlobalKey _contentSubtreeKey = GlobalKey();
   AdwNavigationViewController? _collapsedNavController;
   late bool _preferContentOnCollapse;
 
@@ -171,7 +173,10 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           // windowBackground rather than sidebarBackground.
           return ColoredBox(
             color: theme.colors.windowBackground,
-            child: widget.sidebar,
+            child: KeyedSubtree(
+              key: _sidebarSubtreeKey,
+              child: widget.sidebar,
+            ),
           );
         },
       ),
@@ -191,7 +196,10 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           final theme = AdwTheme.of(context);
           return ColoredBox(
             color: theme.colors.windowBackground,
-            child: widget.content,
+            child: KeyedSubtree(
+              key: _contentSubtreeKey,
+              child: widget.content,
+            ),
           );
         },
       ),
@@ -314,7 +322,13 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                                 : null,
                           ),
                           child: FocusTraversalGroup(
-                            child: wrapPaneSafeArea(widget.sidebar, right: false),
+                            child: wrapPaneSafeArea(
+                              KeyedSubtree(
+                                key: _sidebarSubtreeKey,
+                                child: widget.sidebar,
+                              ),
+                              right: false,
+                            ),
                           ),
                         ),
                       ),
@@ -330,7 +344,13 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                         child: Container(
                           color: theme.colors.windowBackground,
                           child: FocusTraversalGroup(
-                            child: wrapPaneSafeArea(widget.content, left: false),
+                            child: wrapPaneSafeArea(
+                              KeyedSubtree(
+                                key: _contentSubtreeKey,
+                                child: widget.content,
+                              ),
+                              left: false,
+                            ),
                           ),
                         ),
                       ),
