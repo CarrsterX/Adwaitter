@@ -1832,48 +1832,54 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                             },
                             child: AdwToolbarView(
                             bottomSafeArea: false,
-                            topBar: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AdwHeaderBar(
-                                  isFlat: true,
-                                  showWindowControls: widget.showWindowControls,
-                                  showStartWindowControls:
-                                      widget.showStartWindowControls,
-                                  showEndWindowControls:
-                                      widget.showEndWindowControls,
-                                  start: AdwButton.flat(
-                                    width: 34,
-                                    height: 34,
-                                    padding: EdgeInsets.zero,
-                                    isChecked: _searchActive,
-                                    onPressed: _toggleSearch,
-                                    child: CustomPaint(
-                                      size: const Size(16, 16),
-                                      painter: _OverviewSearchIconPainter(
-                                        color: theme.colors.windowForeground,
+                            topBar: SafeArea(
+                              top: true,
+                              bottom: false,
+                              left: true,
+                              right: true,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AdwHeaderBar(
+                                    isFlat: true,
+                                    showWindowControls: widget.showWindowControls,
+                                    showStartWindowControls:
+                                        widget.showStartWindowControls,
+                                    showEndWindowControls:
+                                        widget.showEndWindowControls,
+                                    start: AdwButton.flat(
+                                      width: 34,
+                                      height: 34,
+                                      padding: EdgeInsets.zero,
+                                      isChecked: _searchActive,
+                                      onPressed: _toggleSearch,
+                                      child: CustomPaint(
+                                        size: const Size(16, 16),
+                                        painter: _OverviewSearchIconPainter(
+                                          color: theme.colors.windowForeground,
+                                        ),
                                       ),
                                     ),
+                                    title: Text(
+                                      widget.tabCountLabelBuilder
+                                              ?.call(totalCount) ??
+                                          (totalCount == 1
+                                              ? '1 tab'
+                                              : '$totalCount tabs'),
+                                    ),
+                                    end: widget.secondaryMenu,
                                   ),
-                                  title: Text(
-                                    widget.tabCountLabelBuilder
-                                            ?.call(totalCount) ??
-                                        (totalCount == 1
-                                            ? '1 tab'
-                                            : '$totalCount tabs'),
+                                  AdwSearchBar(
+                                    revealed: _searchActive,
+                                    controller: _searchController,
+                                    focusNode: _searchFocusNode,
+                                    placeholder: 'Search tabs',
+                                    onChanged: (v) =>
+                                        setState(() => _searchQuery = v),
+                                    onClose: _toggleSearch,
                                   ),
-                                  end: widget.secondaryMenu,
-                                ),
-                                AdwSearchBar(
-                                  revealed: _searchActive,
-                                  controller: _searchController,
-                                  focusNode: _searchFocusNode,
-                                  placeholder: 'Search tabs',
-                                  onChanged: (v) =>
-                                      setState(() => _searchQuery = v),
-                                  onClose: _toggleSearch,
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                             content: Stack(
                               fit: StackFit.expand,

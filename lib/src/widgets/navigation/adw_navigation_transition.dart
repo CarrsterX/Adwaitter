@@ -391,17 +391,18 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     return found;
   }
 
-  bool get _canHandleSystemBack {
+  bool get _isTopmostRoute {
     final nav = widget.route.navigator;
     if (nav == null || _isAnimatingOut) return false;
     if (widget.route.isFirst || !widget.route.isCurrent) return false;
-    if (widget.route.popDisposition == RoutePopDisposition.doNotPop) {
-      return false;
-    }
     if (!_isTopmostInAncestorNavigators()) return false;
     if (_hasPoppableDescendantNavigator()) return false;
     return true;
   }
+
+  bool get _canHandleSystemBack =>
+      _isTopmostRoute &&
+      widget.route.popDisposition != RoutePopDisposition.doNotPop;
 
   bool get _canInteractivePop {
     final nav = widget.route.navigator;
@@ -571,7 +572,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     if (_isDragging || _isAnimatingOut || _recentlyPoppedInteractively) {
       return true;
     }
-    if (!_canHandleSystemBack) return false;
+    if (!_isTopmostRoute) return false;
     final nav = widget.route.navigator;
     if (nav == null) return false;
     return nav.maybePop();

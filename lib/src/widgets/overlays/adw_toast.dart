@@ -196,7 +196,15 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
 
   void _showNextToast() {
     if (_queue.isEmpty) {
-      _currentToast = null;
+      if (mounted) {
+        setState(() {
+          _currentToast = null;
+          _isDismissing = false;
+        });
+      } else {
+        _currentToast = null;
+        _isDismissing = false;
+      }
       return;
     }
 
@@ -220,6 +228,7 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
     setState(() => _isDismissing = true);
     _animController.reverse().then((_) {
       _currentToast?.onDismissed?.call();
+      if (!mounted) return;
       _showNextToast();
     });
   }
@@ -241,7 +250,9 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
               left: 12,
               right: 12,
               bottom: 22 + adwBottomSystemInset(context),
-              child: FocusTraversalOrder(
+              child: IgnorePointer(
+                ignoring: _isDismissing,
+                child: FocusTraversalOrder(
                 order: const NumericFocusOrder(2.0),
                 child: Semantics(
                   liveRegion: true,
@@ -395,6 +406,7 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                   ),
                 ),
               ),
+            ),
             ),
         ],
       ),

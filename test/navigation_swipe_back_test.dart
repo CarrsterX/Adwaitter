@@ -373,4 +373,42 @@ void main() {
     expect(find.text('Sidebar'), findsOneWidget);
     expect(frameworkHandlesBackCalls.last, isFalse);
   });
+
+  testWidgets(
+      'didPopRoute delivers PopScope callback in nested AdwNavigationView before popping page',
+      (tester) async {
+    int depth = 2;
+    int interceptedCount = 0;
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(400, 600)),
+        child: AdwApplication(
+          home: StatefulBuilder(
+            builder: (context, setState) => AdwNavigationSplitView(
+              breakpoint: 600,
+              showContent: true,
+              sidebar: const Center(child: Text('Sidebar')),
+              content: PopScope(
+                canPop: depth <= 1,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop) return;
+                  interceptedCount++;
+                  setState(() => depth--);
+                },
+                child: Center(child: Text('FolderDepth:$depth')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('FolderDepth:2'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(interceptedCount, 1);
+    expect(find.text('FolderDepth:1'), findsOneWidget);
+  });
 }

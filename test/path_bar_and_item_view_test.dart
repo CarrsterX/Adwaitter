@@ -1817,6 +1817,187 @@ void main() {
       expect((composited.g * 255).round(), closeTo(0x48, 1));
       expect((composited.b * 255).round(), closeTo(0x4B, 1));
     });
+
+    testWidgets(
+        'AdwItemView switching grid to list resets scroll and avoids blank top margin',
+        (tester) async {
+      final items = List.generate(40, (i) => 'Item $i');
+      final controller = AdwItemViewController();
+      AdwItemViewMode mode = AdwItemViewMode.grid;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                AdwButton(
+                  onPressed: () => setState(() => mode = AdwItemViewMode.list),
+                  child: const Text('SwitchToList'),
+                ),
+                Expanded(
+                  child: AdwItemView<String>(
+                    controller: controller,
+                    items: items,
+                    mode: mode,
+                    itemKey: (s) => s,
+                    titleBuilder: (s) => s,
+                    iconBuilder: (_, __, size) =>
+                        SizedBox.square(dimension: size),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(controller.scrollOffset, greaterThan(0.0));
+
+      await tester.tap(find.text('SwitchToList'));
+      await tester.pumpAndSettle();
+
+      expect(controller.scrollOffset, 0.0);
+      expect(find.text('Item 0'), findsOneWidget);
+      final itemViewTop = tester.getTopLeft(find.byType(AdwItemView<String>)).dy;
+      final item0Top = tester.getTopLeft(find.text('Item 0')).dy;
+      expect(item0Top - itemViewTop, lessThan(40.0));
+    });
+
+    testWidgets(
+        'AdwItemViewController.scrollOffset preserves scroll for freshly mounted AdwItemView',
+        (tester) async {
+      final items = List.generate(40, (i) => 'Item $i');
+      final controller = AdwItemViewController();
+      bool showClone = false;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                AdwButton(
+                  onPressed: () => setState(() => showClone = true),
+                  child: const Text('MountClone'),
+                ),
+                Expanded(
+                  child: AdwItemView<String>(
+                    key: ValueKey(showClone ? 'clone' : 'main'),
+                    controller: controller,
+                    items: items,
+                    itemKey: (s) => s,
+                    titleBuilder: (s) => s,
+                    iconBuilder: (_, __, size) =>
+                        SizedBox.square(dimension: size),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -250));
+      await tester.pumpAndSettle();
+      final savedOffset = controller.scrollOffset;
+      expect(savedOffset, greaterThan(100.0));
+
+      await tester.tap(find.text('MountClone'));
+      await tester.pumpAndSettle();
+
+      final scrollView = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      expect(scrollView.controller!.offset, closeTo(savedOffset, 1.0));
+    });
+
+    testWidgets(
+        'AdwTabOverview offsets top header bar by MediaQuery top padding',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(title: 'Home', child: const SizedBox.shrink()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 700),
+              padding: EdgeInsets.only(top: 40),
+            ),
+            child: AdwTabOverview(
+              controller: controller,
+              open: true,
+              onOpenChanged: (_) {},
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final headerTop = tester.getTopLeft(find.text('1 tab')).dy;
+      expect(headerTop, greaterThanOrEqualTo(40.0));
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'AdwToastOverlay unmounts dismissed toast and does not block bottom taps',
+        (tester) async {
+      int tapped = 0;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          AdwToastOverlay(
+            child: Builder(
+              builder: (context) => Stack(
+                children: [
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 24,
+                    child: AdwButton(
+                      onPressed: () {
+                        tapped++;
+                        if (tapped == 1) {
+                          AdwToastOverlay.maybeOf(context)?.addToast(
+                            const AdwToast(
+                              title: Text('Saved'),
+                              timeout: Duration(milliseconds: 200),
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('BottomAction'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('BottomAction'));
+      await tester.pump();
+      expect(tapped, 1);
+      expect(find.text('Saved'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved'), findsNothing);
+
+      await tester.tap(find.text('BottomAction'));
+      await tester.pump();
+      expect(tapped, 2);
+    });
   });
 }
 

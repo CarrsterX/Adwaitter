@@ -130,6 +130,19 @@ class AdwItemViewColumn<T> {
 /// {@category Display}
 class AdwItemViewController {
   _AdwItemViewState<dynamic>? _state;
+  double _scrollOffset = 0.0;
+
+  /// Current vertical scroll offset tracked by this controller.
+  double get scrollOffset => _scrollOffset;
+
+  /// Resets the vertical scroll offset back to `0.0`.
+  void resetScroll() {
+    _scrollOffset = 0.0;
+    final state = _state;
+    if (state != null && state._scrollController.hasClients) {
+      state._scrollController.jumpTo(0.0);
+    }
+  }
 
   /// Returns the global bounding [Rect] of the currently mounted item card
   /// identified by [key], or `null` if the item is not currently rendered.
@@ -298,7 +311,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   final Map<Object, GlobalKey> _tileCardKeys = <Object, GlobalKey>{};
 
   ScrollController get _scrollController =>
-      widget.scrollController ?? (_internalScrollController ??= ScrollController());
+      widget.scrollController ??
+      (_internalScrollController ??= ScrollController(
+        initialScrollOffset: widget.controller?.scrollOffset ?? 0.0,
+      ));
 
   Object? _anchorKey;
   Object? _focusedKey;
@@ -333,6 +349,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   void initState() {
     super.initState();
     widget.controller?._state = this;
+    _scrollOffset = widget.controller?.scrollOffset ?? 0.0;
     _scrollController.addListener(_handleScroll);
   }
 
@@ -352,6 +369,13 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
       _scrollOffset =
           _scrollController.hasClients ? _scrollController.offset : 0.0;
     }
+    if (oldWidget.mode != widget.mode) {
+      _scrollOffset = 0.0;
+      widget.controller?._scrollOffset = 0.0;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0.0);
+      }
+    }
   }
 
   @override
@@ -370,6 +394,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   void _handleScroll() {
     if (!mounted || !_scrollController.hasClients) return;
     final nextOffset = _scrollController.offset;
+    widget.controller?._scrollOffset = nextOffset;
     if ((nextOffset - _scrollOffset).abs() >= 4.0) {
       setState(() => _scrollOffset = nextOffset);
     }
@@ -915,10 +940,22 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                             _lastColumnCount = metrics.columnCount;
 
                             const double cacheExtent = 260.0;
-                            final double minY =
-                                math.max(0.0, _scrollOffset - cacheExtent);
-                            final double maxY =
-                                _scrollOffset + viewportHeight + cacheExtent;
+                            final double maxScrollExtent = math.max(
+                              0.0,
+                              metrics.totalHeight - viewportHeight,
+                            );
+                            final double effectiveScrollOffset =
+                                (_scrollController.hasClients
+                                        ? _scrollController.offset
+                                        : _scrollOffset)
+                                    .clamp(0.0, maxScrollExtent);
+                            final double minY = math.max(
+                              0.0,
+                              effectiveScrollOffset - cacheExtent,
+                            );
+                            final double maxY = effectiveScrollOffset +
+                                viewportHeight +
+                                cacheExtent;
                             final double rowStride =
                                 metrics.cellHeight + metrics.verticalSpacing;
                             final int firstRow = rowStride > 0

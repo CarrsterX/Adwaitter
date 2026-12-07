@@ -1,3 +1,9 @@
+## 1.0.0-alpha.20
+
+* **File Manager & Navigation Widgets**: Added `AdwPathBar` (breadcrumbs, location editing, inline search, configurable full-width `maxWidth`), `AdwItemView` & `AdwItemViewController` (virtualized grid/list, zoom, multi-select, marquee, keyboard/touch/trackpad context menus, scroll preservation, and clean grid↔list reset), and `AdwTabBottomBar`.
+* **`AdwTabOverview` & `AdwNavigationSplitView`**: Fixed open/close flicker, centered grid with left-aligned lower rows, visible circular close button, smooth reflow animation on tab close, new-tab morph from exact grid slot, top status-bar `SafeArea`, and state preservation across desktop↔mobile transitions.
+* **Dialogs, HeaderBar, Toast & Android Back**: Added extensible sections/subpages to `AdwAboutDialog`, compact shrink-wrap sizing for `AdwDialog`, universal window drag/double-click on `AdwHeaderBar`, `AdwColorScheme.subtleIconForeground`, fixed dismissed `AdwToastOverlay` blocking bottom taps, enabled `AdwDesktopSettings` on Windows, and delivered nested `PopScope` callbacks on `AdwNavigationTransition.didPopRoute()`.
+
 ## 1.0.0-alpha.19
 
 * Removed Flutter-side corner-wedge `BoxShadow` in `AdwApplication` in favor of the native GTK3 CSD shadow atlas.
