@@ -82,3 +82,8 @@ Options:
 
 - **Mobile Web — Browser Edge Back/Forward Gestures (Browser Sandbox Limitation):** On mobile web browsers (Chromium/Brave/Chrome on Android 14+, Safari on iOS), swiping from the physical left/right screen edges is owned by the browser/OS for Back/Forward history navigation (including Chromium's cached page-snapshot transitions). Web platforms do not allow Flutter Web / JS / CSS to disable or intercept these edge gestures or access native predictive-back progress events.
   - To prevent conflicts or double-pop behavior, `AdwNavigationView` excludes a `72px` safe zone on both screen edges on Web; users can swipe back smoothly from the center area of the view or use the `AdwHeaderBar` back button. Native Android builds are unaffected and support Android 14+ Predictive Back natively.
+
+## License
+
+* **Library Code**: Licensed under the **BSD 3-Clause License (`BSD-3-Clause`)**. See [`LICENSE`](LICENSE).
+* **Typefaces (`assets/fonts/`)**: `Adwaita Sans` and `Adwaita Mono` are licensed under the **SIL Open Font License 1.1 (`OFL-1.1`)**. See [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

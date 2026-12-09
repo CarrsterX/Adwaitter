@@ -1998,6 +1998,200 @@ void main() {
       await tester.pump();
       expect(tapped, 2);
     });
+
+    testWidgets(
+        'touch press-and-hold on item with singleClickActivate opens context menu without activating item',
+        (tester) async {
+      final activatedItems = <String>[];
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          SizedBox(
+            width: 600,
+            height: 500,
+            child: AdwItemView<String>(
+              items: const ['Alpha', 'Beta'],
+              itemKey: (s) => s,
+              titleBuilder: (s) => s,
+              iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
+              singleClickActivate: true,
+              onItemActivated: activatedItems.add,
+              itemContextMenuBuilder: (context, item, handle) => [
+                AdwPopoverMenuItem(
+                  label: 'ItemMenu:$item',
+                  onTap: handle.dismiss,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final alphaPos = tester.getCenter(find.text('Alpha'));
+      final holdGesture = await tester.startGesture(
+        alphaPos,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await holdGesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.text('ItemMenu:Alpha'), findsOneWidget);
+      expect(activatedItems, isEmpty);
+
+      await tester.tap(find.text('ItemMenu:Alpha'));
+      await tester.pumpAndSettle();
+      expect(find.text('ItemMenu:Alpha'), findsNothing);
+
+      final tapGesture = await tester.startGesture(
+        alphaPos,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await tapGesture.up();
+      await tester.pumpAndSettle();
+
+      expect(activatedItems, ['Alpha']);
+    });
+
+    testWidgets(
+        'AdwTabOverview thumbnail uses exact live body dimensions on portrait mobile',
+        (tester) async {
+      Size? liveBodySize;
+      final previewSizes = <Size>[];
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Home',
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = Size(constraints.maxWidth, constraints.maxHeight);
+                if (liveBodySize == null) {
+                  liveBodySize = size;
+                } else {
+                  previewSizes.add(size);
+                }
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ],
+      );
+      bool open = false;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => SizedBox(
+              width: 400,
+              height: 760,
+              child: AdwTabOverview(
+                controller: controller,
+                open: open,
+                onOpenChanged: (next) => setState(() => open = next),
+                child: Column(
+                  children: [
+                    AdwButton(
+                      onPressed: () => setState(() => open = true),
+                      child: const Text('OpenOverview'),
+                    ),
+                    Expanded(child: AdwTabView(controller: controller)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(liveBodySize, isNotNull);
+
+      await tester.tap(find.text('OpenOverview'));
+      await tester.pumpAndSettle();
+
+      expect(previewSizes, isNotEmpty);
+      expect(previewSizes.last.width, closeTo(liveBodySize!.width, 0.5));
+      expect(previewSizes.last.height, closeTo(liveBodySize!.height, 0.5));
+
+      controller.dispose();
+    });
+
+    testWidgets(
+        'AdwTabOverview supports Android predictive back gesture (progress, cancel, and commit)',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(title: 'Home', child: const SizedBox.shrink()),
+        ],
+      );
+      bool open = true;
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => SizedBox(
+              width: 400,
+              height: 700,
+              child: AdwTabOverview(
+                controller: controller,
+                open: open,
+                onOpenChanged: (next) => setState(() => open = next),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final binding = TestWidgetsFlutterBinding.instance;
+      const StandardMethodCodec codec = StandardMethodCodec();
+      Future<void> sendBackGesture(String method, [Map<String, dynamic>? args]) {
+        return binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          codec.encodeMethodCall(MethodCall(method, args)),
+          (_) {},
+        );
+      }
+
+      await sendBackGesture('startBackGesture', <String, dynamic>{
+        'touchOffset': <double>[10.0, 200.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await sendBackGesture('updateBackGestureProgress', <String, dynamic>{
+        'touchOffset': <double>[100.0, 200.0],
+        'progress': 0.5,
+        'swipeEdge': 0,
+      });
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+        findsOneWidget,
+      );
+
+      await sendBackGesture('cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(open, isTrue);
+
+      await sendBackGesture('startBackGesture', <String, dynamic>{
+        'touchOffset': <double>[10.0, 200.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await sendBackGesture('updateBackGestureProgress', <String, dynamic>{
+        'touchOffset': <double>[100.0, 200.0],
+        'progress': 0.6,
+        'swipeEdge': 0,
+      });
+      await tester.pump();
+      await sendBackGesture('commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(open, isFalse);
+
+      controller.dispose();
+    });
   });
 }
 

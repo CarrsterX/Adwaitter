@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -1616,7 +1617,7 @@ class AdwTabOverview extends StatefulWidget {
 }
 
 class _AdwTabOverviewState extends State<AdwTabOverview>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _searchActive = false;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
@@ -1628,10 +1629,12 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   Rect? _cachedTargetRect;
   Rect? _cachedBodyRect;
   bool _pendingCloseMeasure = false;
+  bool _isPredictiveBackActive = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _transitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 400),
@@ -1695,6 +1698,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
       _transitionController.duration = duration;
 
       if (widget.open) {
+        _isPredictiveBackActive = false;
         _pendingCloseMeasure = false;
         _cachedBodyRect = _measureTabViewBodyRect();
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1727,7 +1731,48 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   }
 
   @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (kIsWeb || !widget.open || _isPredictiveBackActive) return false;
+    if (_transitionController.value <= 0.0) return false;
+    _isPredictiveBackActive = true;
+    _cachedTargetRect = _measureSelectedThumbnailRect() ?? _cachedTargetRect;
+    _transitionController.stop();
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_isPredictiveBackActive) return;
+    _transitionController.value = (1.0 - backEvent.progress).clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_isPredictiveBackActive) return;
+    _isPredictiveBackActive = false;
+    _searchActive = false;
+    _searchQuery = '';
+    _searchController.clear();
+    widget.onOpenChanged(false);
+    _transitionController.reverse();
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_isPredictiveBackActive) return;
+    _isPredictiveBackActive = false;
+    _transitionController.forward();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (_isPredictiveBackActive) return true;
+    return false;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _transitionController.dispose();
     _scrollController.dispose();
     _searchController.dispose();
@@ -2030,16 +2075,23 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                                     page:
                                                                         pinned[
                                                                             i],
-                                                                    virtualWidth: (_cachedBodyRect
-                                                                                ?.width ??
-                                                                            480.0)
-                                                                        .clamp(
-                                                                      320.0,
-                                                                      680.0,
-                                                                    ),
-                                                                    virtualAspect:
-                                                                        pinnedCardH /
-                                                                            pinnedCardW,
+                                                                    virtualWidth: (_cachedBodyRect !=
+                                                                                null &&
+                                                                            _cachedBodyRect!.width >
+                                                                                0)
+                                                                        ? _cachedBodyRect!
+                                                                            .width
+                                                                        : 480.0,
+                                                                    virtualHeight: (_cachedBodyRect !=
+                                                                                null &&
+                                                                            _cachedBodyRect!.height >
+                                                                                0)
+                                                                        ? _cachedBodyRect!
+                                                                            .height
+                                                                        : 326.4,
+                                                                    previewFit:
+                                                                        BoxFit
+                                                                            .cover,
                                                                     isSelected: widget
                                                                             .controller
                                                                             .selectedPage ==
@@ -2123,9 +2175,28 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                                         .width)
                                                                 .clamp(
                                                                 0.62,
-                                                                1.45,
+                                                                1.75,
                                                               )
                                                             : 0.68;
+                                                    final double bodyW =
+                                                        (_cachedBodyRect !=
+                                                                    null &&
+                                                                _cachedBodyRect!
+                                                                        .width >
+                                                                    0)
+                                                            ? _cachedBodyRect!
+                                                                .width
+                                                            : 480.0;
+                                                    final double bodyH =
+                                                        (_cachedBodyRect !=
+                                                                    null &&
+                                                                _cachedBodyRect!
+                                                                        .height >
+                                                                    0)
+                                                            ? _cachedBodyRect!
+                                                                .height
+                                                            : bodyW *
+                                                                bodyAspect;
                                                     final double cardWidth =
                                                         cols == 1
                                                             ? math.min(
@@ -2230,15 +2301,13 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                                   page:
                                                                       unpinned[
                                                                           i],
-                                                                  virtualWidth: (_cachedBodyRect
-                                                                              ?.width ??
-                                                                          480.0)
-                                                                      .clamp(
-                                                                    320.0,
-                                                                    680.0,
-                                                                  ),
-                                                                  virtualAspect:
-                                                                      bodyAspect,
+                                                                  virtualWidth:
+                                                                      bodyW,
+                                                                  virtualHeight:
+                                                                      bodyH,
+                                                                  previewFit:
+                                                                      BoxFit
+                                                                          .fill,
                                                                   isSelected: widget
                                                                           .controller
                                                                           .selectedPage ==
@@ -2442,7 +2511,8 @@ class _AdwTabThumbnailCard extends StatefulWidget {
   final GlobalKey? thumbnailKey;
   final AdwTabPage page;
   final double virtualWidth;
-  final double virtualAspect;
+  final double virtualHeight;
+  final BoxFit previewFit;
   final bool isSelected;
   final bool showIcon;
   final VoidCallback onSelect;
@@ -2454,7 +2524,8 @@ class _AdwTabThumbnailCard extends StatefulWidget {
     this.thumbnailKey,
     required this.page,
     this.virtualWidth = 680.0,
-    this.virtualAspect = 0.68,
+    this.virtualHeight = 462.0,
+    this.previewFit = BoxFit.fill,
     required this.isSelected,
     this.showIcon = true,
     required this.onSelect,
@@ -2517,13 +2588,12 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                                 child: ExcludeFocus(
                                   child: ExcludeSemantics(
                                     child: FittedBox(
-                                      fit: BoxFit.cover,
-                                      alignment: Alignment.center,
+                                      fit: widget.previewFit,
+                                      alignment: Alignment.topLeft,
                                       child: RepaintBoundary(
                                         child: SizedBox(
                                           width: widget.virtualWidth,
-                                          height: widget.virtualWidth *
-                                              widget.virtualAspect,
+                                          height: widget.virtualHeight,
                                           child: widget.page.child,
                                         ),
                                       ),

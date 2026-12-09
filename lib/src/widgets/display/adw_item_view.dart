@@ -332,6 +332,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   T? _lastTouchDownItem;
   bool _touchMarqueeActive = false;
   bool _suppressNextCanvasTap = false;
+  bool _suppressNextItemTap = false;
   int? _marqueePointer;
   Offset? _marqueeOrigin;
   bool _marqueeDidDrag = false;
@@ -415,6 +416,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   }
 
   void _handleItemTap(T item, int index) {
+    if (_suppressNextItemTap) {
+      _suppressNextItemTap = false;
+      return;
+    }
     _focusingFromPointer = true;
     _focusNode.requestFocus();
     final key = widget.itemKey(item);
@@ -1004,6 +1009,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                 child: Listener(
                                   behavior: HitTestBehavior.translucent,
                                   onPointerDown: (event) {
+                                    _suppressNextCanvasTap = false;
+                                    _suppressNextItemTap = false;
                                     if ((event.buttons & kSecondaryMouseButton) !=
                                         0) {
                                       if (_secondaryPointer != event.pointer) {
@@ -1040,9 +1047,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                                 _touchHoldLocalOrigin;
                                             _marqueeCurrent =
                                                 _touchHoldLocalOrigin;
-                                            _marqueeDidDrag = false;
-                                            _suppressNextCanvasTap = true;
-                                          });
+                                              _marqueeDidDrag = false;
+                                              _suppressNextCanvasTap = true;
+                                              _suppressNextItemTap = true;
+                                            });
                                           final holdItem = _touchHoldItem;
                                           if (holdItem != null) {
                                             final key =
