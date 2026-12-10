@@ -83,6 +83,62 @@ class AdwColorScheme {
       ? secondaryForeground
       : AdwColors.colorMixTransparent(windowForeground, 0.19);
 
+  /// Background color for `AdwTerminalView`.
+  Color get terminalBackground =>
+      isDark ? const Color(0xFF1E1E22) : const Color(0xFFFFFFFF);
+
+  /// Default foreground text color for `AdwTerminalView`.
+  Color get terminalForeground =>
+      isDark ? const Color(0xFFF6F5F4) : const Color(0xFF2E2E32);
+
+  /// Cursor color for `AdwTerminalView`.
+  Color get terminalCursorColor => terminalForeground;
+
+  /// Selection highlight color for `AdwTerminalView`.
+  Color get terminalSelectionBackground => terminalForeground;
+
+  /// Selection text foreground color for `AdwTerminalView`.
+  Color get terminalSelectionForeground => terminalBackground;
+
+  /// 16-color ANSI palette (0..7 normal, 8..15 bright) for `AdwTerminalView`.
+  List<Color> get terminalAnsiPalette => isDark
+      ? const <Color>[
+          Color(0xFF241F31), // 0: Black
+          Color(0xFFC01C28), // 1: Red
+          Color(0xFF2EC27E), // 2: Green
+          Color(0xFFF5C211), // 3: Yellow
+          Color(0xFF3584E4), // 4: Blue
+          Color(0xFF9141AC), // 5: Magenta
+          Color(0xFF33C7DE), // 6: Cyan
+          Color(0xFFDEDDDA), // 7: White
+          Color(0xFF5E5C64), // 8: Bright Black
+          Color(0xFFED333B), // 9: Bright Red
+          Color(0xFF57E389), // 10: Bright Green
+          Color(0xFFF8E45C), // 11: Bright Yellow
+          Color(0xFF62A0EA), // 12: Bright Blue
+          Color(0xFFC061CB), // 13: Bright Magenta
+          Color(0xFF6CE0F0), // 14: Bright Cyan
+          Color(0xFFFFFFFF), // 15: Bright White
+        ]
+      : const <Color>[
+          Color(0xFF2E2E32), // 0: Black
+          Color(0xFFA51D2D), // 1: Red
+          Color(0xFF26A269), // 2: Green
+          Color(0xFFC68A00), // 3: Yellow
+          Color(0xFF1C71D8), // 4: Blue
+          Color(0xFF813D9C), // 5: Magenta
+          Color(0xFF1D899E), // 6: Cyan
+          Color(0xFFC0BFBC), // 7: White
+          Color(0xFF5E5C64), // 8: Bright Black
+          Color(0xFFE01B24), // 9: Bright Red
+          Color(0xFF2EC27E), // 10: Bright Green
+          Color(0xFFE5A50A), // 11: Bright Yellow
+          Color(0xFF3584E4), // 12: Bright Blue
+          Color(0xFF9141AC), // 13: Bright Magenta
+          Color(0xFF2AA1B3), // 14: Bright Cyan
+          Color(0xFFFFFFFF), // 15: Bright White
+        ];
+
   /// Background color for selected items in a navigation sidebar (`$selected_color`: `10%`).
   Color get sidebarSelectedBackground =>
       AdwColors.colorMixTransparent(windowForeground, 0.10);

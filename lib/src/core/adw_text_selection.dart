@@ -309,6 +309,28 @@ class AdwTextSelectionControls extends TextSelectionControls
     }
   }
 
+  /// Builds the Libadwaita OSD `popover.touch-selection` or desktop context
+  /// toolbar for custom text widgets such as `AdwTerminalView`.
+  static Widget buildCustomToolbar({
+    required TextSelectionToolbarAnchors anchors,
+    required List<ContextMenuButtonItem> buttonItems,
+    String selectedText = '',
+    bool readOnly = false,
+    bool isEditable = true,
+    bool isTouchMode = true,
+    VoidCallback? onPasteRequested,
+  }) {
+    return _AdwTextSelectionToolbar(
+      anchors: anchors,
+      buttonItems: buttonItems,
+      selectedText: selectedText,
+      readOnly: readOnly,
+      isEditable: isEditable,
+      isTouchMode: isTouchMode,
+      onPasteRequested: onPasteRequested,
+    );
+  }
+
   /// Adwaita context menu builder for [SelectableRegion.contextMenuBuilder].
   ///
   /// On Linux, touch selection on non-input selectable text hides the touch
