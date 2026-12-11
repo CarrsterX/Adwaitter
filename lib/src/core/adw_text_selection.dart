@@ -1453,6 +1453,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
   static int _activeCaretOffset(
     EditableTextState editableState,
     double targetX,
+    double targetY,
     int maxLength,
   ) {
     final sel = editableState.textEditingValue.selection;
@@ -1462,17 +1463,15 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
     if (base == extent) return extent;
     try {
       final render = editableState.renderEditable;
-      final baseGlobalX = render
-          .localToGlobal(
-            render.getLocalRectForCaret(TextPosition(offset: base)).center,
-          )
-          .dx;
-      final extentGlobalX = render
-          .localToGlobal(
-            render.getLocalRectForCaret(TextPosition(offset: extent)).center,
-          )
-          .dx;
-      return (targetX - baseGlobalX).abs() < (targetX - extentGlobalX).abs()
+      final baseGlobal = render.localToGlobal(
+        render.getLocalRectForCaret(TextPosition(offset: base)).center,
+      );
+      final extentGlobal = render.localToGlobal(
+        render.getLocalRectForCaret(TextPosition(offset: extent)).center,
+      );
+      final target = Offset(targetX, targetY);
+      return (target - baseGlobal).distanceSquared <
+              (target - extentGlobal).distanceSquared
           ? base
           : extent;
     } catch (_) {
@@ -1480,10 +1479,50 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
     }
   }
 
+  static ({
+    String lineText,
+    int activeInLine,
+    int selStartInLine,
+    int selEndInLine,
+    bool hasSelectionInLine,
+  }) _sliceActiveLine(
+    String displayText,
+    int activeOffset,
+    TextSelection sel,
+  ) {
+    final clampedActive = activeOffset.clamp(0, displayText.length);
+    final lineStart = clampedActive == 0
+        ? 0
+        : displayText.lastIndexOf('\n', clampedActive - 1) + 1;
+    final nextNl = displayText.indexOf('\n', clampedActive);
+    final lineEnd = nextNl == -1 ? displayText.length : nextNl;
+    final lineText = displayText.substring(lineStart, lineEnd);
+    final activeInLine = (clampedActive - lineStart).clamp(0, lineText.length);
+
+    final hasSel = sel.isValid &&
+        !sel.isCollapsed &&
+        sel.end > lineStart &&
+        sel.start < lineEnd;
+    final selStartInLine = hasSel
+        ? (sel.start.clamp(lineStart, lineEnd) - lineStart)
+        : 0;
+    final selEndInLine = hasSel
+        ? (sel.end.clamp(lineStart, lineEnd) - lineStart)
+        : 0;
+    return (
+      lineText: lineText,
+      activeInLine: activeInLine,
+      selStartInLine: selStartInLine,
+      selEndInLine: selEndInLine,
+      hasSelectionInLine: hasSel,
+    );
+  }
+
   void _syncNativeLinuxMagnifier(
     BuildContext context,
     MagnifierInfo info,
     double targetX,
+    double targetY,
     double anchorTop,
     EditableTextState editableState,
     Color lensBg,
@@ -1493,11 +1532,13 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
     final displayText =
         w.obscureText ? w.obscuringCharacter * val.text.length : val.text;
     final sel = val.selection;
-    final hasSel = sel.isValid && !sel.isCollapsed;
-    final activeOffset =
-        _activeCaretOffset(editableState, targetX, displayText.length);
-    final selStart = sel.isValid ? sel.start.clamp(0, displayText.length) : 0;
-    final selEnd = sel.isValid ? sel.end.clamp(0, displayText.length) : 0;
+    final activeOffset = _activeCaretOffset(
+      editableState,
+      targetX,
+      targetY,
+      displayText.length,
+    );
+    final slice = _sliceActiveLine(displayText, activeOffset, sel);
     final textColor = (w.style.color ?? const Color(0xFFFFFFFF)).toARGB32();
     final selColor =
         (w.selectionColor ?? const Color(0x4D3584E4)).toARGB32();
@@ -1507,13 +1548,13 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         .invokeMethod<bool>('updateMagnifier', <String, Object>{
       'x': targetX,
       'y': anchorTop,
-      'text': displayText,
+      'text': slice.lineText,
       'fontFamily': w.style.fontFamily ?? 'Sans',
       'fontSize': w.style.fontSize ?? 14.0,
-      'caretIndex': activeOffset,
-      'selectionStart': selStart,
-      'selectionEnd': selEnd,
-      'hasSelection': hasSel,
+      'caretIndex': slice.activeInLine,
+      'selectionStart': slice.selStartInLine,
+      'selectionEnd': slice.selEndInLine,
+      'hasSelection': slice.hasSelectionInLine,
       'textColor': textColor,
       'bgColor': lensBg.toARGB32(),
       'selectionColor': selColor,
@@ -1669,6 +1710,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
             context,
             info,
             targetX,
+            targetY,
             anchorTop,
             editableState,
             lensBg,
@@ -1736,6 +1778,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
                   activeOffset: _activeCaretOffset(
                     editableState,
                     targetX,
+                    targetY,
                     editableState.textEditingValue.text.length,
                   ),
                 ),
@@ -1816,6 +1859,12 @@ class _AdwVectorTextMagnifierPainter extends CustomPainter {
     final displayText = widget.obscureText
         ? widget.obscuringCharacter * rawText.length
         : rawText;
+    final sel = value.selection;
+    final slice = _AdwTextMagnifierState._sliceActiveLine(
+      displayText,
+      activeOffset,
+      sel,
+    );
 
     final baseStyle = widget.style;
     final scaledStyle = baseStyle.copyWith(
@@ -1823,16 +1872,13 @@ class _AdwVectorTextMagnifierPainter extends CustomPainter {
     );
 
     final painter = TextPainter(
-      text: TextSpan(text: displayText, style: scaledStyle),
+      text: TextSpan(text: slice.lineText, style: scaledStyle),
       textDirection: textDirection,
       maxLines: 1,
     )..layout();
 
-    final sel = value.selection;
-    final clampedActive = activeOffset.clamp(0, displayText.length);
-
     final caretOffset = painter.getOffsetForCaret(
-      TextPosition(offset: clampedActive),
+      TextPosition(offset: slice.activeInLine),
       Rect.zero,
     );
 
@@ -1845,13 +1891,13 @@ class _AdwVectorTextMagnifierPainter extends CustomPainter {
 
     // 2. Paint selection highlight boxes at 2.0x vector resolution (matching
     //    GTK4's full vertical selection band inside the 60px lens).
-    if (sel.isValid && !sel.isCollapsed) {
+    if (slice.hasSelectionInLine) {
       final selColor = widget.selectionColor;
       if (selColor != null) {
         final boxes = painter.getBoxesForSelection(
           TextSelection(
-            baseOffset: sel.baseOffset.clamp(0, displayText.length),
-            extentOffset: sel.extentOffset.clamp(0, displayText.length),
+            baseOffset: slice.selStartInLine,
+            extentOffset: slice.selEndInLine,
           ),
         );
         final selPaint = Paint()..color = selColor;
@@ -2147,6 +2193,14 @@ class AdwEditableText extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextAlign textAlign;
   final TextInputAction? textInputAction;
+  final int? maxLines;
+  final int? minLines;
+  final bool expands;
+  final ScrollController? scrollController;
+  final ScrollPhysics? scrollPhysics;
+  final UndoHistoryController? undoController;
+  final bool autofocus;
+  final EdgeInsets scrollPadding;
   final VoidCallback? onEditingComplete;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -2169,6 +2223,14 @@ class AdwEditableText extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.keyboardType,
     this.textInputAction,
+    this.maxLines = 1,
+    this.minLines,
+    this.expands = false,
+    this.scrollController,
+    this.scrollPhysics,
+    this.undoController,
+    this.autofocus = false,
+    this.scrollPadding = const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 96.0),
     this.inputFormatters,
     this.onEditingComplete,
     this.onChanged,
@@ -2287,7 +2349,14 @@ class _AdwEditableTextState extends State<AdwEditableText>
             onSelectionHandleTapped: _handleSelectionHandleTapped,
             rendererIgnoresPointer: true,
             enableInteractiveSelection: true,
-            scrollPadding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 96.0),
+            scrollPadding: widget.scrollPadding,
+            maxLines: widget.maxLines,
+            minLines: widget.minLines,
+            expands: widget.expands,
+            scrollController: widget.scrollController,
+            scrollPhysics: widget.scrollPhysics,
+            undoController: widget.undoController,
+            autofocus: widget.autofocus,
             selectionControls:
                 hasOverlay ? AdwTextSelectionControls.forPlatform(context) : null,
             contextMenuBuilder: hasOverlay
@@ -2304,7 +2373,10 @@ class _AdwEditableTextState extends State<AdwEditableText>
           obscureText: widget.obscureText,
           readOnly: widget.readOnly,
           textAlign: widget.textAlign,
-          keyboardType: widget.keyboardType ?? TextInputType.text,
+          keyboardType: widget.keyboardType ??
+              (widget.maxLines == 1
+                  ? TextInputType.text
+                  : TextInputType.multiline),
           textInputAction: widget.textInputAction,
           inputFormatters: widget.inputFormatters,
           onEditingComplete: widget.onEditingComplete,

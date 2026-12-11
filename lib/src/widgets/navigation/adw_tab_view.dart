@@ -146,11 +146,16 @@ class AdwTabViewController extends ChangeNotifier {
   /// Optional callback invoked when a tab is dragged out of the bar to create a new window.
   AdwTabViewController? Function(AdwTabPage page)? onCreateWindow;
 
+  /// Optional intercept callback invoked before closing [page].
+  /// Returning `false` cancels the default close.
+  bool Function(AdwTabPage page)? onClosePage;
+
   AdwTabViewController({
     List<AdwTabPage>? initialPages,
     this.onEmpty,
     this.onIndicatorActivated,
     this.onCreateWindow,
+    this.onClosePage,
   }) {
     if (initialPages != null && initialPages.isNotEmpty) {
       for (final page in initialPages) {
@@ -283,9 +288,12 @@ class AdwTabViewController extends ChangeNotifier {
     return true;
   }
 
-  bool closePage(AdwTabPage page) {
+  bool closePage(AdwTabPage page, {bool force = false}) {
     final idx = _pages.indexOf(page);
     if (idx == -1) return false;
+    if (!force && onClosePage != null && !onClosePage!(page)) {
+      return false;
+    }
     page.removeListener(_onPageMutated);
     _pages.removeAt(idx);
     if (_selectedPage == page) {

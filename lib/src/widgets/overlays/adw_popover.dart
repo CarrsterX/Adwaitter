@@ -1132,7 +1132,16 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
                 ),
                 if (widget.trailing != null) ...[
                   const SizedBox(width: 12),
-                  widget.trailing!,
+                  IconTheme(
+                    data: IconThemeData(
+                      color: isEnabled
+                          ? theme.colors.popoverForeground
+                          : theme.colors.popoverForeground
+                              .withValues(alpha: 0.45),
+                      size: 16.0,
+                    ),
+                    child: widget.trailing!,
+                  ),
                 ],
               ],
             ),

@@ -83,7 +83,12 @@ class AdwToolbarView extends StatefulWidget {
     this.topBarScrollShadow = true,
     this.bottomBarScrollShadow = false,
     this.bottomSafeArea = true,
+    this.bottomBarBackgroundColor,
   });
+
+  /// Optional background color extended behind the system bottom navigation bar
+  /// when [bottomBar] is present. Defaults to [AdwColorScheme.headerBarBackground].
+  final Color? bottomBarBackgroundColor;
 
   @override
   State<AdwToolbarView> createState() => _AdwToolbarViewState();
@@ -302,7 +307,11 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                 id: _AdwToolbarSlot.bottomBar,
                 child: FocusTraversalOrder(
                   order: const NumericFocusOrder(3.0),
-                  child: _BottomInsetPadding(child: resolvedBottomBar),
+                  child: _BottomInsetPadding(
+                    backgroundColor: widget.bottomBarBackgroundColor ??
+                        theme.colors.headerBarBackground,
+                    child: resolvedBottomBar,
+                  ),
                 ),
               ),
             LayoutId(
@@ -375,18 +384,23 @@ class _AdwToolbarLayoutDelegate extends MultiChildLayoutDelegate {
 /// consumed so nested widgets do not pad twice.
 class _BottomInsetPadding extends StatelessWidget {
   final Widget child;
+  final Color? backgroundColor;
 
-  const _BottomInsetPadding({required this.child});
+  const _BottomInsetPadding({
+    required this.child,
+    this.backgroundColor,
+  });
 
   @override
   Widget build(BuildContext context) {
     final double inset = adwBottomSystemInset(context);
     final data = MediaQuery.maybeOf(context);
-    // Keep Padding + MediaQuery unconditionally mounted even when inset == 0.0
+    // Keep Container + MediaQuery unconditionally mounted even when inset == 0.0
     // so opening/closing the mobile virtual keyboard (which flips inset between
     // navbar height and 0.0) never changes tree depth, remounts pages, or drops
     // text-field focus.
-    return Padding(
+    return Container(
+      color: backgroundColor,
       padding: EdgeInsets.only(bottom: inset),
       child: data == null
           ? child

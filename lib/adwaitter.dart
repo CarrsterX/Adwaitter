@@ -107,6 +107,7 @@ export 'src/widgets/navigation/adw_tab_view.dart';
 export 'src/widgets/navigation/adw_view_switcher.dart';
 
 // Widgets: Overlays
+export 'src/widgets/display/adw_source_view.dart';
 export 'src/widgets/overlays/adw_about_dialog.dart';
 export 'src/widgets/overlays/adw_alert_dialog.dart';
 export 'src/widgets/overlays/adw_banner.dart';
