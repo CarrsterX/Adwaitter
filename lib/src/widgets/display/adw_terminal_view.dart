@@ -891,6 +891,7 @@ class AdwTerminalView extends StatefulWidget {
 }
 
 class _AdwTerminalViewState extends State<AdwTerminalView>
+    with WidgetsBindingObserver
     implements TextInputClient {
   static const MethodChannel _portalChannel =
       MethodChannel('libadwaitter/portal');
@@ -905,6 +906,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       ValueNotifier<MagnifierInfo>(MagnifierInfo.empty);
   final ContextMenuController _touchToolbarController = ContextMenuController();
   TextInputConnection? _textInputConnection;
+  ModalRoute<dynamic>? _observedRoute;
+  Animation<double>? _routeAnimation;
+  ValueNotifier<bool>? _userGestureNotifier;
   Timer? _blinkTimer;
   double _fontSize = 14.0;
   double _cellWidth = 8.4;
@@ -927,6 +931,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fontSize = widget.fontSize;
     _lastTotalLines = widget.controller.totalLines;
     _lastBlockCount = widget.controller.blocks.length;
@@ -941,10 +946,62 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     _startBlinkTimer();
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _focusNode.requestFocus();
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route != null &&
+            (!route.isCurrent ||
+                (route.navigator?.userGestureInProgress ?? false) ||
+                route.animation?.status == AnimationStatus.reverse ||
+                route.animation?.status == AnimationStatus.dismissed)) {
+          return;
         }
+        _focusNode.requestFocus();
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (!identical(route, _observedRoute)) {
+      _detachRouteListeners();
+      _observedRoute = route;
+      _routeAnimation = route?.animation;
+      _routeAnimation?.addStatusListener(_handleRouteAnimationStatusChanged);
+      _userGestureNotifier = route?.navigator?.userGestureInProgressNotifier;
+      _userGestureNotifier?.addListener(_handleRouteUserGestureChanged);
+    }
+    if (route != null && !route.isCurrent) {
+      _dismissSoftKeyboard();
+    }
+  }
+
+  void _detachRouteListeners() {
+    _routeAnimation?.removeStatusListener(_handleRouteAnimationStatusChanged);
+    _routeAnimation = null;
+    _userGestureNotifier?.removeListener(_handleRouteUserGestureChanged);
+    _userGestureNotifier = null;
+    _observedRoute = null;
+  }
+
+  void _handleRouteAnimationStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed) {
+      _dismissSoftKeyboard();
+    }
+  }
+
+  void _handleRouteUserGestureChanged() {
+    if (_userGestureNotifier?.value ?? false) {
+      _dismissSoftKeyboard();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _closeTextInput();
     }
   }
 
@@ -970,10 +1027,21 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     if (oldWidget.fontSize != widget.fontSize) {
       _fontSize = widget.fontSize;
     }
+    if (widget.readOnly && !oldWidget.readOnly) {
+      _closeTextInput(forceHide: true);
+    }
+  }
+
+  @override
+  void deactivate() {
+    _dismissSoftKeyboard();
+    super.deactivate();
   }
 
   @override
   void dispose() {
+    _detachRouteListeners();
+    WidgetsBinding.instance.removeObserver(this);
     if (_attachedResponseCallback &&
         widget.controller.onTerminalResponse == _sendInput) {
       widget.controller.onTerminalResponse = null;
@@ -982,10 +1050,15 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     _magnifierController.hide();
     _magnifierInfo.dispose();
     _touchToolbarController.remove();
-    _closeTextInput();
+    _focusNode.removeListener(_handleFocusChanged);
+    final bool hadFocus = _focusNode.hasFocus;
+    final bool hadConnection = _textInputConnection != null;
+    if (hadFocus) {
+      _focusNode.unfocus();
+    }
+    _closeTextInput(forceHide: hadFocus || hadConnection);
     widget.controller.removeListener(_handleControllerChanged);
     _scrollController.removeListener(_handleScroll);
-    _focusNode.removeListener(_handleFocusChanged);
     _cursorBlinkNotifier.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
@@ -1017,7 +1090,28 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  bool _canAttachTextInput() {
+    if (!mounted || widget.readOnly || !_isTouchPlatform) return false;
+    final route = _observedRoute ?? ModalRoute.of(context);
+    if (route != null) {
+      if (!route.isCurrent) return false;
+      if (route.navigator?.userGestureInProgress ?? false) return false;
+      final anim = route.animation;
+      if (anim != null &&
+          (anim.status == AnimationStatus.reverse ||
+              anim.status == AnimationStatus.dismissed)) {
+        return false;
+      }
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return false;
+    }
+    return true;
+  }
+
   void _openTextInput() {
+    if (!_canAttachTextInput() || !_focusNode.hasFocus) return;
     if (_textInputConnection != null && _textInputConnection!.attached) {
       _textInputConnection!.show();
       return;
@@ -1036,9 +1130,32 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       ..show();
   }
 
-  void _closeTextInput() {
-    _textInputConnection?.close();
+  void _dismissSoftKeyboard() {
+    final bool hadFocus = _focusNode.hasFocus;
+    final bool hadConnection = _textInputConnection != null;
+    if (hadFocus) {
+      _focusNode.unfocus();
+    }
+    _closeTextInput(forceHide: hadFocus || hadConnection);
+  }
+
+  void _closeTextInput({bool forceHide = false}) {
+    final conn = _textInputConnection;
+    final bool hadConnection = conn != null;
     _textInputConnection = null;
+    if (conn != null && conn.attached) {
+      conn.close();
+    }
+    if (_isTouchPlatform && (hadConnection || forceHide)) {
+      final primary = FocusManager.instance.primaryFocus;
+      if (primary == null || primary == _focusNode) {
+        unawaited(
+          SystemChannels.textInput
+              .invokeMethod<void>('TextInput.hide')
+              .catchError((_) {}),
+        );
+      }
+    }
   }
 
   void _handleScroll() {
@@ -1610,9 +1727,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                 if (event.kind == PointerDeviceKind.mouse) {
                   _touchSelectionActive = false;
                 }
-                _focusNode.requestFocus();
-                if (!widget.readOnly && _isTouchPlatform) {
-                  _openTextInput();
+                if (event.kind != PointerDeviceKind.touch &&
+                    event.kind != PointerDeviceKind.stylus) {
+                  _focusNode.requestFocus();
                 }
                 if ((event.buttons & kSecondaryMouseButton) != 0) {
                   _secondaryPointer = event.pointer;
@@ -1687,6 +1804,13 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
+                onTap: () {
+                  if (!_focusNode.hasFocus) {
+                    _focusNode.requestFocus();
+                  } else if (!widget.readOnly && _isTouchPlatform) {
+                    _openTextInput();
+                  }
+                },
                 onLongPressStart: (details) {
                   if (!_isPointInBlock(details.localPosition)) {
                     final cell = _hitTestCell(details.localPosition);

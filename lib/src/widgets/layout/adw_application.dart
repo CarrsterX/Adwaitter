@@ -599,19 +599,21 @@ class _AdwPopupWindowHost extends StatelessWidget {
             behavior: scrollBehavior,
             child: DefaultTextStyle(
               style: theme.typography.body,
-              child: Shortcuts(
-                shortcuts: WidgetsApp.defaultShortcuts,
-                child: Actions(
-                  actions: WidgetsApp.defaultActions,
-                  child: CallbackShortcuts(
-                    bindings: <ShortcutActivator, VoidCallback>{
-                      const SingleActivator(LogicalKeyboardKey.escape):
-                          entry.onDismiss,
-                    },
-                    child: FocusScope(
-                      autofocus: true,
-                      child: FocusTraversalGroup(
-                        child: entry.child,
+              child: DefaultTextEditingShortcuts(
+                child: Shortcuts(
+                  shortcuts: WidgetsApp.defaultShortcuts,
+                  child: Actions(
+                    actions: WidgetsApp.defaultActions,
+                    child: CallbackShortcuts(
+                      bindings: <ShortcutActivator, VoidCallback>{
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            entry.onDismiss,
+                      },
+                      child: FocusScope(
+                        autofocus: true,
+                        child: FocusTraversalGroup(
+                          child: entry.child,
+                        ),
                       ),
                     ),
                   ),

@@ -131,9 +131,27 @@ class AdwItemViewColumn<T> {
 class AdwItemViewController {
   _AdwItemViewState<dynamic>? _state;
   double _scrollOffset = 0.0;
+  final ValueNotifier<Object?> _dropTargetKeyNotifier =
+      ValueNotifier<Object?>(null);
 
   /// Current vertical scroll offset tracked by this controller.
   double get scrollOffset => _scrollOffset;
+
+  /// Key of the item currently highlighted as a drag-and-drop target.
+  Object? get dropTargetKey => _dropTargetKeyNotifier.value;
+
+  set dropTargetKey(Object? key) {
+    if (_dropTargetKeyNotifier.value == key) return;
+    _dropTargetKeyNotifier.value = key;
+  }
+
+  /// Requests keyboard focus on the underlying [AdwItemView].
+  void requestFocus() => _state?._focusNode.requestFocus();
+
+  /// Releases resources held by this controller.
+  void dispose() {
+    _dropTargetKeyNotifier.dispose();
+  }
 
   /// Resets the vertical scroll offset back to `0.0`.
   void resetScroll() {
@@ -262,9 +280,11 @@ class AdwItemView<T> extends StatefulWidget {
   /// Optional key of the item currently highlighted as a drag-and-drop target.
   final Object? dropTargetKey;
 
-  /// Optional callback invoked when a primary mouse drag starts on an item tile
-  /// (after moving past the drag threshold). Consumers can use this to start
-  /// an outgoing native Drag & Drop session via `AdwDragAndDrop.startDrag`.
+  /// Optional callback invoked when a primary mouse/trackpad drag starts on
+  /// an item tile (after moving past the drag threshold), or when a touch/stylus
+  /// press-and-hold on an already-selected item is dragged. Consumers can use
+  /// this to start an outgoing native Drag & Drop session via
+  /// `AdwDragAndDrop.startDrag`.
   final void Function(T item, Offset globalPosition)? onItemDragStart;
 
   /// Creates an animated GNOME-style grid/list item view.
@@ -309,6 +329,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   ScrollController? _internalScrollController;
   final FocusNode _focusNode = FocusNode();
   final Map<Object, GlobalKey> _tileCardKeys = <Object, GlobalKey>{};
+  final GlobalKey _contentStackKey = GlobalKey();
 
   ScrollController get _scrollController =>
       widget.scrollController ??
@@ -331,6 +352,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   T? _touchHoldItem;
   T? _lastTouchDownItem;
   bool _touchMarqueeActive = false;
+  bool _touchDragReady = false;
+  bool _touchDragTriggered = false;
   bool _suppressNextCanvasTap = false;
   bool _suppressNextItemTap = false;
   int? _marqueePointer;
@@ -350,6 +373,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   void initState() {
     super.initState();
     widget.controller?._state = this;
+    widget.controller?._dropTargetKeyNotifier
+        .addListener(_handleControllerDropTargetChanged);
     _scrollOffset = widget.controller?.scrollOffset ?? 0.0;
     _scrollController.addListener(_handleScroll);
   }
@@ -358,10 +383,14 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   void didUpdateWidget(covariant AdwItemView<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?._dropTargetKeyNotifier
+          .removeListener(_handleControllerDropTargetChanged);
       if (oldWidget.controller?._state == this) {
         oldWidget.controller?._state = null;
       }
       widget.controller?._state = this;
+      widget.controller?._dropTargetKeyNotifier
+          .addListener(_handleControllerDropTargetChanged);
     }
     if (oldWidget.scrollController != widget.scrollController) {
       (oldWidget.scrollController ?? _internalScrollController)
@@ -381,6 +410,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
 
   @override
   void dispose() {
+    widget.controller?._dropTargetKeyNotifier
+        .removeListener(_handleControllerDropTargetChanged);
     if (widget.controller?._state == this) {
       widget.controller?._state = null;
     }
@@ -390,6 +421,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     _internalScrollController?.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _handleControllerDropTargetChanged() {
+    if (mounted) setState(() {});
   }
 
   void _handleScroll() {
@@ -566,6 +601,13 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     final int nextIndex = currentIndex == -1
         ? 0
         : (currentIndex + delta).clamp(0, widget.items.length - 1);
+    if (_isShiftPressed &&
+        (_anchorKey == null ||
+            !widget.items.any((e) => widget.itemKey(e) == _anchorKey))) {
+      _anchorKey = currentIndex != -1
+          ? widget.itemKey(widget.items[currentIndex])
+          : widget.itemKey(widget.items.first);
+    }
     _selectIndexWithKeyboard(nextIndex);
   }
 
@@ -597,6 +639,9 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (!_focusNode.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
@@ -609,14 +654,14 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
         _moveSelectionBy(-1);
         return KeyEventResult.handled;
       }
-      return KeyEventResult.ignored;
+      return _isShiftPressed ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
       if (widget.mode == AdwItemViewMode.grid) {
         _moveSelectionBy(1);
         return KeyEventResult.handled;
       }
-      return KeyEventResult.ignored;
+      return _isShiftPressed ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.arrowUp) {
       _moveSelectionBy(-_lastColumnCount);
@@ -673,7 +718,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     for (final entry in _tileCardKeys.entries) {
       final box =
           entry.value.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
+      if (box == null || !box.hasSize || !box.attached) continue;
       final rect = box.localToGlobal(Offset.zero) & box.size;
       if (rect.contains(globalPosition)) {
         return entry.key;
@@ -826,15 +871,41 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     _updateMarqueeSelection(_lastMetrics!);
   }
 
+  Rect _itemSelectionRect(int index, _ItemLayoutMetrics metrics) {
+    final key = widget.itemKey(widget.items[index]);
+    final cardBox =
+        _tileCardKeys[key]?.currentContext?.findRenderObject() as RenderBox?;
+    final stackBox =
+        _contentStackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (cardBox != null &&
+        cardBox.hasSize &&
+        cardBox.attached &&
+        stackBox != null &&
+        stackBox.hasSize &&
+        stackBox.attached) {
+      final topLeft = cardBox.localToGlobal(Offset.zero, ancestor: stackBox);
+      return topLeft & cardBox.size;
+    }
+    return _rectForIndex(index, metrics);
+  }
+
   void _updateMarqueeSelection(_ItemLayoutMetrics metrics) {
     if (_marqueeStart == null || _marqueeCurrent == null) return;
     if (widget.onSelectionChanged == null) return;
+    if (!_focusNode.hasFocus) {
+      _focusingFromPointer = true;
+      _focusNode.requestFocus();
+    }
     final marqueeRect = Rect.fromPoints(_marqueeStart!, _marqueeCurrent!);
     final next = <Object>{};
     for (int i = 0; i < widget.items.length; i++) {
-      if (_rectForIndex(i, metrics).overlaps(marqueeRect)) {
+      if (_itemSelectionRect(i, metrics).overlaps(marqueeRect)) {
         next.add(widget.itemKey(widget.items[i]));
       }
+    }
+    if (next.isNotEmpty) {
+      _anchorKey = next.first;
+      _focusedKey = next.last;
     }
     widget.onSelectionChanged!(next);
   }
@@ -1000,7 +1071,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                               ),
                               child: SingleChildScrollView(
                               controller: _scrollController,
-                              physics: _touchMarqueeActive
+                              physics: (_touchMarqueeActive || _touchDragReady)
                                   ? const NeverScrollableScrollPhysics()
                                   : null,
                               child: GestureDetector(
@@ -1038,6 +1109,23 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                                   event.pointer) {
                                             return;
                                           }
+                                          final holdItem = _touchHoldItem;
+                                          if (holdItem != null &&
+                                              widget.onItemDragStart != null &&
+                                              widget.selectedKeys.contains(
+                                                widget.itemKey(holdItem),
+                                              )) {
+                                            setState(() {
+                                              _touchDragReady = true;
+                                              _touchDragTriggered = false;
+                                              _suppressNextCanvasTap = true;
+                                              _suppressNextItemTap = true;
+                                            });
+                                            _focusedKey =
+                                                widget.itemKey(holdItem);
+                                            HapticFeedback.selectionClick();
+                                            return;
+                                          }
                                           setState(() {
                                             _touchMarqueeActive = true;
                                             _marqueePointer = event.pointer;
@@ -1047,11 +1135,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                                 _touchHoldLocalOrigin;
                                             _marqueeCurrent =
                                                 _touchHoldLocalOrigin;
-                                              _marqueeDidDrag = false;
-                                              _suppressNextCanvasTap = true;
-                                              _suppressNextItemTap = true;
-                                            });
-                                          final holdItem = _touchHoldItem;
+                                            _marqueeDidDrag = false;
+                                            _suppressNextCanvasTap = true;
+                                            _suppressNextItemTap = true;
+                                          });
                                           if (holdItem != null) {
                                             final key =
                                                 widget.itemKey(holdItem);
@@ -1079,7 +1166,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                     for (int i = firstIndex;
                                         i < lastIndex;
                                         i++) {
-                                      if (_rectForIndex(i, metrics)
+                                      if (_itemSelectionRect(i, metrics)
                                           .contains(event.localPosition)) {
                                         return;
                                       }
@@ -1090,7 +1177,28 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                   },
                                   onPointerMove: (event) {
                                     if (event.pointer == _touchHoldPointer &&
+                                        _touchDragReady) {
+                                      if (!_touchDragTriggered &&
+                                          _touchHoldGlobalOrigin != null &&
+                                          (event.position -
+                                                      _touchHoldGlobalOrigin!)
+                                                  .distance >=
+                                              8.0) {
+                                        final dragItem = _touchHoldItem;
+                                        _touchDragTriggered = true;
+                                        setState(() {
+                                          _touchDragReady = false;
+                                        });
+                                        if (dragItem != null) {
+                                          widget.onItemDragStart
+                                              ?.call(dragItem, event.position);
+                                        }
+                                      }
+                                      return;
+                                    }
+                                    if (event.pointer == _touchHoldPointer &&
                                         !_touchMarqueeActive &&
+                                        !_touchDragReady &&
                                         _touchHoldGlobalOrigin != null &&
                                         (event.position -
                                                     _touchHoldGlobalOrigin!)
@@ -1203,23 +1311,29 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                       _touchHoldTimer?.cancel();
                                       final wasActive = _touchMarqueeActive;
                                       final didDrag = _marqueeDidDrag;
+                                      final wasDragReady = _touchDragReady;
+                                      final didTouchDrag = _touchDragTriggered;
                                       final holdItem = _touchHoldItem;
                                       _touchHoldPointer = null;
                                       _touchHoldGlobalOrigin = null;
                                       _touchHoldLocalOrigin = null;
                                       _touchHoldItem = null;
+                                      _touchDragTriggered = false;
                                       _stopAutoScroll();
                                       _marqueePointer = null;
                                       _marqueeOrigin = null;
                                       if (_touchMarqueeActive ||
+                                          _touchDragReady ||
                                           _marqueeStart != null) {
                                         setState(() {
                                           _touchMarqueeActive = false;
+                                          _touchDragReady = false;
                                           _marqueeStart = null;
                                           _marqueeCurrent = null;
                                         });
                                       }
-                                      if (wasActive && !didDrag) {
+                                      if ((wasActive && !didDrag) ||
+                                          (wasDragReady && !didTouchDrag)) {
                                         if (holdItem != null &&
                                             widget.itemContextMenuBuilder !=
                                                 null) {
@@ -1272,7 +1386,13 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                       _touchHoldGlobalOrigin = null;
                                       _touchHoldLocalOrigin = null;
                                       _touchHoldItem = null;
+                                      _touchDragTriggered = false;
                                       _suppressNextCanvasTap = false;
+                                      if (_touchDragReady) {
+                                        setState(() {
+                                          _touchDragReady = false;
+                                        });
+                                      }
                                     }
                                     if (event.pointer != _marqueePointer) {
                                       return;
@@ -1294,6 +1414,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                   width: viewportWidth,
                                   height: canvasHeight,
                                   child: Stack(
+                                    key: _contentStackKey,
                                     children: [
                                       for (int i = firstIndex;
                                           i < lastIndex;
@@ -1379,7 +1500,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
         mode: widget.mode,
         zoomLevel: widget.zoomLevel,
         selected: selected,
-        isDropTarget: widget.dropTargetKey == key,
+        isDropTarget:
+            (widget.dropTargetKey ?? widget.controller?.dropTargetKey) == key,
         isKeyboardFocused: _showKeyboardFocus && _focusedKey == key,
         title: widget.titleBuilder(item),
         subtitle: widget.subtitleBuilder?.call(item),
@@ -1404,7 +1526,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
         onTouchPointerDown: () {
           _lastTouchDownItem = item;
         },
-        shouldSuppressTap: () => _touchMarqueeActive,
+        shouldSuppressTap: () =>
+            _touchMarqueeActive || _touchDragReady || _touchDragTriggered,
         onDragStart: widget.onItemDragStart != null
             ? (globalPos) => widget.onItemDragStart!(item, globalPos)
             : null,
@@ -1495,11 +1618,7 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final Color bgColor;
-    if (widget.isDropTarget) {
-      bgColor = theme.colors.accentColor.withValues(
-        alpha: theme.colors.isDark ? 0.24 : 0.16,
-      );
-    } else if (widget.selected) {
+    if (widget.selected) {
       bgColor = widget.selectionColor ??
           AdwColors.colorMixTransparent(
             theme.colors.windowForeground,
@@ -1516,7 +1635,9 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
     final Border? border;
     if (widget.isDropTarget) {
       border = Border.all(
-        color: theme.colors.accentColor,
+        color: theme.colors.isDark
+            ? const Color(0xFFFFFFFF)
+            : theme.colors.windowForeground,
         width: 2.0,
       );
     } else if (widget.isKeyboardFocused) {

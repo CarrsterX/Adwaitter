@@ -509,5 +509,172 @@ void main() {
 
       controller.dispose();
     });
+
+    testWidgets(
+      'touch drag and cancelled pointer do not open soft keyboard; explicit tap does',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final textInputCalls = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.textInput,
+          (call) async {
+            textInputCalls.add(call.method);
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.textInput, null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        final controller = AdwTerminalController(cols: 40, rows: 10);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            SizedBox(
+              width: 600,
+              height: 400,
+              child: AdwTerminalView(
+                controller: controller,
+                autofocus: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final drag = await tester.startGesture(
+          const Offset(30, 18),
+          kind: PointerDeviceKind.touch,
+        );
+        await drag.moveBy(const Offset(80, 0));
+        await drag.up();
+        await tester.pump();
+
+        final cancelled = await tester.startGesture(
+          const Offset(30, 18),
+          kind: PointerDeviceKind.touch,
+        );
+        await cancelled.cancel();
+        await tester.pump();
+
+        expect(textInputCalls.contains('TextInput.show'), isFalse);
+
+        await tester.tap(find.byType(AdwTerminalView));
+        await tester.pump();
+
+        expect(textInputCalls.contains('TextInput.show'), isTrue);
+      },
+    );
+
+    testWidgets(
+      'popping AdwNavigationPageRoute with AdwTerminalView closes text input and hides keyboard without reopening',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final textInputCalls = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.textInput,
+          (call) async {
+            textInputCalls.add(call.method);
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.textInput, null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        final homeKey = GlobalKey();
+        final controller = AdwTerminalController(cols: 40, rows: 10);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          AdwApplication(
+            themeMode: AdwThemeMode.dark,
+            home: SizedBox(key: homeKey, width: 400, height: 600),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Navigator.of(homeKey.currentContext!).push(
+          AdwNavigationPageRoute<void>(
+            builder: (_) => AdwTerminalView(
+              controller: controller,
+              autofocus: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(textInputCalls.contains('TextInput.show'), isTrue);
+
+        textInputCalls.clear();
+        Navigator.of(homeKey.currentContext!).pop();
+        await tester.pumpAndSettle();
+
+        expect(textInputCalls.contains('TextInput.clearClient'), isTrue);
+        expect(textInputCalls.contains('TextInput.hide'), isTrue);
+        expect(textInputCalls.contains('TextInput.show'), isFalse);
+      },
+    );
+
+    testWidgets(
+      'starting predictive back gesture on AdwNavigationPageRoute immediately dismisses AdwTerminalView soft keyboard',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final textInputCalls = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.textInput,
+          (call) async {
+            textInputCalls.add(call.method);
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.textInput, null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        final homeKey = GlobalKey();
+        final controller = AdwTerminalController(cols: 40, rows: 10);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          AdwApplication(
+            themeMode: AdwThemeMode.dark,
+            home: SizedBox(key: homeKey, width: 400, height: 600),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Navigator.of(homeKey.currentContext!).push(
+          AdwNavigationPageRoute<void>(
+            builder: (_) => AdwTerminalView(
+              controller: controller,
+              autofocus: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(textInputCalls.contains('TextInput.show'), isTrue);
+
+        textInputCalls.clear();
+        final backSwipe = await tester.startGesture(
+          const Offset(4, 200),
+          kind: PointerDeviceKind.touch,
+        );
+        await backSwipe.moveBy(const Offset(60, 0));
+        await tester.pump();
+
+        expect(textInputCalls.contains('TextInput.hide'), isTrue);
+        expect(textInputCalls.contains('TextInput.clearClient'), isTrue);
+
+        await backSwipe.up();
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

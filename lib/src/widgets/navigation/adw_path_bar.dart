@@ -83,6 +83,22 @@ class AdwPathBarController extends ChangeNotifier {
   AdwPathBarActiveMode _activeMode = AdwPathBarActiveMode.idle;
   String? _pendingInitialText;
   int _requestSeq = 0;
+  AdwPathSegment? Function(Offset globalPosition)? _segmentHitTester;
+  String? _dropTargetSegmentValue;
+
+  /// Value of the breadcrumb segment currently highlighted as a drop target.
+  String? get dropTargetSegmentValue => _dropTargetSegmentValue;
+
+  set dropTargetSegmentValue(String? value) {
+    if (_dropTargetSegmentValue == value) return;
+    _dropTargetSegmentValue = value;
+    notifyListeners();
+  }
+
+  /// Returns the breadcrumb [AdwPathSegment] at [globalPosition], or `null`
+  /// if no segment contains that point or breadcrumbs are not active.
+  AdwPathSegment? segmentAtGlobalPosition(Offset globalPosition) =>
+      _segmentHitTester?.call(globalPosition);
 
   /// Current active mode of [AdwPathBar].
   AdwPathBarActiveMode get activeMode => _activeMode;
@@ -268,6 +284,9 @@ class AdwPathBar extends StatefulWidget {
   final bool showSearchButton;
 
   /// Creates a GNOME HIG path / location bar.
+  /// Value of the breadcrumb segment currently highlighted as a drop target.
+  final String? dropTargetSegmentValue;
+
   const AdwPathBar({
     super.key,
     this.segments = const [],
@@ -295,6 +314,7 @@ class AdwPathBar extends StatefulWidget {
     this.onSearchSubmitted,
     this.onSearchClosed,
     this.showSearchButton = false,
+    this.dropTargetSegmentValue,
   });
 
   @override
@@ -307,12 +327,14 @@ class _AdwPathBarState extends State<AdwPathBar> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  final Map<String, GlobalKey> _segmentKeys = <String, GlobalKey>{};
 
   bool _isEditing = false;
   bool _isSearching = false;
   bool _focused = false;
   bool _hadFocusSinceEditStart = false;
   int _lastHandledRequestId = 0;
+  String? _lastDropTargetSegmentValue;
 
   String get _resolvedLocation =>
       widget.location ??
@@ -330,6 +352,9 @@ class _AdwPathBarState extends State<AdwPathBar> {
     _textController.addListener(_handleTextChange);
     _searchController.addListener(_handleTextChange);
     widget.controller?.addListener(_handleControllerChange);
+    if (widget.controller != null) {
+      widget.controller!._segmentHitTester = _hitTestSegment;
+    }
     if (widget.mode == AdwPathBarMode.locationEntry) {
       _textController.text = _resolvedLocation;
     }
@@ -340,8 +365,14 @@ class _AdwPathBarState extends State<AdwPathBar> {
   void didUpdateWidget(covariant AdwPathBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      if (oldWidget.controller?._segmentHitTester == _hitTestSegment) {
+        oldWidget.controller!._segmentHitTester = null;
+      }
       oldWidget.controller?.removeListener(_handleControllerChange);
       widget.controller?.addListener(_handleControllerChange);
+      if (widget.controller != null) {
+        widget.controller!._segmentHitTester = _hitTestSegment;
+      }
     }
     if (widget.mode == AdwPathBarMode.locationEntry &&
         !_focused &&
@@ -355,6 +386,9 @@ class _AdwPathBarState extends State<AdwPathBar> {
 
   @override
   void dispose() {
+    if (widget.controller?._segmentHitTester == _hitTestSegment) {
+      widget.controller!._segmentHitTester = null;
+    }
     widget.controller?.removeListener(_handleControllerChange);
     _focusNode.removeListener(_handleFocusChange);
     _searchFocusNode.removeListener(_handleSearchFocusChange);
@@ -371,6 +405,10 @@ class _AdwPathBarState extends State<AdwPathBar> {
   void _handleControllerChange() {
     final controller = widget.controller;
     if (controller == null || !mounted) return;
+    if (_lastDropTargetSegmentValue != controller.dropTargetSegmentValue) {
+      _lastDropTargetSegmentValue = controller.dropTargetSegmentValue;
+      setState(() {});
+    }
     switch (controller.activeMode) {
       case AdwPathBarActiveMode.locationEditing:
         if (controller._requestId != _lastHandledRequestId || !_isEditing) {
@@ -676,6 +714,21 @@ class _AdwPathBarState extends State<AdwPathBar> {
     );
   }
 
+  AdwPathSegment? _hitTestSegment(Offset globalPosition) {
+    if (_showingEntry || _isSearching) return null;
+    for (final segment in widget.segments) {
+      final key = _segmentKeys[segment.value];
+      final renderObject = key?.currentContext?.findRenderObject();
+      if (renderObject is RenderBox && renderObject.hasSize) {
+        final local = renderObject.globalToLocal(globalPosition);
+        if ((Offset.zero & renderObject.size).contains(local)) {
+          return segment;
+        }
+      }
+    }
+    return null;
+  }
+
   Widget _buildBreadcrumbs(AdwThemeData theme) {
     return MouseRegion(
       cursor: widget.allowLocationEditing
@@ -704,8 +757,15 @@ class _AdwPathBarState extends State<AdwPathBar> {
                     ),
                   ),
                 _AdwPathSegmentButton(
+                  key: _segmentKeys.putIfAbsent(
+                    widget.segments[i].value,
+                    () => GlobalKey(),
+                  ),
                   segment: widget.segments[i],
                   isCurrent: i == widget.segments.length - 1,
+                  isDropTarget: (widget.dropTargetSegmentValue ??
+                          widget.controller?.dropTargetSegmentValue) ==
+                      widget.segments[i].value,
                   onPressed: (i == widget.segments.length - 1 &&
                           widget.allowLocationEditing &&
                           widget.editOnCurrentSegmentTap)
@@ -849,12 +909,15 @@ class _AdwPathBarState extends State<AdwPathBar> {
 class _AdwPathSegmentButton extends StatefulWidget {
   final AdwPathSegment segment;
   final bool isCurrent;
+  final bool isDropTarget;
   final VoidCallback? onPressed;
   final ValueChanged<Offset>? onSecondaryTap;
 
   const _AdwPathSegmentButton({
+    super.key,
     required this.segment,
     required this.isCurrent,
+    this.isDropTarget = false,
     this.onPressed,
     this.onSecondaryTap,
   });
@@ -871,7 +934,11 @@ class _AdwPathSegmentButtonState extends State<_AdwPathSegmentButton> {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final Color bgColor;
-    if (_pressed) {
+    if (widget.isDropTarget) {
+      bgColor = theme.colors.accentColor.withValues(
+        alpha: theme.colors.isDark ? 0.32 : 0.22,
+      );
+    } else if (_pressed) {
       bgColor = theme.colors.activeColor;
     } else if (_hovered) {
       bgColor = theme.colors.hoverColor;
@@ -879,9 +946,13 @@ class _AdwPathSegmentButtonState extends State<_AdwPathSegmentButton> {
       bgColor = const Color(0x00000000);
     }
 
-    final Color fgColor = widget.isCurrent
-        ? theme.colors.windowForeground
-        : theme.colors.secondaryForeground;
+    final Color fgColor = widget.isDropTarget
+        ? (theme.colors.isDark
+            ? const Color(0xFFFFFFFF)
+            : theme.colors.windowForeground)
+        : (widget.isCurrent
+            ? theme.colors.windowForeground
+            : theme.colors.secondaryForeground);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -907,6 +978,12 @@ class _AdwPathSegmentButtonState extends State<_AdwPathSegmentButton> {
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(6.0),
+            border: widget.isDropTarget
+                ? Border.all(
+                    color: theme.colors.accentColor,
+                    width: 1.5,
+                  )
+                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

@@ -222,8 +222,28 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
     super.dispose();
   }
 
+  void _dismissRouteKeyboard() {
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    final focusContext = primaryFocus?.context;
+    final bool belongsToThisRoute = primaryFocus != null &&
+        (focusContext == null || ModalRoute.of(focusContext) == this);
+    if (belongsToThisRoute) {
+      primaryFocus.unfocus();
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        unawaited(
+          SystemChannels.textInput
+              .invokeMethod<void>('TextInput.hide')
+              .catchError((_) {}),
+        );
+      }
+    }
+  }
+
   @override
   bool didPop(T? result) {
+    _dismissRouteKeyboard();
     if (_skipReverseOnSpringPop) {
       _skipReverseOnSpringPop = false;
       controller?.value = 0.0;
@@ -444,6 +464,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     if (_isDragging) return;
     _gestureEpoch++;
     _isDragging = true;
+    widget.route._dismissRouteKeyboard();
     _beginUserGesture();
   }
 
@@ -575,6 +596,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     if (!_isTopmostRoute) return false;
     final nav = widget.route.navigator;
     if (nav == null) return false;
+    widget.route._dismissRouteKeyboard();
     return nav.maybePop();
   }
 

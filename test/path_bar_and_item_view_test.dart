@@ -2056,6 +2056,104 @@ void main() {
     });
 
     testWidgets(
+        'touch press-and-hold + drag on already-selected item invokes onItemDragStart in grid and list modes without clearing selection',
+        (tester) async {
+      for (final mode in [AdwItemViewMode.grid, AdwItemViewMode.list]) {
+        Set<Object> selected = {'Alpha', 'Beta'};
+        final draggedItems = <String>[];
+
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) => _wrapWithApp(
+              SizedBox(
+                width: 600,
+                height: 500,
+                child: AdwItemView<String>(
+                  items: const ['Alpha', 'Beta', 'Gamma'],
+                  itemKey: (s) => s,
+                  titleBuilder: (s) => s,
+                  iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
+                  mode: mode,
+                  selectedKeys: selected,
+                  onSelectionChanged: (next) => setState(() => selected = next),
+                  onItemDragStart: (item, _) => draggedItems.add(item),
+                  itemContextMenuBuilder: (context, item, handle) => [
+                    AdwPopoverMenuItem(
+                      label: 'ItemMenu:$item',
+                      onTap: handle.dismiss,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final alphaPos = tester.getCenter(find.text('Alpha'));
+        final holdDrag = await tester.startGesture(
+          alphaPos,
+          kind: PointerDeviceKind.touch,
+        );
+        await tester.pump(const Duration(milliseconds: 360));
+        await holdDrag.moveBy(const Offset(60, 0));
+        await tester.pump();
+        await holdDrag.up();
+        await tester.pumpAndSettle();
+
+        expect(draggedItems, ['Alpha']);
+        expect(selected, {'Alpha', 'Beta'});
+        expect(find.text('ItemMenu:Alpha'), findsNothing);
+      }
+    });
+
+    testWidgets(
+        'stationary touch press-and-hold on already-selected item opens context menu without starting drag',
+        (tester) async {
+      Set<Object> selected = {'Alpha'};
+      final draggedItems = <String>[];
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => _wrapWithApp(
+            SizedBox(
+              width: 600,
+              height: 500,
+              child: AdwItemView<String>(
+                items: const ['Alpha', 'Beta'],
+                itemKey: (s) => s,
+                titleBuilder: (s) => s,
+                iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
+                selectedKeys: selected,
+                onSelectionChanged: (next) => setState(() => selected = next),
+                onItemDragStart: (item, _) => draggedItems.add(item),
+                itemContextMenuBuilder: (context, item, handle) => [
+                  AdwPopoverMenuItem(
+                    label: 'ItemMenu:$item',
+                    onTap: handle.dismiss,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final alphaPos = tester.getCenter(find.text('Alpha'));
+      final hold = await tester.startGesture(
+        alphaPos,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(const Duration(milliseconds: 360));
+      await hold.up();
+      await tester.pumpAndSettle();
+
+      expect(draggedItems, isEmpty);
+      expect(find.text('ItemMenu:Alpha'), findsOneWidget);
+    });
+
+    testWidgets(
         'AdwTabOverview thumbnail uses exact live body dimensions on portrait mobile',
         (tester) async {
       Size? liveBodySize;
@@ -2191,6 +2289,260 @@ void main() {
       expect(open, isFalse);
 
       controller.dispose();
+    });
+  });
+  group('Drag & Drop target highlights', () {
+    testWidgets(
+        'AdwPathBarController.segmentAtGlobalPosition hits segments and highlights dropTargetSegmentValue with accent color',
+        (tester) async {
+      final controller = AdwPathBarController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          AdwPathBar(
+            controller: controller,
+            dropTargetSegmentValue: '/home/user',
+            segments: const [
+              AdwPathSegment(
+                label: 'Home',
+                value: '/home/user',
+                isRoot: true,
+              ),
+              AdwPathSegment(
+                label: 'Documents',
+                value: '/home/user/Documents',
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final homeCenter = tester.getCenter(find.text('Home'));
+      final hit = controller.segmentAtGlobalPosition(homeCenter);
+      expect(hit?.value, '/home/user');
+
+      final decorated = tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .where((c) => c.decoration is BoxDecoration)
+          .map((c) => c.decoration! as BoxDecoration)
+          .toList();
+      expect(
+        decorated.any(
+          (d) =>
+              d.border is Border &&
+              (d.border! as Border).top.color == AdwColors.accentBlue,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'AdwItemView.dropTargetKey renders neutral/white border without accent tint',
+        (tester) async {
+      await tester.pumpWidget(
+        _wrapWithApp(
+          AdwItemView<String>(
+            items: const ['FolderA'],
+            itemKey: (item) => item,
+            titleBuilder: (item) => item,
+            iconBuilder: (_, __, size) => SizedBox(width: size, height: size),
+            dropTargetKey: 'FolderA',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final containers = tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .where((c) => c.decoration is BoxDecoration)
+          .map((c) => c.decoration! as BoxDecoration)
+          .toList();
+
+      expect(
+        containers.any(
+          (d) =>
+              d.border is Border &&
+              (d.border! as Border).top.color != AdwColors.accentBlue &&
+              (d.border! as Border).top.width == 2.0 &&
+              d.color == const Color(0x00000000),
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'AdwItemViewController.dropTargetKey updates highlight reactively across folders',
+        (tester) async {
+      final controller = AdwItemViewController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          AdwItemView<String>(
+            controller: controller,
+            items: const ['FolderA', 'FolderB'],
+            itemKey: (item) => item,
+            titleBuilder: (item) => item,
+            iconBuilder: (_, __, size) => SizedBox(width: size, height: size),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      int highlightedCount() => tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .where((c) => c.decoration is BoxDecoration)
+          .map((c) => c.decoration! as BoxDecoration)
+          .where((d) =>
+              d.border is Border && (d.border! as Border).top.width == 2.0)
+          .length;
+
+      expect(highlightedCount(), 0);
+
+      controller.dropTargetKey = 'FolderA';
+      await tester.pump();
+      expect(highlightedCount(), 1);
+
+      controller.dropTargetKey = 'FolderB';
+      await tester.pump();
+      expect(highlightedCount(), 1);
+
+      controller.dropTargetKey = null;
+      await tester.pump();
+      expect(highlightedCount(), 0);
+    });
+
+    testWidgets(
+        'Marquee selection ignores empty vertical gap below grid card',
+        (tester) async {
+      Set<Object> selected = const {};
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => AdwItemView<String>(
+              items: const ['FolderA'],
+              itemKey: (item) => item,
+              titleBuilder: (item) => item,
+              iconBuilder: (_, __, size) => SizedBox(width: size, height: size),
+              selectedKeys: selected,
+              onSelectionChanged: (keys) => setState(() => selected = keys),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cardBox = tester.getRect(find.text('FolderA'));
+      final gapStart = Offset(cardBox.center.dx, cardBox.bottom + 24);
+      final gapEnd = Offset(cardBox.center.dx + 40, cardBox.bottom + 36);
+
+      final gesture = await tester.startGesture(
+        gapStart,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await gesture.moveTo(gapEnd);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(selected, isEmpty);
+    });
+
+    testWidgets(
+        'Shift + Arrow extends and shrinks range selection in AdwItemView',
+        (tester) async {
+      final controller = AdwItemViewController();
+      addTearDown(controller.dispose);
+      Set<Object> selected = {'A'};
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          StatefulBuilder(
+            builder: (context, setState) => AdwItemView<String>(
+              controller: controller,
+              items: const ['A', 'B', 'C', 'D'],
+              itemKey: (item) => item,
+              titleBuilder: (item) => item,
+              iconBuilder: (_, __, size) => SizedBox(width: size, height: size),
+              selectedKeys: selected,
+              onSelectionChanged: (keys) => setState(() => selected = keys),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      controller.requestFocus();
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(selected, {'A', 'B'});
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(selected, {'A', 'B', 'C'});
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(selected, {'A', 'B'});
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    });
+
+    testWidgets(
+        'Shift + Arrow in focused AdwPathBar selects text without changing AdwItemView selection',
+        (tester) async {
+      final pathController = AdwPathBarController();
+      addTearDown(pathController.dispose);
+      Set<Object> selected = {'A'};
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          Column(
+            children: [
+              AdwPathBar(
+                controller: pathController,
+                location: '/home/user',
+                segments: const [
+                  AdwPathSegment(label: 'Home', value: '/home/user', isRoot: true),
+                ],
+              ),
+              Expanded(
+                child: StatefulBuilder(
+                  builder: (context, setState) => AdwItemView<String>(
+                    items: const ['A', 'B', 'C'],
+                    itemKey: (item) => item,
+                    titleBuilder: (item) => item,
+                    iconBuilder: (_, __, size) =>
+                        SizedBox(width: size, height: size),
+                    selectedKeys: selected,
+                    onSelectionChanged: (keys) =>
+                        setState(() => selected = keys),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      pathController.beginEditing('/home/user');
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+
+      expect(selected, {'A'});
     });
   });
 }
