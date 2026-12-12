@@ -38,6 +38,54 @@ void main() {
       expect(controller.selectedText, 'Overwrite');
       controller.dispose();
     });
+
+    test('CSI 2J clears screen and scrollback on main screen, preserves on alt screen', () {
+      final controller = AdwTerminalController(cols: 40, rows: 3);
+      controller.write('l1\r\nl2\r\nl3\r\nl4\r\nl5');
+      expect(controller.scrollbackLength, 2);
+
+      // Alt screen CSI 2J must preserve main scrollback.
+      controller.write('\x1b[?1049hALT\x1b[2J\x1b[?1049l');
+      expect(controller.scrollbackLength, 2);
+
+      // Main screen CSI 2J clears both screen and scrollback.
+      controller.write('\x1b[H\x1b[2J');
+      expect(controller.scrollbackLength, 0);
+      expect(controller.cursorRow, 0);
+      expect(controller.cursorCol, 0);
+      expect(controller.lineAt(0).every((c) => c.char == ' '), isTrue);
+      controller.dispose();
+    });
+
+    test('supports CSI X, d, S, T, L, M and ESC c', () {
+      final controller = AdwTerminalController(cols: 10, rows: 3);
+      controller.write('ABCDEF');
+      controller.write('\x1b[1;2H\x1b[3X'); // Erase 3 chars at col 1
+      expect(controller.lineAt(0).take(6).map((c) => c.char).join(), 'A   EF');
+
+      controller.write('\x1b[3d\x1b[1GXYZ'); // VPA row 3, col 1
+      expect(controller.cursorRow, 2);
+      expect(controller.lineAt(2).take(3).map((c) => c.char).join(), 'XYZ');
+
+      controller.write('\x1b[1S'); // Scroll up 1
+      expect(controller.scrollbackLength, 1);
+      expect(controller.lineAt(2).take(3).map((c) => c.char).join(), 'XYZ');
+
+      controller.write('\x1b[1T'); // Scroll down 1
+      expect(controller.lineAt(1).every((c) => c.char == ' '), isTrue);
+
+      controller.write('\x1b[2;1H\x1b[1L'); // Insert 1 line at row 1
+      expect(controller.lineAt(1).every((c) => c.char == ' '), isTrue);
+
+      controller.write('\x1b[2;1H\x1b[1M'); // Delete 1 line at row 1
+      expect(controller.lineAt(3).every((c) => c.char == ' '), isTrue);
+
+      controller.write('\x1bc'); // RIS full reset
+      expect(controller.scrollbackLength, 0);
+      expect(controller.cursorRow, 0);
+      expect(controller.cursorCol, 0);
+      controller.dispose();
+    });
   });
 
   group('AdwTerminalView', () {

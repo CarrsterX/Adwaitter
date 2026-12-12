@@ -127,6 +127,8 @@ class AdwTerminalController extends ChangeNotifier {
   List<List<AdwTerminalCell>>? _savedMainScreen;
   int _savedCursorRow = 0;
   int _savedCursorCol = 0;
+  int _savedEscCursorRow = 0;
+  int _savedEscCursorCol = 0;
 
   int _cursorRow = 0;
   int _cursorCol = 0;
@@ -237,6 +239,29 @@ class AdwTerminalController extends ChangeNotifier {
               _screen.removeLast();
               _screen.insert(0, _createBlankLine(_cols));
             }
+            _parseState = _VtParseState.ground;
+          } else if (code == 0x37) {
+            // '7' -> DECSC (Save Cursor)
+            _savedEscCursorRow = _cursorRow;
+            _savedEscCursorCol = _cursorCol;
+            _parseState = _VtParseState.ground;
+          } else if (code == 0x38) {
+            // '8' -> DECRC (Restore Cursor)
+            _cursorRow = _savedEscCursorRow.clamp(0, _rows - 1);
+            _cursorCol = _savedEscCursorCol.clamp(0, _cols - 1);
+            _parseState = _VtParseState.ground;
+          } else if (code == 0x63) {
+            // 'c' -> RIS (Full Reset)
+            _savedMainScreen = null;
+            _isAltScreen = false;
+            _scrollback.clear();
+            _blocks.clear();
+            _screen = _createBlankScreen(_cols, _rows);
+            _cursorRow = 0;
+            _cursorCol = 0;
+            _selectionStart = null;
+            _selectionEnd = null;
+            _resetAttributes();
             _parseState = _VtParseState.ground;
           } else if (code >= 0x20 && code <= 0x2F) {
             _parseState = _VtParseState.escapeIntermediate;
@@ -487,26 +512,37 @@ class AdwTerminalController extends ChangeNotifier {
         _cursorCol = math.min(_cols - 1, _cursorCol + p(0));
       case 'D':
         _cursorCol = math.max(0, _cursorCol - p(0));
+      case 'E':
+        _cursorRow = math.min(_rows - 1, _cursorRow + p(0));
+        _cursorCol = 0;
+      case 'F':
+        _cursorRow = math.max(0, _cursorRow - p(0));
+        _cursorCol = 0;
       case 'G':
         _cursorCol = (p(0) - 1).clamp(0, _cols - 1);
+      case 'd':
+        _cursorRow = (p(0) - 1).clamp(0, _rows - 1);
       case 'H':
       case 'f':
         _cursorRow = (p(0) - 1).clamp(0, _rows - 1);
         _cursorCol = (p(1) - 1).clamp(0, _cols - 1);
       case 'J':
         final mode = params.isEmpty ? 0 : params.first;
-        if (mode == 2 || mode == 3) {
+        if (mode == 2) {
           _screen = _createBlankScreen(_cols, _rows);
-          if (mode == 3) {
+          if (!_isAltScreen) {
             _scrollback.clear();
             _blocks.clear();
-          } else {
-            _blocks.removeWhere(
-              (b) => b.startRow + b.rowSpan > scrollbackLength,
-            );
           }
+          _selectionStart = null;
+          _selectionEnd = null;
           _cursorRow = 0;
           _cursorCol = 0;
+        } else if (mode == 3) {
+          _scrollback.clear();
+          _blocks.clear();
+          _selectionStart = null;
+          _selectionEnd = null;
         } else if (mode == 0) {
           _blocks.removeWhere((b) => b.startRow >= absoluteCursorRow);
           for (int c = _cursorCol; c < _cols; c++) {
@@ -559,6 +595,47 @@ class AdwTerminalController extends ChangeNotifier {
         } else if (mode == 5) {
           onTerminalResponse?.call('\x1b[0n');
         }
+      case 'X':
+        final count = p(0);
+        for (int i = 0; i < count && _cursorCol + i < _cols; i++) {
+          _screen[_cursorRow][_cursorCol + i] = AdwTerminalCell.empty;
+        }
+      case 'S':
+        final count = math.min(_rows, p(0));
+        for (int i = 0; i < count; i++) {
+          final top = _screen.removeAt(0);
+          if (!_isAltScreen) {
+            _scrollback.add(top);
+            while (_scrollback.length > maxScrollback) {
+              _scrollback.removeAt(0);
+            }
+          }
+          _screen.add(_createBlankLine(_cols));
+        }
+      case 'T':
+        final count = math.min(_rows, p(0));
+        for (int i = 0; i < count; i++) {
+          _screen.removeLast();
+          _screen.insert(0, _createBlankLine(_cols));
+        }
+      case 'L':
+        final count = math.min(_rows - _cursorRow, p(0));
+        for (int i = 0; i < count; i++) {
+          _screen.removeLast();
+          _screen.insert(_cursorRow, _createBlankLine(_cols));
+        }
+      case 'M':
+        final count = math.min(_rows - _cursorRow, p(0));
+        for (int i = 0; i < count; i++) {
+          _screen.removeAt(_cursorRow);
+          _screen.add(_createBlankLine(_cols));
+        }
+      case 's':
+        _savedEscCursorRow = _cursorRow;
+        _savedEscCursorCol = _cursorCol;
+      case 'u':
+        _cursorRow = _savedEscCursorRow.clamp(0, _rows - 1);
+        _cursorCol = _savedEscCursorCol.clamp(0, _cols - 1);
       case '@':
         final count = p(0);
         final line = _screen[_cursorRow];
@@ -1170,16 +1247,22 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final nextTotal = widget.controller.totalLines;
     final nextBlocks = widget.controller.blocks.length;
     final nextHasSel = widget.controller.hasSelection;
-    final bool grew = nextTotal != _lastTotalLines;
+    final bool grew = nextTotal > _lastTotalLines;
+    final bool shrunk = nextTotal < _lastTotalLines;
     final bool structuralChanged =
-        grew || nextBlocks != _lastBlockCount || nextHasSel != _lastHasSelection;
+        nextTotal != _lastTotalLines ||
+        nextBlocks != _lastBlockCount ||
+        nextHasSel != _lastHasSelection;
     _lastTotalLines = nextTotal;
     _lastBlockCount = nextBlocks;
     _lastHasSelection = nextHasSel;
     if (!nextHasSel) {
       _touchSelectionActive = false;
     }
-    if (_pinnedToBottom && grew) {
+    if (shrunk) {
+      _pinnedToBottom = true;
+    }
+    if ((_pinnedToBottom && grew) || shrunk) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scrollController.hasClients) return;
         _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
