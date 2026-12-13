@@ -51,6 +51,9 @@ class AdwSearchBar extends StatefulWidget {
   /// Called when the user presses Escape to dismiss the search bar.
   final VoidCallback? onClose;
 
+  /// Optional trailing widget rendered inside the search entry row (e.g., match count).
+  final Widget? trailing;
+
   /// Creates a collapsible Libadwaita search bar.
   const AdwSearchBar({
     super.key,
@@ -62,6 +65,7 @@ class AdwSearchBar extends StatefulWidget {
     this.padding = const EdgeInsets.fromLTRB(12, 4, 12, 8),
     this.onChanged,
     this.onClose,
+    this.trailing,
   });
 
   @override
@@ -217,6 +221,10 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
                                 ],
                               ),
                             ),
+                            if (widget.trailing != null) ...[
+                              const SizedBox(width: 6),
+                              widget.trailing!,
+                            ],
                             if (hasText) ...[
                               const SizedBox(width: 6),
                               MouseRegion(

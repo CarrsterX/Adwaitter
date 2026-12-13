@@ -1034,4 +1034,79 @@ void main() {
     expect(payloads[1]['positionX'], 120.0);
     expect(payloads[1]['positionY'], 80.0);
   });
+
+  testWidgets(
+      'AdwToolbarView raised topBar extends headerBarBackground behind mobile status bar',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(420, 820);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPadding();
+    });
+
+    await tester.pumpWidget(
+      const AdwApplication(
+        home: AdwWindow(
+          child: AdwToolbarView(
+            topBarStyle: AdwToolbarStyle.raised,
+            topBar: AdwHeaderBar(
+              titleWidget: AdwWindowTitle(title: 'Raised Top'),
+            ),
+            content: Center(child: Text('Body')),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final headerRect = tester.getRect(find.byType(AdwHeaderBar));
+    expect(headerRect.top, 32.0);
+  });
+
+  testWidgets(
+      'AdwToolbarView strips top MediaQuery padding from body so nested AdwOverlaySplitView does not double-pad',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(420, 820);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPadding();
+    });
+
+    await tester.pumpWidget(
+      const AdwApplication(
+        home: AdwWindow(
+          child: AdwToolbarView(
+            topBarStyle: AdwToolbarStyle.raised,
+            topBar: AdwHeaderBar(
+              titleWidget: AdwWindowTitle(title: 'Doc'),
+            ),
+            content: AdwOverlaySplitView(
+              collapsed: true,
+              showSidebar: false,
+              sidebar: SizedBox.shrink(),
+              content: Align(
+                alignment: Alignment.topLeft,
+                child: Text('TopContent'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final headerRect = tester.getRect(find.byType(AdwHeaderBar));
+    final contentRect = tester.getRect(find.text('TopContent'));
+    expect(contentRect.top, headerRect.bottom);
+  });
 }

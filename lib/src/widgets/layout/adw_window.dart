@@ -16,6 +16,7 @@ import '../navigation/adw_navigation_split_view.dart';
 import '../navigation/adw_overlay_split_view.dart';
 import '../overlays/adw_toast.dart';
 import 'adw_application.dart';
+import 'adw_toolbar_view.dart';
 
 /// Window edge identifiers for native border resize operations.
 ///
@@ -699,6 +700,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
         widget.headerBar == null &&
         (widget.child is AdwNavigationSplitView ||
             widget.child is AdwOverlaySplitView ||
+            widget.child is AdwToolbarView ||
             widget.delegateSafeAreaToChild);
 
     if (isMobile) {

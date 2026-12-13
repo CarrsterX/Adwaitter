@@ -6,6 +6,9 @@ import '../../core/adw_insets.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 import '../navigation/adw_carousel.dart';
+import '../overlays/adw_bottom_sheet.dart';
+import '../overlays/adw_dialog.dart';
+import 'adw_window.dart';
 
 /// Visual style for top/bottom bars in [AdwToolbarView] (`AdwToolbarStyle`).
 ///
@@ -67,6 +70,10 @@ class AdwToolbarView extends StatefulWidget {
   /// content extends past the bottom edge. Defaults to `false`.
   final bool bottomBarScrollShadow;
 
+  /// Whether [topBar] reserves top safe-area padding for the system status
+  /// bar on mobile/edge-to-edge platforms. Defaults to `true`.
+  final bool topSafeArea;
+
   /// Whether [content] reserves bottom safe-area padding for the system navbar
   /// when [bottomBar] is absent. Set to `false` for scrollable pages that
   /// should scroll edge-to-edge behind a transparent system navigation bar.
@@ -82,6 +89,7 @@ class AdwToolbarView extends StatefulWidget {
     this.bottomBarStyle = AdwToolbarStyle.flat,
     this.topBarScrollShadow = true,
     this.bottomBarScrollShadow = false,
+    this.topSafeArea = true,
     this.bottomSafeArea = true,
     this.bottomBarBackgroundColor,
   });
@@ -230,7 +238,22 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
       );
     }
 
+    final bool applyTopSafeArea =
+        widget.topSafeArea &&
+        (AdwWindowScope.maybeOf(context)?.applyTopSafeArea ?? true) &&
+        AdwDialogScope.maybeOf(context) == null &&
+        AdwBottomSheetScope.maybeOf(context) == null;
+
     Widget? resolvedTopBar = widget.topBar;
+    if (resolvedTopBar != null && applyTopSafeArea) {
+      resolvedTopBar = SafeArea(
+        top: true,
+        bottom: false,
+        left: false,
+        right: false,
+        child: resolvedTopBar,
+      );
+    }
     if (resolvedTopBar != null &&
         widget.topBarStyle != AdwToolbarStyle.flat) {
       final raisedShade = shadeColor.withValues(alpha: shadeColor.a * 0.5);
@@ -318,9 +341,22 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
               id: _AdwToolbarSlot.body,
               child: FocusTraversalOrder(
                 order: const NumericFocusOrder(2.0),
-                child: (widget.bottomBar == null && widget.bottomSafeArea)
-                    ? _BottomInsetPadding(child: body)
-                    : body,
+                child: Builder(
+                  builder: (bodyContext) {
+                    Widget resolvedBody =
+                        (widget.bottomBar == null && widget.bottomSafeArea)
+                        ? _BottomInsetPadding(child: body)
+                        : body;
+                    if (resolvedTopBar != null && applyTopSafeArea) {
+                      resolvedBody = MediaQuery.removePadding(
+                        context: bodyContext,
+                        removeTop: true,
+                        child: resolvedBody,
+                      );
+                    }
+                    return resolvedBody;
+                  },
+                ),
               ),
             ),
             if (resolvedTopBar != null)

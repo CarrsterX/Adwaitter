@@ -373,14 +373,20 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
                   value: overlayStyle,
                   child: AdwTheme(
                     data: defaultTheme,
-                    child: AdwAnimationScope(
-                      settings: animSettings,
-                      child: AdwWindowShapeScope(
-                        borderRadiusNotifier: _windowBorderRadius,
-                        child: ScrollConfiguration(
-                          behavior:
-                              widget.scrollBehavior ?? const AdwScrollBehavior(),
-                          child: scaledInner,
+                    child: IconTheme(
+                      data: IconThemeData(
+                        color: defaultTheme.colors.windowForeground,
+                        size: 16.0,
+                      ),
+                      child: AdwAnimationScope(
+                        settings: animSettings,
+                        child: AdwWindowShapeScope(
+                          borderRadiusNotifier: _windowBorderRadius,
+                          child: ScrollConfiguration(
+                            behavior:
+                                widget.scrollBehavior ?? const AdwScrollBehavior(),
+                            child: scaledInner,
+                          ),
                         ),
                       ),
                     ),
@@ -551,17 +557,23 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
 
         return AdwTheme(
           data: widget.theme,
-          child: AdwAnimationScope(
-            settings: widget.animSettings,
-            child: AdwWindowShapeScope(
-              borderRadiusNotifier: widget.handle.borderRadiusNotifier,
-              child: ScrollConfiguration(
-                behavior: widget.scrollBehavior,
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: (_) =>
-                      AdwSubWindowManager.instance.dismissAllPopups(),
-                  child: content,
+          child: IconTheme(
+            data: IconThemeData(
+              color: widget.theme.colors.windowForeground,
+              size: 16.0,
+            ),
+            child: AdwAnimationScope(
+              settings: widget.animSettings,
+              child: AdwWindowShapeScope(
+                borderRadiusNotifier: widget.handle.borderRadiusNotifier,
+                child: ScrollConfiguration(
+                  behavior: widget.scrollBehavior,
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) =>
+                        AdwSubWindowManager.instance.dismissAllPopups(),
+                    child: content,
+                  ),
                 ),
               ),
             ),
@@ -593,7 +605,12 @@ class _AdwPopupWindowHost extends StatelessWidget {
       textDirection: textDirection,
       child: AdwTheme(
         data: theme,
-        child: AdwAnimationScope(
+        child: IconTheme(
+          data: IconThemeData(
+            color: theme.colors.windowForeground,
+            size: 16.0,
+          ),
+          child: AdwAnimationScope(
           settings: animSettings,
           child: ScrollConfiguration(
             behavior: scrollBehavior,
@@ -621,6 +638,7 @@ class _AdwPopupWindowHost extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
