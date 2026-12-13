@@ -1,3 +1,9 @@
+## 1.0.0-alpha.21
+
+* **Mobile Edge-to-Edge & System Bars**: Unified Android/iOS status-bar and navigation-bar coloring across raised `AdwHeaderBar`, `AdwToolbarView`, `AdwWindow`, `AdwBottomSheet`, `AdwDialog` (bottom-sheet mode), and `AdwOverlaySplitView` (including bottom collapsed mode), with `AdwBottomInsetConsumer(enabled: ...)` preserving widget tree depth when toggling the virtual keyboard.
+* **Gesture Hierarchy & Predictive Back**: Fixed `AdwCarousel` and `AdwZoomView` boundary swipe-back yielding to `AdwNavigationView` on Android 3-button navigation; added vertical drag-to-hide and modal-scrim absorption to `AdwOverlaySplitView` bottom mode; fixed `AdwBottomSheet` predictive back and overscroll handoff with nested `Scrollable` / `AdwOverlaySplitView` overlays.
+* **UI Atomicity & HeaderBar**: Fixed `AdwHeaderBar` wrapping non-`String` interactive `title` widgets in `IgnorePointer`, added `AdwToggleStyle.osd`, `AdwStatusPage.compact` / `AdwPageHeader.compact`, and native `AdwSidebar` section title/divider styling.
+
 ## 1.0.0-alpha.20
 
 * **File Manager & Navigation Widgets**: Added `AdwPathBar` (breadcrumbs, location editing, inline search, configurable full-width `maxWidth`), `AdwItemView` & `AdwItemViewController` (virtualized grid/list, zoom, multi-select, marquee, keyboard/touch/trackpad context menus, scroll preservation, and clean grid↔list reset), and `AdwTabBottomBar`.
