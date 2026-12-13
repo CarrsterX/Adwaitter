@@ -72,10 +72,10 @@ class AdwNavigationSplitView extends StatefulWidget {
   /// Primary detail/content pane displayed on the end side.
   final Widget content;
 
-  /// Optional fixed sidebar width override. When `null` (default), the sidebar
-  /// width dynamically tracks [sidebarWidthFraction] of the available width,
-  /// clamped between [minSidebarWidth] and [maxSidebarWidth] — matching
-  /// upstream Libadwaita `AdwNavigationSplitView`.
+  /// Fixed sidebar width in dual-pane desktop mode. Defaults to `260.0` px
+  /// (matching native Libadwaita / [AdwOverlaySplitView]). Pass `null` to
+  /// dynamically track [sidebarWidthFraction] of the available width, clamped
+  /// between [minSidebarWidth] and [maxSidebarWidth].
   final double? sidebarWidth;
 
   /// Minimum sidebar width in logical pixels (upstream default: `180.0`).
@@ -115,7 +115,7 @@ class AdwNavigationSplitView extends StatefulWidget {
     super.key,
     required this.sidebar,
     required this.content,
-    this.sidebarWidth,
+    this.sidebarWidth = 260.0,
     this.minSidebarWidth = 180.0,
     this.maxSidebarWidth = 280.0,
     this.sidebarWidthFraction = 0.25,

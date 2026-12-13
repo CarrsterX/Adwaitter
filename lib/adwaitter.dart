@@ -128,4 +128,5 @@ export 'src/widgets/display/adw_terminal_view.dart';
 export 'src/widgets/display/adw_level_bar.dart';
 export 'src/widgets/display/adw_progress_bar.dart';
 export 'src/widgets/display/adw_spinner.dart';
+export 'src/widgets/display/adw_waveform.dart';
 export 'src/widgets/display/adw_zoom_view.dart';

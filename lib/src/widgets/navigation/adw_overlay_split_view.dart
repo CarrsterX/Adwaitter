@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show PredictiveBackEvent;
@@ -367,7 +369,7 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           final showShadow = widget.elevatedSidebar && shadowProgress > 0.0;
           return Container(
             width: isBottom ? double.infinity : effectiveWidth,
-            height: isBottom ? height : null,
+            height: isBottom ? height : double.infinity,
             decoration: BoxDecoration(
               color: effectiveSidebarBg,
               borderRadius: isBottom && widget.elevatedSidebar
@@ -422,15 +424,18 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
               final progress = _controller.value.clamp(0.0, 1.0);
 
               if (!isCollapsed) {
-                final animatedSidebar = ClipRect(
-                  child: Align(
-                    alignment: isStart
-                        ? AlignmentDirectional.centerEnd
-                        : AlignmentDirectional.centerStart,
-                    widthFactor: progress,
-                    child: buildSidebarPane(),
+                Widget animatedSidebar = Align(
+                  alignment: isStart
+                      ? AlignmentDirectional.centerEnd
+                      : AlignmentDirectional.centerStart,
+                  widthFactor: progress,
+                  child: buildSidebarPane(
+                    shadowProgress: widget.elevatedSidebar ? progress : 0.0,
                   ),
                 );
+                if (progress < 0.999) {
+                  animatedSidebar = ClipRect(child: animatedSidebar);
+                }
 
                 final contentPane = Expanded(
                   child: FocusTraversalGroup(child: wrappedContent),
@@ -444,11 +449,19 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
               }
 
               if (widget.collapsedMode == AdwSplitViewCollapsedMode.bottom) {
+                final double maxBottomHeight = math.max(
+                  0.0,
+                  constraints.maxHeight * 0.85,
+                );
+                final double minBottomHeight = math.min(
+                  120.0,
+                  maxBottomHeight,
+                );
                 final double effectiveBottomHeight =
                     widget.collapsedBottomHeight ??
                     (constraints.maxHeight *
                             widget.collapsedBottomHeightFraction)
-                        .clamp(120.0, constraints.maxHeight * 0.85);
+                        .clamp(minBottomHeight, maxBottomHeight);
                 final bool showBottomOverlay =
                     widget.showSidebar || progress > 0.001;
 
