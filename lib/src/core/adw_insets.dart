@@ -18,8 +18,13 @@ double adwBottomSystemInset(BuildContext context) {
 /// descendants such as  do not reserve it again.
 class AdwBottomInsetConsumer extends StatelessWidget {
   final Widget child;
+  final bool enabled;
 
-  const AdwBottomInsetConsumer({super.key, required this.child});
+  const AdwBottomInsetConsumer({
+    super.key,
+    required this.child,
+    this.enabled = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,10 +36,12 @@ class AdwBottomInsetConsumer extends StatelessWidget {
     // keyboard (which changes padding.bottom / viewPadding.bottom) never
     // changes tree depth and remounts descendant StatefulWidgets or drops focus.
     return MediaQuery(
-      data: data.copyWith(
-        padding: data.padding.copyWith(bottom: 0.0),
-        viewPadding: data.viewPadding.copyWith(bottom: 0.0),
-      ),
+      data: enabled
+          ? data.copyWith(
+              padding: data.padding.copyWith(bottom: 0.0),
+              viewPadding: data.viewPadding.copyWith(bottom: 0.0),
+            )
+          : data,
       child: child,
     );
   }

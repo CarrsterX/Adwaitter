@@ -116,6 +116,15 @@ class AdwBottomSheet extends StatefulWidget {
   /// up to the available height minus adaptive top padding.
   final double? sheetHeight;
 
+  /// Whether [content] is inset from the bottom by [bottomBarHeight] when
+  /// [bottomBar] is present and revealed. Defaults to `true`.
+  final bool padContentForBottomBar;
+
+  /// Optional horizontal/directional insets applied around the drag handle pill
+  /// when [showDragHandle] is `true` (e.g. to center it within the remaining
+  /// header space when a side panel is open).
+  final EdgeInsetsGeometry dragHandleInsets;
+
   const AdwBottomSheet({
     super.key,
     required this.content,
@@ -134,6 +143,8 @@ class AdwBottomSheet extends StatefulWidget {
     this.revealBottomBar = true,
     this.bottomBarHeight = 46.0,
     this.sheetHeight,
+    this.padContentForBottomBar = true,
+    this.dragHandleInsets = EdgeInsets.zero,
   });
 
   @override
@@ -149,9 +160,12 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   static const double _childSwitchThreshold = 0.15;
 
   late final AnimationController _controller;
+  final GlobalKey _popScopeKey = GlobalKey();
   late bool _isOpen;
   bool _isDragging = false;
+  bool _isOverscrollDragging = false;
   bool _isSystemPredictiveBack = false;
+  int _animationEpoch = 0;
   bool _isBottomBarHovered = false;
   bool _isBottomBarPressed = false;
   double _lastTravelDistance = 400.0;
@@ -187,7 +201,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
 
   // --- System Predictive Back (Android 14+ / platform back gestures) ---
 
-  bool _hasPoppableDescendantNavigator() {
+  bool _hasBlockingDescendantOverlay() {
     if (!mounted) return false;
     bool found = false;
     void visit(Element element) {
@@ -199,6 +213,11 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
           return;
         }
       }
+      final w = element.widget;
+      if (w is PopScope && w.key != _popScopeKey && !w.canPop) {
+        found = true;
+        return;
+      }
       element.visitChildren(visit);
     }
 
@@ -209,12 +228,15 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (kIsWeb) return false;
-    if (!_isOpen || !widget.canClose || _isDragging) {
+    if (!_isOpen || !widget.canClose || _isSystemPredictiveBack) {
       return false;
     }
-    if (_hasPoppableDescendantNavigator()) {
+    if (_hasBlockingDescendantOverlay()) {
       return false;
     }
+    _animationEpoch++;
+    _isDragging = false;
+    _isOverscrollDragging = false;
     _controller.stop();
     _isSystemPredictiveBack = true;
     return true;
@@ -265,13 +287,17 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
       return;
     }
 
+    final int epoch = ++_animationEpoch;
     final sim = AdwSpringParams.bottomSheet.createSimulation(
       start: _controller.value,
       end: target,
       velocity: velocity,
     );
     _controller.animateWith(sim).whenComplete(() {
-      if (mounted && !_isDragging) {
+      if (mounted &&
+          _animationEpoch == epoch &&
+          !_isDragging &&
+          !_isSystemPredictiveBack) {
         _controller.value = target;
       }
     });
@@ -283,8 +309,10 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   }
 
   void _handleDragStart(DragStartDetails details) {
+    if (_isSystemPredictiveBack) return;
     if (_isOpen && !widget.canClose) return;
     if (!_isOpen && !(widget.canOpen && widget.bottomBar != null)) return;
+    _animationEpoch++;
     _controller.stop();
     setState(() {
       _isDragging = true;
@@ -294,7 +322,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
-    if (!_isDragging) return;
+    if (!_isDragging || _isSystemPredictiveBack) return;
     final travel = math.max(1.0, _lastTravelDistance);
     final delta = -details.delta.dy / travel;
     _rawDragProgress += delta;
@@ -314,7 +342,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   }
 
   void _handleDragEnd(DragEndDetails details) {
-    if (!_isDragging) return;
+    if (!_isDragging || _isSystemPredictiveBack) return;
     setState(() => _isDragging = false);
     final travel = math.max(1.0, _lastTravelDistance);
     double velocity = -details.velocity.pixelsPerSecond.dy / travel;
@@ -354,9 +382,13 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
         hasBottomBar ? (widget.bottomBarHeight + navBottomInset) : 0.0;
 
     return PopScope(
+      key: _popScopeKey,
       canPop: !(_isOpen && widget.canClose),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isOpen && widget.canClose) {
+        if (!didPop &&
+            _isOpen &&
+            widget.canClose &&
+            !_hasBlockingDescendantOverlay()) {
           _setOpen(false);
         }
       },
@@ -403,34 +435,37 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
               close: () {
                 if (widget.canClose) _setOpen(false);
               },
-              child: Padding(
-                padding: EdgeInsets.only(bottom: navBottomInset),
-                child: AdwBottomInsetConsumer(
- child: Stack(
-                    children: [
-                      Positioned.fill(child: widget.sheet),
-                      if (widget.showDragHandle)
-                        Positioned(
-                          top: 15.0,
-                          left: 0,
-                          right: 0,
-                          child: IgnorePointer(
-                            child: Center(
-                              child: Container(
-                                width: 54.0,
-                                height: 6.0,
-                                decoration: BoxDecoration(
-                                  color: theme.colors.foreground
-                                      .withValues(alpha: 0.25),
-                                  borderRadius: BorderRadius.circular(99.0),
-                                ),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: widget.sheet),
+                  if (widget.showDragHandle)
+                    Positioned(
+                      top: 15.0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: AnimatedPadding(
+                          duration: AdwCurves.resolve(
+                            context,
+                            AdwCurves.normalDuration,
+                          ),
+                          curve: AdwCurves.standard,
+                          padding: widget.dragHandleInsets,
+                          child: Center(
+                            child: Container(
+                              width: 54.0,
+                              height: 6.0,
+                              decoration: BoxDecoration(
+                                color: theme.colors.foreground
+                                    .withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(99.0),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                ],
               ),
             ),
           );
@@ -473,7 +508,15 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
           return Stack(
             clipBehavior: Clip.hardEdge,
             children: [
-              Positioned.fill(child: widget.content),
+              Positioned.fill(
+                bottom: widget.padContentForBottomBar
+                    ? effectiveBottomBarHeight
+                    : 0.0,
+                child: widget.padContentForBottomBar &&
+                        effectiveBottomBarHeight > 0.0
+                    ? AdwBottomInsetConsumer(child: widget.content)
+                    : widget.content,
+              ),
               AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) {
@@ -643,7 +686,63 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
                                   child: showSheet
                                       ? KeyedSubtree(
                                           key: const ValueKey('sheet'),
-                                          child: sheetChild,
+                                          child: NotificationListener<
+                                              ScrollNotification>(
+                                            onNotification: (notification) {
+                                              if (!_isOpen ||
+                                                  !widget.canClose ||
+                                                  notification.metrics.axis !=
+                                                      Axis.vertical) {
+                                                return false;
+                                              }
+                                              if (notification
+                                                      is OverscrollNotification &&
+                                                  notification.overscroll < 0 &&
+                                                  notification.dragDetails !=
+                                                      null &&
+                                                  !_hasBlockingDescendantOverlay()) {
+                                                if (!_isOverscrollDragging) {
+                                                  _isOverscrollDragging = true;
+                                                  _handleDragStart(
+                                                    DragStartDetails(
+                                                      globalPosition: notification
+                                                          .dragDetails!
+                                                          .globalPosition,
+                                                      localPosition: notification
+                                                          .dragDetails!
+                                                          .localPosition,
+                                                    ),
+                                                  );
+                                                }
+                                                _handleDragUpdate(
+                                                  notification.dragDetails!,
+                                                );
+                                                return true;
+                                              }
+                                              if (_isOverscrollDragging &&
+                                                  notification
+                                                      is ScrollUpdateNotification &&
+                                                  notification.dragDetails !=
+                                                      null) {
+                                                _handleDragUpdate(
+                                                  notification.dragDetails!,
+                                                );
+                                                return true;
+                                              }
+                                              if (_isOverscrollDragging &&
+                                                  notification
+                                                      is ScrollEndNotification) {
+                                                _isOverscrollDragging = false;
+                                                _handleDragEnd(
+                                                  notification.dragDetails ??
+                                                      DragEndDetails(),
+                                                );
+                                                return true;
+                                              }
+                                              return false;
+                                            },
+                                            child: sheetChild,
+                                          ),
                                         )
                                       : KeyedSubtree(
                                           key: const ValueKey('bottomBar'),

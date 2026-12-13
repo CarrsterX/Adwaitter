@@ -340,6 +340,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
   DateTime _lastWheelStep = DateTime.fromMillisecondsSinceEpoch(0);
   double _wheelAccumulator = 0.0;
   final _CarouselDragSession _dragSession = _CarouselDragSession();
+  Drag? _activeDirectDrag;
 
   @override
   void initState() {
@@ -538,7 +539,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
             behavior: ScrollConfiguration.of(context).copyWith(
               scrollbars: false,
               overscroll: false,
-              dragDevices: widget.allowDirectDrag
+              dragDevices: (widget.allowDirectDrag &&
+                      widget.scrollDirection != Axis.horizontal)
                   ? const <PointerDeviceKind>{
                       PointerDeviceKind.touch,
                       PointerDeviceKind.mouse,
@@ -547,7 +549,60 @@ class _AdwCarouselState extends State<AdwCarousel> {
                     }
                   : const <PointerDeviceKind>{},
             ),
-            child: PageView.builder(
+            child: RawGestureDetector(
+              behavior: HitTestBehavior.translucent,
+              gestures: (widget.interactive &&
+                      widget.allowDirectDrag &&
+                      widget.scrollDirection == Axis.horizontal)
+                  ? <Type, GestureRecognizerFactory>{
+                      _CarouselHorizontalDragGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                              _CarouselHorizontalDragGestureRecognizer>(
+                        () => _CarouselHorizontalDragGestureRecognizer(
+                          supportedDevices: const <PointerDeviceKind>{
+                            PointerDeviceKind.touch,
+                            PointerDeviceKind.mouse,
+                            PointerDeviceKind.stylus,
+                            PointerDeviceKind.trackpad,
+                          },
+                        ),
+                        (_CarouselHorizontalDragGestureRecognizer instance) {
+                          instance
+                            ..shouldRejectDirection = (dx) {
+                              final isRtl =
+                                  Directionality.of(context) == TextDirection.rtl;
+                              final atStartEdge = isRtl
+                                  ? _controller.page >= count - 1 - 0.01
+                                  : _controller.page <= 0.01;
+                              if (!atStartEdge) return false;
+                              return isRtl ? dx < 0 : dx > 0;
+                            }
+                            ..onStart = (details) {
+                              _activeDirectDrag = _controller.startDrag(
+                                details,
+                                () => _activeDirectDrag = null,
+                                isTrackpad:
+                                    details.kind == PointerDeviceKind.trackpad,
+                              );
+                            }
+                            ..onUpdate = (details) {
+                              _activeDirectDrag?.update(details);
+                            }
+                            ..onEnd = (details) {
+                              final drag = _activeDirectDrag;
+                              _activeDirectDrag = null;
+                              drag?.end(details);
+                            }
+                            ..onCancel = () {
+                              final drag = _activeDirectDrag;
+                              _activeDirectDrag = null;
+                              drag?.cancel();
+                            };
+                        },
+                      ),
+                    }
+                  : const <Type, GestureRecognizerFactory>{},
+              child: PageView.builder(
               scrollDirection: widget.scrollDirection,
               controller: _controller.pageController,
               pageSnapping: false,
@@ -574,6 +629,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
                   child: page,
                 );
               },
+            ),
             ),
           ),
         ),
@@ -983,5 +1039,68 @@ class _AdwCarouselScrollPhysics extends PageScrollPhysics {
       );
     }
     return null;
+  }
+}
+
+class _CarouselHorizontalDragGestureRecognizer
+    extends HorizontalDragGestureRecognizer {
+  bool Function(double dx)? shouldRejectDirection;
+
+  Offset? _initialPosition;
+  bool _accepted = false;
+
+  _CarouselHorizontalDragGestureRecognizer({super.supportedDevices});
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _accepted = false;
+    _initialPosition = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
+    _accepted = false;
+    _initialPosition = Offset.zero;
+    super.addAllowedPointerPanZoom(event);
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _accepted = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (!_accepted) {
+      double? dx;
+      double? dy;
+      if (event is PointerMoveEvent && _initialPosition != null) {
+        final delta = event.position - _initialPosition!;
+        dx = delta.dx;
+        dy = delta.dy;
+      } else if (event is PointerPanZoomUpdateEvent) {
+        dx = event.pan.dx;
+        dy = event.pan.dy;
+      }
+      if (dx != null &&
+          dy != null &&
+          dx.abs() >= 4.0 &&
+          dx.abs() > dy.abs() &&
+          (shouldRejectDirection?.call(dx) ?? false)) {
+        resolve(GestureDisposition.rejected);
+        stopTrackingPointer(event.pointer);
+        return;
+      }
+    }
+    super.handleEvent(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _accepted = false;
+    _initialPosition = null;
+    super.didStopTrackingLastPointer(pointer);
   }
 }

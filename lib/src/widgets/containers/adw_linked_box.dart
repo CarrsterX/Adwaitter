@@ -58,7 +58,7 @@ class AdwLinkedBox extends StatelessWidget {
     final gapColor = dividerColor ??
         (theme.colors.isHighContrast
             ? theme.colors.borderColor
-            : theme.colors.windowBackground);
+            : theme.colors.dividerColor);
 
     final List<Widget> spaced = [];
     for (int i = 0; i < children.length; i++) {

@@ -301,17 +301,14 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
                 final bool isMobile = !kIsWeb &&
                     (defaultTargetPlatform == TargetPlatform.android ||
                         defaultTargetPlatform == TargetPlatform.iOS);
-                // Floating (non bottom-sheet) dialogs never touch the
-                // system navbar, so they must not reserve its inset.
-                // Keep Padding + AdwBottomInsetConsumer unconditionally
-                // mounted so transitioning viewInsets (virtual keyboard
-                // open/close) never remounts child or drops focus.
-                final double navBottomInset = (isBottomSheet && isMobile)
-                    ? adwBottomSystemInset(context)
-                    : 0.0;
+                // Bottom-attached mobile modal sheets extend edge-to-edge behind
+                // the system navbar so child surfaces (e.g. AdwToolbarView,
+                // AdwOverlaySplitView) can color it. Floating dialogs never
+                // touch the navbar, so they consume the inset.
                 return Padding(
-                  padding: EdgeInsets.only(bottom: navBottomInset),
+                  padding: EdgeInsets.zero,
                   child: AdwBottomInsetConsumer(
+                    enabled: !(isBottomSheet && isMobile),
                     child: KeyedSubtree(
                       key: _childKey,
                       child: widget.child,

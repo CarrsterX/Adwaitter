@@ -305,7 +305,8 @@ class AdwHeaderBar extends StatelessWidget {
                   if (effectiveTitle != null)
                     LayoutId(
                       id: _AdwHeaderBarLayoutDelegate.titleId,
-                      child: titleWidget != null
+                      child: (titleWidget != null ||
+                              (title != null && title is! String))
                           ? effectiveTitle
                           : IgnorePointer(child: effectiveTitle),
                     ),

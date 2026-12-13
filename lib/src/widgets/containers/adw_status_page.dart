@@ -42,11 +42,15 @@ class AdwStatusPage extends StatelessWidget {
   final double maxWidth;
 
   /// Vertical scroll padding around the status page content.
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   /// Whether [child] is constrained inside [maxWidth] alongside the header.
   /// Defaults to `true`.
   final bool clampChild;
+
+  /// Uses compact icon sizing, title typography, and vertical spacing
+  /// (matching Libadwaita's `.compact` status page style class).
+  final bool compact;
 
   /// Creates a Libadwaita status or empty-state page.
   const AdwStatusPage({
@@ -56,8 +60,9 @@ class AdwStatusPage extends StatelessWidget {
     this.description,
     this.child,
     this.maxWidth = 450.0,
-    this.padding = const EdgeInsets.only(top: 38.0, bottom: 38.0),
+    this.padding,
     this.clampChild = true,
+    this.compact = false,
   });
 
   @override
@@ -65,9 +70,13 @@ class AdwStatusPage extends StatelessWidget {
     final theme = AdwTheme.of(context);
     final double bottomSafeInset =
         adwBottomSystemInset(context);
+    final EdgeInsetsGeometry basePadding = padding ??
+        (compact
+            ? const EdgeInsets.symmetric(vertical: 24.0)
+            : const EdgeInsets.only(top: 38.0, bottom: 38.0));
     final EdgeInsetsGeometry resolvedPadding = bottomSafeInset > 0.0
-        ? padding.add(EdgeInsets.only(bottom: bottomSafeInset))
-        : padding;
+        ? basePadding.add(EdgeInsets.only(bottom: bottomSafeInset))
+        : basePadding;
 
     final headerWidgets = buildAdwPageHeader(
       theme: theme,
@@ -75,6 +84,7 @@ class AdwStatusPage extends StatelessWidget {
       title: title,
       description: description,
       hasContentAfter: child != null,
+      compact: compact,
     );
 
     return Center(

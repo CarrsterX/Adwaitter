@@ -1886,7 +1886,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                             child: AdwToolbarView(
                             bottomSafeArea: false,
                             topBar: SafeArea(
-                              top: true,
+                              top: false,
                               bottom: false,
                               left: true,
                               right: true,

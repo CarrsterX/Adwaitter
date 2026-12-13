@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_theme.dart';
 import '../layout/adw_window.dart';
+import '../overlays/adw_bottom_sheet.dart';
+import '../overlays/adw_dialog.dart';
 import 'adw_navigation_view.dart';
 
 /// Inherited scope exposed by [AdwNavigationSplitView] so descendant widgets
@@ -231,6 +233,9 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
     final bool isMobile = defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
     final bool applyTop = windowScope?.applyTopSafeArea ?? true;
+    final bool inOverlay =
+        AdwDialogScope.maybeOf(context) != null ||
+        AdwBottomSheetScope.maybeOf(context) != null;
     final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
     final effectiveSidebarBg = isWindowActive
         ? theme.colors.sidebarBackground
@@ -244,7 +249,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: SafeArea(
-            top: applyTop,
+            top: applyTop && !inOverlay,
             bottom: false,
             left: left,
             right: right,

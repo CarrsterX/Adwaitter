@@ -6,8 +6,13 @@ import '../../core/adw_insets.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 import '../navigation/adw_carousel.dart';
+import '../navigation/adw_navigation_split_view.dart';
+import '../navigation/adw_overlay_split_view.dart';
+import '../navigation/adw_tab_view.dart';
+import '../navigation/adw_view_switcher.dart';
 import '../overlays/adw_bottom_sheet.dart';
 import '../overlays/adw_dialog.dart';
+import 'adw_header_bar.dart';
 import 'adw_window.dart';
 
 /// Visual style for top/bottom bars in [AdwToolbarView] (`AdwToolbarStyle`).
@@ -244,6 +249,11 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
         AdwDialogScope.maybeOf(context) == null &&
         AdwBottomSheetScope.maybeOf(context) == null;
 
+    final bool inferredRaisedTop =
+        widget.topBarStyle == AdwToolbarStyle.flat &&
+        widget.topBar is AdwHeaderBar &&
+        !(widget.topBar as AdwHeaderBar).isFlat;
+
     Widget? resolvedTopBar = widget.topBar;
     if (resolvedTopBar != null && applyTopSafeArea) {
       resolvedTopBar = SafeArea(
@@ -253,6 +263,12 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
         right: false,
         child: resolvedTopBar,
       );
+      if (inferredRaisedTop) {
+        resolvedTopBar = ColoredBox(
+          color: theme.colors.headerBarBackground,
+          child: resolvedTopBar,
+        );
+      }
     }
     if (resolvedTopBar != null &&
         widget.topBarStyle != AdwToolbarStyle.flat) {
@@ -332,7 +348,13 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                   order: const NumericFocusOrder(3.0),
                   child: _BottomInsetPadding(
                     backgroundColor: widget.bottomBarBackgroundColor ??
-                        theme.colors.headerBarBackground,
+                        (widget.bottomBarStyle != AdwToolbarStyle.flat ||
+                                widget.bottomBar is AdwTabBottomBar ||
+                                (widget.bottomBar is AdwViewSwitcherBar &&
+                                    !(widget.bottomBar as AdwViewSwitcherBar)
+                                        .isFlat)
+                            ? theme.colors.headerBarBackground
+                            : null),
                     child: resolvedBottomBar,
                   ),
                 ),
@@ -343,8 +365,13 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                 order: const NumericFocusOrder(2.0),
                 child: Builder(
                   builder: (bodyContext) {
+                    final bool delegateBottomInsetToChild =
+                        widget.content is AdwOverlaySplitView ||
+                        widget.content is AdwNavigationSplitView;
                     Widget resolvedBody =
-                        (widget.bottomBar == null && widget.bottomSafeArea)
+                        (widget.bottomBar == null &&
+                            widget.bottomSafeArea &&
+                            !delegateBottomInsetToChild)
                         ? _BottomInsetPadding(child: body)
                         : body;
                     if (resolvedTopBar != null && applyTopSafeArea) {

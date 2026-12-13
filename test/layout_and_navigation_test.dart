@@ -573,5 +573,463 @@ void main() {
         expect(showSidebar, isFalse);
       },
     );
+
+    testWidgets(
+      'AdwOverlaySplitView omits sidebar drop shadow when not collapsed',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(900, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        Container? findSidebarContainer() {
+          final containers = tester.widgetList<Container>(
+            find.ancestor(
+              of: find.text('Sidebar Pane'),
+              matching: find.byType(Container),
+            ),
+          );
+          for (final c in containers) {
+            if (c.decoration is BoxDecoration) return c;
+          }
+          return null;
+        }
+
+        // Non-collapsed: no boxShadow even when elevatedSidebar is true
+        await tester.pumpWidget(
+          const AdwApplication(
+            home: AdwWindow(
+              child: AdwOverlaySplitView(
+                collapsed: false,
+                showSidebar: true,
+                elevatedSidebar: true,
+                sidebar: Center(child: Text('Sidebar Pane')),
+                content: Center(child: Text('Content Pane')),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final nonCollapsedDeco =
+            findSidebarContainer()?.decoration as BoxDecoration?;
+        expect(nonCollapsedDeco, isNotNull);
+        expect(nonCollapsedDeco!.boxShadow, isNull);
+
+        // Collapsed: boxShadow is present when elevatedSidebar is true
+        await tester.pumpWidget(
+          const AdwApplication(
+            home: AdwWindow(
+              child: AdwOverlaySplitView(
+                collapsed: true,
+                showSidebar: true,
+                autoHideOnCollapse: false,
+                elevatedSidebar: true,
+                sidebar: Center(child: Text('Sidebar Pane')),
+                content: Center(child: Text('Content Pane')),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final collapsedDeco =
+            findSidebarContainer()?.decoration as BoxDecoration?;
+        expect(collapsedDeco, isNotNull);
+        expect(collapsedDeco!.boxShadow, isNotEmpty);
+      },
+    );
+
+    testWidgets(
+        'AdwSidebar omits dividers before titled sections by default and supports overrides',
+        (WidgetTester tester) async {
+      Finder dividerFinder() => find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.constraints?.minHeight == 1.0 &&
+                w.constraints?.maxHeight == 1.0,
+          );
+
+      await tester.pumpWidget(
+        const AdwApplication(
+          home: AdwWindow(
+            child: AdwSidebar(
+              sections: [
+                AdwSidebarSection(
+                  items: [AdwSidebarItem(title: Text('Welcome'))],
+                ),
+                AdwSidebarSection(
+                  title: 'Navigation',
+                  items: [AdwSidebarItem(title: Text('Split Views'))],
+                ),
+                AdwSidebarSection(
+                  title: 'Controls',
+                  items: [AdwSidebarItem(title: Text('Buttons'))],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(dividerFinder(), findsNothing);
+      final titleText = tester.widget<Text>(find.text('Navigation'));
+      expect(titleText.style?.color, isNotNull);
+
+      await tester.pumpWidget(
+        const AdwApplication(
+          home: AdwWindow(
+            child: AdwSidebar(
+              showSectionDividers: true,
+              sections: [
+                AdwSidebarSection(
+                  items: [AdwSidebarItem(title: Text('Welcome'))],
+                ),
+                AdwSidebarSection(
+                  title: 'Navigation',
+                  items: [AdwSidebarItem(title: Text('Split Views'))],
+                ),
+                AdwSidebarSection(
+                  title: 'Controls',
+                  showDivider: false,
+                  items: [AdwSidebarItem(title: Text('Buttons'))],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(dividerFinder(), findsOneWidget);
+    });
+
+    testWidgets(
+      'AdwBottomSheet on Android lets AdwOverlaySplitView bottom panel extend behind navbar',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(bottom: 48.0),
+              viewPadding: EdgeInsets.only(bottom: 48.0),
+            ),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: AdwBottomSheet(
+                  initialOpen: true,
+                  content: const SizedBox.shrink(),
+                  sheet: AdwOverlaySplitView(
+                    collapsed: true,
+                    collapsedMode: AdwSplitViewCollapsedMode.bottom,
+                    autoHideOnCollapse: false,
+                    showSidebar: true,
+                    sidebar: const Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Text('Bottom Queue'),
+                    ),
+                    content: const Center(child: Text('Player Stage')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final sidebarRect = tester.getRect(find.text('Bottom Queue'));
+        expect(sidebarRect.bottom, lessThanOrEqualTo(800.0 - 48.0));
+
+        final containerFinder = find.ancestor(
+          of: find.text('Bottom Queue'),
+          matching: find.byType(Container),
+        );
+        final sheetBottom = tester.getRect(containerFinder.first).bottom;
+        expect(sheetBottom, closeTo(800.0, 0.5));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'AdwDialog bottom-sheet mode on Android lets raised bottomBar extend behind navbar, floating dialog consumes inset',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        double? observedBottomInset;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(bottom: 48.0),
+              viewPadding: EdgeInsets.only(bottom: 48.0),
+            ),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: Builder(
+                  builder: (context) => AdwButton(
+                    onPressed: () {
+                      showAdwDialog<void>(
+                        context: context,
+                        builder: (_) => AdwDialog(
+                          child: AdwToolbarView(
+                            bottomBarStyle: AdwToolbarStyle.raised,
+                            bottomBar: const SizedBox(
+                              height: 40.0,
+                              child: Center(child: Text('Dialog Bottom Bar')),
+                            ),
+                            content: Builder(
+                              builder: (inner) {
+                                observedBottomInset =
+                                    adwBottomSystemInset(inner);
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Dialog'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Dialog'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Dialog Bottom Bar'), findsOneWidget);
+        expect(observedBottomInset, 48.0);
+        final barRect = tester.getRect(find.text('Dialog Bottom Bar'));
+        expect(barRect.bottom, lessThanOrEqualTo(800.0 - 48.0));
+
+        // Close and test floating dialog on wide screen
+        Navigator.of(tester.element(find.text('Dialog Bottom Bar'))).pop();
+        await tester.pumpAndSettle();
+
+        await tester.binding.setSurfaceSize(const Size(900, 800));
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(900, 800),
+              padding: EdgeInsets.only(bottom: 48.0),
+              viewPadding: EdgeInsets.only(bottom: 48.0),
+            ),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: Builder(
+                  builder: (context) => AdwButton(
+                    onPressed: () {
+                      showAdwDialog<void>(
+                        context: context,
+                        builder: (_) => AdwDialog(
+                          child: Builder(
+                            builder: (inner) {
+                              observedBottomInset = adwBottomSystemInset(inner);
+                              return const Text('Floating Dialog');
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Floating'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Floating'));
+        await tester.pumpAndSettle();
+        expect(find.text('Floating Dialog'), findsOneWidget);
+        expect(observedBottomInset, 0.0);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'AdwToolbarView with AdwHeaderBar(isFlat: false) on Android colors status bar',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          const MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(top: 32.0),
+              viewPadding: EdgeInsets.only(top: 32.0),
+            ),
+            child: AdwApplication(
+              home: AdwWindow(
+                delegateSafeAreaToChild: true,
+                child: AdwToolbarView(
+                  topBar: AdwHeaderBar(
+                    isFlat: false,
+                    titleWidget: AdwWindowTitle(title: 'Raised Header'),
+                  ),
+                  content: SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final coloredBoxFinder = find.ancestor(
+          of: find.byType(AdwHeaderBar),
+          matching: find.byType(ColoredBox),
+        );
+        expect(coloredBoxFinder, findsWidgets);
+        final topRect = tester.getRect(coloredBoxFinder.first);
+        expect(topRect.top, 0.0);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'AdwNavigationView with AdwCarousel pops on left-to-right swipe at page 0 on Android 3-button nav',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final navController = AdwNavigationViewController();
+        final carouselController = AdwCarouselController();
+        addTearDown(() {
+          navController.dispose();
+          carouselController.dispose();
+        });
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              systemGestureInsets: EdgeInsets.zero,
+            ),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: AdwNavigationView(
+                  controller: navController,
+                  initialPage: AdwNavigationPage(
+                    tag: 'root',
+                    title: 'Root',
+                    child: Center(
+                      child: AdwButton(
+                        onPressed: () {
+                          navController.push(
+                            AdwNavigationPage(
+                              tag: 'carousel',
+                              title: 'Carousel',
+                              child: AdwCarousel(
+                                controller: carouselController,
+                                children: const [
+                                  Center(child: Text('Slide 0')),
+                                  Center(child: Text('Slide 1')),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Push Carousel'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Push Carousel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Slide 0'), findsOneWidget);
+
+        // Move to Slide 1 first, then swipe left-to-right: should return to Slide 0 without popping.
+        await tester.fling(find.byType(AdwCarousel), const Offset(-260, 0), 800);
+        await tester.pumpAndSettle();
+        expect(carouselController.currentPage, 1);
+
+        await tester.fling(find.byType(AdwCarousel), const Offset(260, 0), 800);
+        await tester.pumpAndSettle();
+        expect(carouselController.currentPage, 0);
+        expect(find.text('Slide 0'), findsOneWidget);
+
+        // Now at Slide 0, swipe left-to-right: should yield to AdwNavigationView and pop.
+        await tester.fling(find.byType(AdwCarousel), const Offset(260, 0), 800);
+        await tester.pumpAndSettle();
+        expect(find.text('Push Carousel'), findsOneWidget);
+        expect(find.text('Slide 0'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'AdwBottomSheet with AdwOverlaySplitView bottom sidebar closes sidebar first on vertical drag',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        bool sheetOpen = true;
+        bool sidebarOpen = true;
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(400, 800)),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return AdwBottomSheet(
+                      open: sheetOpen,
+                      onOpenChanged: (v) => setState(() => sheetOpen = v),
+                      content: const Center(child: Text('Main Content')),
+                      sheet: AdwOverlaySplitView(
+                        collapsed: true,
+                        collapsedMode: AdwSplitViewCollapsedMode.bottom,
+                        elevatedSidebar: true,
+                        enableHideGesture: true,
+                        autoHideOnCollapse: false,
+                        showSidebar: sidebarOpen,
+                        onShowSidebarChanged: (v) =>
+                            setState(() => sidebarOpen = v),
+                        sidebar: const Center(child: Text('Inner Bottom Sidebar')),
+                        content: const Center(child: Text('Sheet Body')),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(sheetOpen, isTrue);
+        expect(sidebarOpen, isTrue);
+
+        // First vertical drag down on the inner bottom sidebar closes the sidebar, not the sheet.
+        await tester.fling(
+          find.text('Inner Bottom Sidebar'),
+          const Offset(0, 220),
+          900,
+        );
+        await tester.pumpAndSettle();
+
+        expect(sidebarOpen, isFalse);
+        expect(sheetOpen, isTrue);
+
+        // Second vertical drag down on the sheet body closes the bottom sheet.
+        await tester.fling(find.text('Sheet Body'), const Offset(0, 250), 900);
+        await tester.pumpAndSettle();
+
+        expect(sheetOpen, isFalse);
+      },
+    );
   });
 }

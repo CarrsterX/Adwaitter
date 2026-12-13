@@ -11,16 +11,24 @@ import 'adw_navigation_split_view.dart';
 ///
 /// {@category Navigation}
 class AdwSidebarSection {
-  /// Optional muted section header displayed above [items].
+  /// Optional section header displayed above [items].
   final String? title;
 
   /// Sidebar entries (typically [AdwSidebarItem] widgets) in this section.
   final List<Widget> items;
 
+  /// Optional per-section override for whether a horizontal divider is drawn
+  /// above this section when it is not the first section.
+  ///
+  /// When `null`, falls back to [AdwSidebar.showSectionDividers] (which by
+  /// default shows a divider only when [title] is `null`).
+  final bool? showDivider;
+
   /// Creates a named or unnamed sidebar section.
   const AdwSidebarSection({
     this.title,
     required this.items,
+    this.showDivider,
   });
 }
 
@@ -61,12 +69,37 @@ class AdwSidebar extends StatefulWidget {
   /// Vertical scroll padding around the sidebar sections.
   final EdgeInsetsGeometry padding;
 
+  /// Controls whether horizontal dividers are drawn between sections.
+  ///
+  /// When `null` (the default, matching GNOME Libadwaita), dividers are drawn
+  /// only before untitled sections and omitted before titled sections.
+  final bool? showSectionDividers;
+
+  /// Optional text style override for section titles.
+  /// Defaults to [AdwTypography.sectionTitle].
+  final TextStyle? sectionTitleStyle;
+
+  /// Optional padding override around section titles.
+  final EdgeInsetsGeometry? sectionTitlePadding;
+
+  /// Padding around horizontal dividers between sections.
+  final EdgeInsetsGeometry dividerPadding;
+
+  /// Optional color override for horizontal dividers between sections.
+  final Color? dividerColor;
+
   /// Creates a declarative GNOME navigation sidebar.
   const AdwSidebar({
     super.key,
     required this.sections,
     this.controller,
     this.padding = const EdgeInsets.symmetric(vertical: 6.0),
+    this.showSectionDividers,
+    this.sectionTitleStyle,
+    this.sectionTitlePadding,
+    this.dividerPadding =
+        const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
+    this.dividerColor,
   });
 
   @override
@@ -226,13 +259,17 @@ class _AdwSidebarState extends State<AdwSidebar> {
     final children = <Widget>[];
     for (int i = 0; i < widget.sections.length; i++) {
       final section = widget.sections[i];
-      if (i > 0) {
+      final bool drawDivider = i > 0 &&
+          (section.showDivider ??
+              widget.showSectionDividers ??
+              (section.title == null));
+      if (drawDivider) {
         children.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
+            padding: widget.dividerPadding,
             child: Container(
               height: 1.0,
-              color: theme.colors.dividerColor,
+              color: widget.dividerColor ?? theme.colors.dividerColor,
             ),
           ),
         );
@@ -240,12 +277,16 @@ class _AdwSidebarState extends State<AdwSidebar> {
       if (section.title != null) {
         children.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(18.0, 8.0, 18.0, 4.0),
+            padding: widget.sectionTitlePadding ??
+                EdgeInsets.fromLTRB(
+                  12.0,
+                  (i == 0 || drawDivider) ? 8.0 : 18.0,
+                  12.0,
+                  10.0,
+                ),
             child: Text(
               section.title!,
-              style: theme.typography.sectionTitle.copyWith(
-                color: theme.colors.secondaryForeground,
-              ),
+              style: widget.sectionTitleStyle ?? theme.typography.sectionTitle,
             ),
           ),
         );

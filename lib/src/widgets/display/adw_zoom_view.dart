@@ -548,6 +548,18 @@ class _AdwZoomViewState extends State<AdwZoomView> {
     }
   }
 
+  bool _shouldYieldRightwardSwipe(double dx) {
+    if (dx <= 0) return false;
+    final (maxPanX, _) = _computePanBounds(_controller.zoom);
+    final atLeftEdge = maxPanX <= 0.5 || _controller.offset.dx >= maxPanX - 1.0;
+    if (!atLeftEdge) return false;
+    final carousel = _resolveCarouselController();
+    if (carousel != null && carousel.itemCount > 1 && carousel.page > 0.01) {
+      return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Listener(
@@ -555,21 +567,45 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       onPointerPanZoomStart: _handlePanZoomStart,
       onPointerPanZoomUpdate: _handlePanZoomUpdate,
       onPointerPanZoomEnd: _handlePanZoomEnd,
-      child: GestureDetector(
+      child: RawGestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onDoubleTap: widget.enableDoubleTapZoom
-            ? () {
-                if (_controller.isFitToWindow) {
-                  _applyZoom(widget.doubleTapZoom);
-                } else {
-                  _applyZoom(1.0);
-                }
-              }
-            : null,
-        onScaleStart: _handleScaleStart,
-        onScaleUpdate: _handleScaleUpdate,
-        onScaleEnd: _handleScaleEnd,
+        gestures: <Type, GestureRecognizerFactory>{
+          if (widget.onTap != null)
+            TapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+              () => TapGestureRecognizer(),
+              (TapGestureRecognizer instance) {
+                instance.onTap = widget.onTap;
+              },
+            ),
+          if (widget.enableDoubleTapZoom)
+            DoubleTapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                    DoubleTapGestureRecognizer>(
+              () => DoubleTapGestureRecognizer(),
+              (DoubleTapGestureRecognizer instance) {
+                instance.onDoubleTap = () {
+                  if (_controller.isFitToWindow) {
+                    _applyZoom(widget.doubleTapZoom);
+                  } else {
+                    _applyZoom(1.0);
+                  }
+                };
+              },
+            ),
+          _AdwZoomScaleGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<
+                  _AdwZoomScaleGestureRecognizer>(
+            () => _AdwZoomScaleGestureRecognizer(),
+            (_AdwZoomScaleGestureRecognizer instance) {
+              instance
+                ..shouldRejectHorizontalDrag = _shouldYieldRightwardSwipe
+                ..onStart = _handleScaleStart
+                ..onUpdate = _handleScaleUpdate
+                ..onEnd = _handleScaleEnd;
+            },
+          ),
+        },
         child: LayoutBuilder(
           builder: (context, constraints) {
             _viewportSize = constraints.biggest;
@@ -622,5 +658,57 @@ class _AdwZoomViewState extends State<AdwZoomView> {
         ),
       ),
     );
+  }
+}
+
+class _AdwZoomScaleGestureRecognizer extends ScaleGestureRecognizer {
+  bool Function(double dx)? shouldRejectHorizontalDrag;
+
+  final Map<int, Offset> _pointerDownPositions = <int, Offset>{};
+  bool _accepted = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_pointerDownPositions.isEmpty) {
+      _accepted = false;
+    }
+    _pointerDownPositions[event.pointer] = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _accepted = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (!_accepted &&
+        _pointerDownPositions.length == 1 &&
+        event is PointerMoveEvent) {
+      final start = _pointerDownPositions[event.pointer];
+      if (start != null) {
+        final delta = event.position - start;
+        if (delta.dx.abs() >= 4.0 &&
+            delta.dx.abs() > delta.dy.abs() &&
+            (shouldRejectHorizontalDrag?.call(delta.dx) ?? false)) {
+          resolve(GestureDisposition.rejected);
+          stopTrackingPointer(event.pointer);
+          return;
+        }
+      }
+    }
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _pointerDownPositions.remove(event.pointer);
+    }
+    super.handleEvent(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _accepted = false;
+    _pointerDownPositions.clear();
+    super.didStopTrackingLastPointer(pointer);
   }
 }

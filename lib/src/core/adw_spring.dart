@@ -111,6 +111,163 @@ class AdwSpringParams {
       durationFactor: factor,
     );
   }
+
+  /// Evaluates the damped spring displacement at [timeMs] in milliseconds.
+  double evaluate(
+    double timeMs, {
+    double start = 0.0,
+    double end = 1.0,
+    double initialVelocity = 0.0,
+    double epsilon = 0.001,
+    bool clamp = false,
+  }) {
+    final est = estimateDurationMs(
+      start: start,
+      end: end,
+      initialVelocity: initialVelocity,
+      epsilon: epsilon,
+      clamp: clamp,
+    );
+    if (est.isFinite && timeMs >= est) return end;
+    final val = _oscillate(
+      timeMs,
+      start: start,
+      end: end,
+      initialVelocity: initialVelocity,
+    );
+    if (!clamp) return val;
+    final lo = math.min(start, end);
+    final hi = math.max(start, end);
+    return val.clamp(lo, hi);
+  }
+
+  /// Estimates the settling duration in milliseconds matching Libadwaita's
+  /// `AdwSpringAnimation` solver.
+  double estimateDurationMs({
+    double start = 0.0,
+    double end = 1.0,
+    double initialVelocity = 0.0,
+    double epsilon = 0.001,
+    bool clamp = false,
+  }) {
+    final m = mass <= 0.0 ? 0.001 : mass;
+    final b = 2.0 * dampingRatio * math.sqrt(m * stiffness);
+    final beta = b / (2.0 * m);
+    if (beta <= 1e-12) return double.infinity;
+
+    if (clamp) {
+      var i = 1;
+      var y = _oscillate(
+        i.toDouble(),
+        start: start,
+        end: end,
+        initialVelocity: initialVelocity,
+      );
+      while ((end - y).abs() > epsilon) {
+        if (i > 20000) return 0.0;
+        i++;
+        y = _oscillate(
+          i.toDouble(),
+          start: start,
+          end: end,
+          initialVelocity: initialVelocity,
+        );
+      }
+      return i.toDouble();
+    }
+
+    final omega0 = math.sqrt(stiffness / m);
+    var x0 = -math.log(epsilon) / beta;
+
+    if ((beta - omega0).abs() <= 1.19209290e-7 || beta < omega0) {
+      return x0 * 1000.0;
+    }
+
+    const delta = 0.001;
+    var y0 = _oscillate(
+      x0 * 1000.0,
+      start: start,
+      end: end,
+      initialVelocity: initialVelocity,
+    );
+    var slope = (_oscillate(
+              (x0 + delta) * 1000.0,
+              start: start,
+              end: end,
+              initialVelocity: initialVelocity,
+            ) -
+            y0) /
+        delta;
+    if (slope.abs() <= 1e-12) return x0 * 1000.0;
+    var x1 = (end - y0 + slope * x0) / slope;
+    var y1 = _oscillate(
+      x1 * 1000.0,
+      start: start,
+      end: end,
+      initialVelocity: initialVelocity,
+    );
+
+    var i = 0;
+    while ((end - y1).abs() > epsilon) {
+      if (i > 1000) return 0.0;
+      x0 = x1;
+      y0 = y1;
+      slope = (_oscillate(
+                (x0 + delta) * 1000.0,
+                start: start,
+                end: end,
+                initialVelocity: initialVelocity,
+              ) -
+              y0) /
+          delta;
+      if (slope.abs() <= 1e-12) break;
+      x1 = (end - y0 + slope * x0) / slope;
+      y1 = _oscillate(
+        x1 * 1000.0,
+        start: start,
+        end: end,
+        initialVelocity: initialVelocity,
+      );
+      i++;
+    }
+    return x1 * 1000.0;
+  }
+
+  double _oscillate(
+    double timeMs, {
+    required double start,
+    required double end,
+    required double initialVelocity,
+  }) {
+    final m = mass <= 0.0 ? 0.001 : mass;
+    final b = 2.0 * dampingRatio * math.sqrt(m * stiffness);
+    final t = timeMs / 1000.0;
+    final beta = b / (2.0 * m);
+    final omega0 = math.sqrt(stiffness / m);
+    final x0 = start - end;
+    final envelope = math.exp(-beta * t);
+
+    if ((beta - omega0).abs() <= 1.19209290e-7) {
+      return end + envelope * (x0 + (beta * x0 + initialVelocity) * t);
+    }
+
+    if (beta < omega0) {
+      final omega1 = math.sqrt((omega0 * omega0) - (beta * beta));
+      return end +
+          envelope *
+              (x0 * math.cos(omega1 * t) +
+                  ((beta * x0 + initialVelocity) / omega1) *
+                      math.sin(omega1 * t));
+    }
+
+    final omega2 = math.sqrt((beta * beta) - (omega0 * omega0));
+    final coshVal = 0.5 * (math.exp(omega2 * t) + math.exp(-omega2 * t));
+    final sinhVal = 0.5 * (math.exp(omega2 * t) - math.exp(-omega2 * t));
+    return end +
+        envelope *
+            (x0 * coshVal +
+                ((beta * x0 + initialVelocity) / omega2) * sinhVal);
+  }
 }
 
 class _ScaledSpringSimulation extends Simulation {

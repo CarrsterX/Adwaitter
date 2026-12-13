@@ -10,31 +10,32 @@ List<Widget> buildAdwPageHeader({
   Widget? title,
   Widget? description,
   bool hasContentAfter = false,
+  bool compact = false,
 }) {
   return [
     if (icon != null) ...[
       Center(
         child: IconTheme(
           data: IconThemeData(
-            size: 128,
+            size: compact ? 96.0 : 128.0,
             color: theme.colors.statusIconColor,
           ),
           child: icon,
         ),
       ),
       if (title != null || description != null || hasContentAfter)
-        const SizedBox(height: 37),
+        SizedBox(height: compact ? 24.0 : 37.0),
     ],
     if (title != null) ...[
       DefaultTextStyle(
-        style: theme.typography.title1,
+        style: compact ? theme.typography.title2 : theme.typography.title1,
         textAlign: TextAlign.center,
         child: title,
       ),
       if (description != null)
         const SizedBox(height: 12)
       else if (hasContentAfter)
-        const SizedBox(height: 38),
+        SizedBox(height: compact ? 24.0 : 38.0),
     ],
     if (description != null) ...[
       DefaultTextStyle(
@@ -42,7 +43,7 @@ List<Widget> buildAdwPageHeader({
         textAlign: TextAlign.center,
         child: description,
       ),
-      if (hasContentAfter) const SizedBox(height: 38),
+      if (hasContentAfter) SizedBox(height: compact ? 24.0 : 38.0),
     ],
   ];
 }

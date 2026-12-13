@@ -16,6 +16,7 @@ import '../navigation/adw_navigation_split_view.dart';
 import '../navigation/adw_overlay_split_view.dart';
 import '../overlays/adw_toast.dart';
 import 'adw_application.dart';
+import 'adw_header_bar.dart';
 import 'adw_toolbar_view.dart';
 
 /// Window edge identifiers for native border resize operations.
@@ -687,21 +688,40 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
             : theme.colors.windowBackdropShadows)
         : const [];
 
-    Widget windowContent = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.headerBar != null) widget.headerBar!,
-        Expanded(child: widget.child),
-      ],
-    );
-
-    double effectiveBottom = 0.0;
     final bool delegateSafeAreaToSplitView = isMobile &&
         widget.headerBar == null &&
         (widget.child is AdwNavigationSplitView ||
             widget.child is AdwOverlaySplitView ||
             widget.child is AdwToolbarView ||
             widget.delegateSafeAreaToChild);
+
+    final bool raisedWindowHeader = isMobile &&
+        !_isAndroidDesktopWindow &&
+        !delegateSafeAreaToSplitView &&
+        widget.headerBar is AdwHeaderBar &&
+        !(widget.headerBar as AdwHeaderBar).isFlat;
+
+    Widget windowContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.headerBar != null)
+          raisedWindowHeader
+              ? ColoredBox(
+                  color: theme.colors.headerBarBackground,
+                  child: SafeArea(
+                    top: true,
+                    bottom: false,
+                    left: false,
+                    right: false,
+                    child: widget.headerBar!,
+                  ),
+                )
+              : widget.headerBar!,
+        Expanded(child: widget.child),
+      ],
+    );
+
+    double effectiveBottom = 0.0;
 
     if (isMobile) {
       final double bottomInset = widget.resizeToAvoidBottomInset
@@ -718,7 +738,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
           child: Padding(
             padding: EdgeInsets.only(bottom: effectiveBottom),
             child: SafeArea(
-              top: !_isAndroidDesktopWindow,
+              top: !_isAndroidDesktopWindow && !raisedWindowHeader,
               bottom: widget.bottomSafeArea,
               child: windowContent,
             ),

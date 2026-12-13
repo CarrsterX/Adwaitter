@@ -77,6 +77,9 @@ enum AdwToggleGroupStyle {
 
   /// Fully pill-shaped capsule container and segments (`.round` in Libadwaita).
   round,
+
+  /// Translucent dark overlay container and segments (`.osd` in Libadwaita).
+  osd,
 }
 
 /// Official Libadwaita segmented toggle group (`AdwToggleGroup`).
@@ -144,6 +147,7 @@ class AdwToggleGroup<T> extends StatelessWidget {
     final theme = AdwTheme.of(context);
     final isFlat = style == AdwToggleGroupStyle.flat;
     final isRound = style == AdwToggleGroupStyle.round;
+    final isOsd = style == AdwToggleGroupStyle.osd;
     final isVertical = orientation == Axis.vertical;
     final outerRadius = isRound ? 999.0 : AdwMetrics.buttonRadius;
     final innerRadius = isRound
@@ -170,6 +174,8 @@ class AdwToggleGroup<T> extends StatelessWidget {
         item: item,
         isSelected: isSelected,
         isFlat: isFlat,
+        isOsd: isOsd,
+        constrainLabel: homogeneous && !isVertical,
         padding: effectivePadding,
         borderRadius: innerRadius,
         minWidth: segMinWidth,
@@ -186,6 +192,9 @@ class AdwToggleGroup<T> extends StatelessWidget {
         final dividerDuration =
             AdwCurves.resolve(context, const Duration(milliseconds: 240));
         final inset = isRound ? 6.0 : 3.0;
+        final dividerColor = isOsd
+            ? theme.colors.osdForeground.withValues(alpha: 0.18)
+            : theme.colors.dividerColor;
         children.add(
           AnimatedContainer(
             duration: dividerDuration,
@@ -196,8 +205,8 @@ class AdwToggleGroup<T> extends StatelessWidget {
             width: isVertical ? double.infinity : 1.0,
             height: isVertical ? 1.0 : null,
             color: showDivider
-                ? theme.colors.dividerColor
-                : theme.colors.dividerColor.withValues(alpha: 0.0),
+                ? dividerColor
+                : dividerColor.withValues(alpha: 0.0),
           ),
         );
       }
@@ -205,13 +214,24 @@ class AdwToggleGroup<T> extends StatelessWidget {
 
     final trackColor = isFlat
         ? const Color(0x00000000)
-        : theme.colors.toggleGroupTrackColor;
+        : (isOsd
+            ? theme.colors.osdBackground
+            : theme.colors.toggleGroupTrackColor);
 
     return Container(
       height: isVertical ? null : height,
       decoration: BoxDecoration(
         color: trackColor,
         borderRadius: BorderRadius.circular(outerRadius),
+        boxShadow: isOsd
+            ? const [
+                BoxShadow(
+                  color: Color(0x2E000000),
+                  blurRadius: 8.0,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       foregroundDecoration: (!isFlat && theme.colors.isHighContrast)
           ? BoxDecoration(
@@ -244,6 +264,8 @@ class _AdwToggleSegment<T> extends StatefulWidget {
   final AdwToggleItem<T> item;
   final bool isSelected;
   final bool isFlat;
+  final bool isOsd;
+  final bool constrainLabel;
   final EdgeInsetsGeometry padding;
   final double borderRadius;
   final double minWidth;
@@ -254,6 +276,8 @@ class _AdwToggleSegment<T> extends StatefulWidget {
     required this.item,
     required this.isSelected,
     this.isFlat = false,
+    this.isOsd = false,
+    this.constrainLabel = false,
     required this.padding,
     required this.borderRadius,
     this.minWidth = 0.0,
@@ -278,21 +302,29 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
     final duration =
         AdwCurves.resolve(context, const Duration(milliseconds: 240));
 
-    final Color selectedBg = widget.isFlat
-        ? theme.colors.toggleGroupFlatSelectedBackground
-        : theme.colors.toggleGroupSelectedBackground;
+    final Color baseFg =
+        widget.isOsd ? theme.colors.osdForeground : theme.colors.foreground;
+    final Color selectedBg = widget.isOsd
+        ? theme.colors.osdForeground.withValues(alpha: 0.22)
+        : (widget.isFlat
+            ? theme.colors.toggleGroupFlatSelectedBackground
+            : theme.colors.toggleGroupSelectedBackground);
 
     Color bg = selectedBg.withValues(alpha: 0.0);
-    Color fg = theme.colors.foreground;
+    Color fg = baseFg;
 
     if (widget.isSelected) {
       bg = selectedBg;
-      fg = theme.colors.foreground;
+      fg = baseFg;
     } else if (_isClickable) {
       if (_isPressed) {
-        bg = selectedBg.withValues(alpha: 0.55);
+        bg = widget.isOsd
+            ? theme.colors.osdForeground.withValues(alpha: 0.30)
+            : selectedBg.withValues(alpha: 0.55);
       } else if (_isHovered || _isFocused) {
-        bg = selectedBg.withValues(alpha: 0.30);
+        bg = widget.isOsd
+            ? theme.colors.osdForeground.withValues(alpha: 0.12)
+            : selectedBg.withValues(alpha: 0.30);
       }
     }
 
@@ -318,13 +350,28 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
               const SizedBox(width: AdwMetrics.spacingSmall),
           ],
           if (widget.item.label != null)
-            DefaultTextStyle(
-              style: theme.typography.heading.copyWith(
-                color: fg,
-                height: 1.0,
+            if (widget.constrainLabel)
+              Flexible(
+                child: DefaultTextStyle(
+                  style: theme.typography.heading.copyWith(
+                    color: fg,
+                    height: 1.0,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  child: widget.item.label!,
+                ),
+              )
+            else
+              DefaultTextStyle(
+                style: theme.typography.heading.copyWith(
+                  color: fg,
+                  height: 1.0,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: widget.item.label!,
               ),
-              child: widget.item.label!,
-            ),
         ],
       );
     }
@@ -400,7 +447,7 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(widget.borderRadius),
-            boxShadow: widget.isFlat
+            boxShadow: (widget.isFlat || widget.isOsd)
                 ? null
                 : [
                     BoxShadow(
