@@ -1,6 +1,11 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/gestures.dart' show kPrimaryMouseButton;
+import 'package:flutter/gestures.dart'
+    show
+        PointerPanZoomEndEvent,
+        PointerPanZoomStartEvent,
+        PointerPanZoomUpdateEvent,
+        kPrimaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,6 +13,7 @@ import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../navigation/adw_navigation_split_view.dart';
+import '../navigation/adw_overlay_split_view.dart';
 import '../overlays/adw_toast.dart';
 import 'adw_application.dart';
 
@@ -218,6 +224,43 @@ class AdwNativeWindowController implements AdwWindowController {
             if (isPressed != null) {
               target._maximizeButtonPressedNotifier.value = isPressed;
             }
+          }
+        }
+      } else if (call.method == 'onTouchpadPinch') {
+        final Map? map = call.arguments as Map?;
+        if (map != null) {
+          final viewId = (map['viewId'] as int?) ?? 0;
+          final phase = map['phase'] as String?;
+          final scale = (map['scale'] as num?)?.toDouble() ?? 1.0;
+          final x = (map['x'] as num?)?.toDouble() ?? 0.0;
+          final y = (map['y'] as num?)?.toDouble() ?? 0.0;
+          final pointerId = 0x41445700 + viewId;
+          final pos = Offset(x, y);
+          if (phase == 'start') {
+            WidgetsBinding.instance.handlePointerEvent(
+              PointerPanZoomStartEvent(
+                viewId: viewId,
+                pointer: pointerId,
+                position: pos,
+              ),
+            );
+          } else if (phase == 'update') {
+            WidgetsBinding.instance.handlePointerEvent(
+              PointerPanZoomUpdateEvent(
+                viewId: viewId,
+                pointer: pointerId,
+                position: pos,
+                scale: scale,
+              ),
+            );
+          } else if (phase == 'end') {
+            WidgetsBinding.instance.handlePointerEvent(
+              PointerPanZoomEndEvent(
+                viewId: viewId,
+                pointer: pointerId,
+                position: pos,
+              ),
+            );
           }
         }
       }
@@ -655,6 +698,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
     final bool delegateSafeAreaToSplitView = isMobile &&
         widget.headerBar == null &&
         (widget.child is AdwNavigationSplitView ||
+            widget.child is AdwOverlaySplitView ||
             widget.delegateSafeAreaToChild);
 
     if (isMobile) {

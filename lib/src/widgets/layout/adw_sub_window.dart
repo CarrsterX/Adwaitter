@@ -363,6 +363,7 @@ class AdwSubWindowManager extends ChangeNotifier {
     AdwWindowPosition initialPosition = AdwWindowPosition.centerOnParent,
     Offset? position,
     BuildContext? context,
+    bool delegateSafeAreaToChild = false,
     required AdwSubWindowBuilder builder,
     VoidCallback? onClosed,
   }) {
@@ -448,6 +449,7 @@ class AdwSubWindowManager extends ChangeNotifier {
           controller: handle.adwController,
           showShadow: false,
           showBorder: false,
+          delegateSafeAreaToChild: delegateSafeAreaToChild,
           child: handle.builder(routeContext, handle),
         ),
       );
@@ -487,7 +489,7 @@ class AdwSubWindowManager extends ChangeNotifier {
       final route = handle._fallbackRoute!;
       handle._fallbackRoute = null;
       if (route.isCurrent) {
-        route.navigator?.maybePop();
+        route.navigator?.pop();
       } else if (route.isActive) {
         route.navigator?.removeRoute(route);
       }

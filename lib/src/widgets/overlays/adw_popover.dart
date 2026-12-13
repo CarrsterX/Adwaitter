@@ -992,6 +992,7 @@ class _AdwPopoverMenuScopeData extends InheritedWidget {
 class AdwPopoverMenuItem extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
+  final Widget? leading;
   final Widget? trailing;
   final bool isHighlighted;
   final ValueChanged<bool>? onHoverChanged;
@@ -1000,6 +1001,7 @@ class AdwPopoverMenuItem extends StatefulWidget {
     super.key,
     required this.label,
     this.onTap,
+    this.leading,
     this.trailing,
     this.isHighlighted = false,
     this.onHoverChanged,
@@ -1111,6 +1113,19 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                if (widget.leading != null) ...[
+                  IconTheme(
+                    data: IconThemeData(
+                      color: isEnabled
+                          ? theme.colors.popoverForeground
+                          : theme.colors.popoverForeground
+                              .withValues(alpha: 0.45),
+                      size: 16.0,
+                    ),
+                    child: widget.leading!,
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Text(
                     widget.label,
@@ -1146,6 +1161,68 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Radio-selectable menu item inside an [AdwPopoverSurface], matching
+/// GNOME Libadwaita's monochrome `GtkPopoverMenu` radio indicator.
+class AdwPopoverRadioItem extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool isHighlighted;
+  final ValueChanged<bool>? onHoverChanged;
+
+  const AdwPopoverRadioItem({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.trailing,
+    this.isHighlighted = false,
+    this.onHoverChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AdwTheme.of(context);
+    final fg = theme.colors.popoverForeground;
+    final isEnabled = onTap != null;
+    final ringColor = fg.withValues(alpha: isEnabled ? 0.35 : 0.2);
+    final dotColor = isEnabled ? fg : fg.withValues(alpha: 0.45);
+
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      child: AdwPopoverMenuItem(
+        label: label,
+        onTap: onTap,
+        trailing: trailing,
+        isHighlighted: isHighlighted,
+        onHoverChanged: onHoverChanged,
+        leading: Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: ringColor, width: 1.25),
+          ),
+          child: selected
+              ? Center(
+                  child: Container(
+                    width: 6.5,
+                    height: 6.5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: dotColor,
+                    ),
+                  ),
+                )
+              : null,
         ),
       ),
     );

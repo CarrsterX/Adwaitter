@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_spring.dart';
@@ -14,6 +17,17 @@ enum AdwSplitViewPosition {
 
   /// Places the sidebar on the trailing edge (right in LTR).
   end,
+}
+
+/// How [AdwOverlaySplitView] presents its sidebar when collapsed.
+///
+/// {@category Navigation}
+enum AdwSplitViewCollapsedMode {
+  /// Overlays the sidebar from the start/end edge.
+  overlay,
+
+  /// Moves the sidebar to the bottom of the view (scrollable pane or sheet).
+  bottom,
 }
 
 /// Overlay / collapsible split view widget matching GNOME Libadwaita's
@@ -63,6 +77,39 @@ class AdwOverlaySplitView extends StatefulWidget {
   /// Called when the user dismisses or toggles the overlay sidebar.
   final ValueChanged<bool>? onShowSidebarChanged;
 
+  /// Whether swiping from the edge reveals the collapsed sidebar. Defaults to `false`.
+  final bool enableShowGesture;
+
+  /// Whether swiping the overlay sidebar or scrim dismisses it. Defaults to `false`.
+  final bool enableHideGesture;
+
+  /// How the sidebar is presented when collapsed. Defaults to
+  /// [AdwSplitViewCollapsedMode.overlay].
+  final AdwSplitViewCollapsedMode collapsedMode;
+
+  /// Whether the collapsed sidebar is elevated with shadow/scrim over content.
+  /// When `false`, the sidebar sits flush with the body. Defaults to `true`.
+  final bool elevatedSidebar;
+
+  /// Whether the sidebar background matches [AdwColorScheme.windowBackground]
+  /// instead of [AdwColorScheme.sidebarBackground]. Defaults to `false`.
+  final bool matchContentBackground;
+
+  /// Optional explicit background color for the sidebar pane.
+  final Color? sidebarBackgroundColor;
+
+  /// Whether transitioning into collapsed mode automatically hides an open
+  /// sidebar. Defaults to `true`.
+  final bool autoHideOnCollapse;
+
+  /// Height fraction of the viewport used when [collapsedMode] is
+  /// [AdwSplitViewCollapsedMode.bottom] and [collapsedBottomHeight] is null.
+  final double collapsedBottomHeightFraction;
+
+  /// Optional explicit height when [collapsedMode] is
+  /// [AdwSplitViewCollapsedMode.bottom].
+  final double? collapsedBottomHeight;
+
   /// Creates an adaptive overlay split view.
   const AdwOverlaySplitView({
     super.key,
@@ -74,6 +121,15 @@ class AdwOverlaySplitView extends StatefulWidget {
     this.sidebarWidth = 240.0,
     this.sidebarPosition = AdwSplitViewPosition.start,
     this.onShowSidebarChanged,
+    this.enableShowGesture = false,
+    this.enableHideGesture = false,
+    this.collapsedMode = AdwSplitViewCollapsedMode.overlay,
+    this.elevatedSidebar = true,
+    this.matchContentBackground = false,
+    this.sidebarBackgroundColor,
+    this.autoHideOnCollapse = true,
+    this.collapsedBottomHeightFraction = 0.45,
+    this.collapsedBottomHeight,
   });
 
   @override
@@ -81,40 +137,158 @@ class AdwOverlaySplitView extends StatefulWidget {
 }
 
 class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller;
   bool? _lastCollapsed;
+  bool _isCollapsed = false;
+  bool _isSystemPredictiveBack = false;
+  int _animationEpoch = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = AnimationController.unbounded(
       vsync: this,
       value: widget.showSidebar ? 1.0 : 0.0,
     );
   }
 
-  @override
-  void didUpdateWidget(covariant AdwOverlaySplitView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.showSidebar != widget.showSidebar) {
-      final target = widget.showSidebar ? 1.0 : 0.0;
-      final resolved = AdwCurves.resolve(context, AdwCurves.normalDuration);
-      if (resolved == Duration.zero) {
-        _controller.value = target;
-      } else {
-        final simulation = AdwSpringParams.splitView.createSimulation(
-          start: _controller.value,
-          end: target,
-          velocity: _controller.velocity,
-        );
-        _controller.animateWith(simulation);
-      }
+  void _animateTo(bool show, {double velocity = 0.0}) {
+    final target = show ? 1.0 : 0.0;
+    final int epoch = ++_animationEpoch;
+    final resolved = AdwCurves.resolve(context, AdwCurves.normalDuration);
+    if (resolved == Duration.zero) {
+      _controller.value = target;
+    } else {
+      final simulation = AdwSpringParams.splitView.createSimulation(
+        start: _controller.value,
+        end: target,
+        velocity: velocity,
+      );
+      _controller.animateWith(simulation).whenComplete(() {
+        if (mounted && _animationEpoch == epoch) {
+          _controller.value = target;
+        }
+      });
+    }
+  }
+
+  void _handleDragUpdate(
+    DragUpdateDetails details, {
+    required double effectiveWidth,
+    required bool isStart,
+  }) {
+    if (effectiveWidth <= 0) return;
+    _animationEpoch++;
+    final delta = isStart ? details.delta.dx : -details.delta.dx;
+    _controller.value =
+        (_controller.value + delta / effectiveWidth).clamp(0.0, 1.0);
+  }
+
+  void _handleDragEnd(
+    DragEndDetails details, {
+    required double effectiveWidth,
+    required bool isStart,
+  }) {
+    final vx = isStart ? details.velocity.pixelsPerSecond.dx : -details.velocity.pixelsPerSecond.dx;
+    final normVelocity = effectiveWidth > 0 ? vx / effectiveWidth : 0.0;
+    final bool shouldShow;
+    if (normVelocity.abs() > 0.6) {
+      shouldShow = normVelocity > 0;
+    } else {
+      shouldShow = _controller.value >= 0.5;
+    }
+    _animateTo(shouldShow, velocity: normVelocity);
+    if (shouldShow != widget.showSidebar) {
+      widget.onShowSidebarChanged?.call(shouldShow);
     }
   }
 
   @override
+  void didUpdateWidget(covariant AdwOverlaySplitView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showSidebar != widget.showSidebar) {
+      _animateTo(widget.showSidebar, velocity: _controller.velocity);
+    }
+  }
+
+  bool _isCurrentRoute() {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
+  bool _hasPoppableDescendantNavigator() {
+    if (!mounted) return false;
+    bool found = false;
+    void visit(Element element) {
+      if (found) return;
+      if (element is StatefulElement && element.state is NavigatorState) {
+        final navState = element.state as NavigatorState;
+        if (navState.canPop()) {
+          found = true;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return found;
+  }
+
+  bool get _canDismissViaBack =>
+      _isCollapsed &&
+      widget.showSidebar &&
+      widget.onShowSidebarChanged != null &&
+      _isCurrentRoute() &&
+      !_hasPoppableDescendantNavigator();
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (kIsWeb || !_canDismissViaBack || _isSystemPredictiveBack) {
+      return false;
+    }
+    _animationEpoch++;
+    _controller.stop();
+    _isSystemPredictiveBack = true;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_isSystemPredictiveBack) return;
+    _controller.value = (1.0 - backEvent.progress).clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_isSystemPredictiveBack) return;
+    _isSystemPredictiveBack = false;
+    _animateTo(false, velocity: -2.0);
+    widget.onShowSidebarChanged?.call(false);
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_isSystemPredictiveBack) return;
+    _isSystemPredictiveBack = false;
+    _animateTo(true, velocity: 1.5);
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (_isSystemPredictiveBack) return true;
+    if (!_canDismissViaBack) return false;
+    _animateTo(false);
+    widget.onShowSidebarChanged?.call(false);
+    return true;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -122,19 +296,51 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final isWindowActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
-    final effectiveSidebarBg = isWindowActive
-        ? theme.colors.sidebarBackground
-        : theme.colors.sidebarBackdropBackground;
+    final windowScope = AdwWindowScope.maybeOf(context);
+    final isWindowActive = windowScope?.isActive ?? true;
+    final bool isMobile = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    final bool applyTop = windowScope?.applyTopSafeArea ?? true;
+    final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
+    final effectiveSidebarBg = widget.sidebarBackgroundColor ??
+        (widget.matchContentBackground
+            ? theme.colors.windowBackground
+            : (isWindowActive
+                ? theme.colors.sidebarBackground
+                : theme.colors.sidebarBackdropBackground));
+
+    Widget wrapPaneSafeArea(
+      Widget child, {
+      bool left = true,
+      bool right = true,
+    }) {
+      if (!isMobile) return child;
+      return MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: SafeArea(
+            top: applyTop,
+            bottom: false,
+            left: left,
+            right: right,
+            child: child,
+          ),
+        ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCollapsed =
             widget.collapsed ?? (constraints.maxWidth < widget.collapseBreakpoint);
+        _isCollapsed = isCollapsed;
         if (_lastCollapsed != isCollapsed) {
           final isInitial = _lastCollapsed == null;
           _lastCollapsed = isCollapsed;
-          if (isCollapsed && widget.showSidebar) {
+          if (widget.autoHideOnCollapse && isCollapsed && widget.showSidebar) {
             if (isInitial) {
               _controller.value = 0.0;
             }
@@ -146,77 +352,248 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           }
         }
         final isStart = widget.sidebarPosition == AdwSplitViewPosition.start;
+        final double effectiveWidth = isCollapsed
+            ? widget.sidebarWidth.clamp(0.0, constraints.maxWidth * 0.85)
+            : widget.sidebarWidth;
+        final borderColor = widget.matchContentBackground
+            ? theme.colors.dividerColor
+            : theme.colors.sidebarBorder;
 
-        final sidebarPane = Container(
-          width: widget.sidebarWidth,
-          decoration: BoxDecoration(
-            color: effectiveSidebarBg,
-            border: BorderDirectional(
-              start: isStart
-                  ? BorderSide.none
-                  : BorderSide(color: theme.colors.sidebarBorder, width: 1.0),
-              end: isStart
-                  ? BorderSide(color: theme.colors.sidebarBorder, width: 1.0)
-                  : BorderSide.none,
+        Widget buildSidebarPane({
+          double shadowProgress = 0.0,
+          bool isBottom = false,
+          double? height,
+        }) {
+          final showShadow = widget.elevatedSidebar && shadowProgress > 0.0;
+          return Container(
+            width: isBottom ? double.infinity : effectiveWidth,
+            height: isBottom ? height : null,
+            decoration: BoxDecoration(
+              color: effectiveSidebarBg,
+              borderRadius: isBottom && widget.elevatedSidebar
+                  ? const BorderRadius.vertical(top: Radius.circular(12.0))
+                  : null,
+              border: isBottom
+                  ? Border(top: BorderSide(color: borderColor, width: 1.0))
+                  : BorderDirectional(
+                      start: isStart
+                          ? BorderSide.none
+                          : BorderSide(color: borderColor, width: 1.0),
+                      end: isStart
+                          ? BorderSide(color: borderColor, width: 1.0)
+                          : BorderSide.none,
+                    ),
+              boxShadow: showShadow
+                  ? [
+                      BoxShadow(
+                        color: Color.fromRGBO(0, 0, 0, 0.36 * shadowProgress),
+                        blurRadius: 18.0,
+                        offset: isBottom
+                            ? const Offset(0, -4.0)
+                            : Offset(isStart ? 4.0 : -4.0, 0),
+                      ),
+                    ]
+                  : null,
             ),
-          ),
-          child: FocusTraversalGroup(
-            child: widget.sidebar,
-          ),
-        );
+            child: FocusTraversalGroup(
+              child: wrapPaneSafeArea(
+                widget.sidebar,
+                left: isBottom ? true : isStart,
+                right: isBottom ? true : !isStart,
+              ),
+            ),
+          );
+        }
 
-        return AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final progress = _controller.value.clamp(0.0, 1.0);
+        final wrappedContent = wrapPaneSafeArea(widget.content);
 
-            if (!isCollapsed) {
-              final animatedSidebar = ClipRect(
-                child: Align(
-                  alignment: isStart
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  widthFactor: progress,
-                  child: sidebarPane,
-                ),
-              );
-
-              final contentPane = Expanded(
-                child: FocusTraversalGroup(child: widget.content),
-              );
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: isStart
-                    ? [animatedSidebar, contentPane]
-                    : [contentPane, animatedSidebar],
-              );
+        return PopScope(
+          canPop: !(_isCollapsed &&
+              widget.showSidebar &&
+              widget.onShowSidebarChanged != null),
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _isCollapsed && widget.showSidebar) {
+              widget.onShowSidebarChanged?.call(false);
             }
+          },
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final progress = _controller.value.clamp(0.0, 1.0);
 
-            final offset = (progress - 1.0) * widget.sidebarWidth;
-            return Stack(
-              children: [
-                Positioned.fill(child: widget.content),
-                if (progress > 0.0)
-                  Positioned.fill(
+              if (!isCollapsed) {
+                final animatedSidebar = ClipRect(
+                  child: Align(
+                    alignment: isStart
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
+                    widthFactor: progress,
+                    child: buildSidebarPane(),
+                  ),
+                );
+
+                final contentPane = Expanded(
+                  child: FocusTraversalGroup(child: wrappedContent),
+                );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: isStart
+                      ? [animatedSidebar, contentPane]
+                      : [contentPane, animatedSidebar],
+                );
+              }
+
+              if (widget.collapsedMode == AdwSplitViewCollapsedMode.bottom) {
+                final double effectiveBottomHeight =
+                    widget.collapsedBottomHeight ??
+                    (constraints.maxHeight *
+                            widget.collapsedBottomHeightFraction)
+                        .clamp(120.0, constraints.maxHeight * 0.85);
+                final bool showBottomOverlay =
+                    widget.showSidebar || progress > 0.001;
+
+                if (!widget.elevatedSidebar) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: FocusTraversalGroup(child: wrappedContent),
+                      ),
+                      if (showBottomOverlay)
+                        ClipRect(
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            heightFactor: progress,
+                            child: buildSidebarPane(
+                              isBottom: true,
+                              height: effectiveBottomHeight,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }
+
+                final bottomOffset = (progress - 1.0) * effectiveBottomHeight;
+                return Stack(
+                  children: [
+                    Positioned.fill(child: wrappedContent),
+                    if (showBottomOverlay)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: !widget.showSidebar,
+                          child: GestureDetector(
+                            onTap: () =>
+                                widget.onShowSidebarChanged?.call(false),
+                            child: ColoredBox(
+                              color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (showBottomOverlay)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: bottomOffset,
+                        height: effectiveBottomHeight,
+                        child: IgnorePointer(
+                          ignoring: !widget.showSidebar,
+                          child: buildSidebarPane(
+                            isBottom: true,
+                            shadowProgress: progress,
+                            height: effectiveBottomHeight,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              }
+
+              final offset = (progress - 1.0) * effectiveWidth;
+              final bool showOverlay = widget.showSidebar || progress > 0.001;
+              return Stack(
+                children: [
+                  Positioned.fill(child: wrappedContent),
+                if (widget.enableShowGesture && progress == 0.0)
+                  PositionedDirectional(
+                    top: 0,
+                    bottom: 0,
+                    start: isStart ? 0 : null,
+                    end: !isStart ? 0 : null,
+                    width: 20.0,
                     child: GestureDetector(
-                      onTap: () => widget.onShowSidebarChanged?.call(false),
-                      child: ColoredBox(
-                        color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragUpdate: (d) => _handleDragUpdate(
+                        d,
+                        effectiveWidth: effectiveWidth,
+                        isStart: isStart,
+                      ),
+                      onHorizontalDragEnd: (d) => _handleDragEnd(
+                        d,
+                        effectiveWidth: effectiveWidth,
+                        isStart: isStart,
                       ),
                     ),
                   ),
-                if (progress > 0.0)
+                if (showOverlay)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      ignoring: !widget.showSidebar,
+                      child: GestureDetector(
+                        onTap: () => widget.onShowSidebarChanged?.call(false),
+                        onHorizontalDragUpdate: widget.enableHideGesture
+                            ? (d) => _handleDragUpdate(
+                                  d,
+                                  effectiveWidth: effectiveWidth,
+                                  isStart: isStart,
+                                )
+                            : null,
+                        onHorizontalDragEnd: widget.enableHideGesture
+                            ? (d) => _handleDragEnd(
+                                  d,
+                                  effectiveWidth: effectiveWidth,
+                                  isStart: isStart,
+                                )
+                            : null,
+                        child: ColoredBox(
+                          color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (showOverlay)
                   PositionedDirectional(
                     top: 0,
                     bottom: 0,
                     start: isStart ? offset : null,
                     end: !isStart ? offset : null,
-                    width: widget.sidebarWidth,
-                    child: sidebarPane,
+                    width: effectiveWidth,
+                    child: IgnorePointer(
+                      ignoring: !widget.showSidebar,
+                      child: GestureDetector(
+                        onHorizontalDragUpdate: widget.enableHideGesture
+                            ? (d) => _handleDragUpdate(
+                                  d,
+                                  effectiveWidth: effectiveWidth,
+                                  isStart: isStart,
+                                )
+                            : null,
+                        onHorizontalDragEnd: widget.enableHideGesture
+                            ? (d) => _handleDragEnd(
+                                  d,
+                                  effectiveWidth: effectiveWidth,
+                                  isStart: isStart,
+                                )
+                            : null,
+                        child: buildSidebarPane(shadowProgress: progress),
+                      ),
+                    ),
                   ),
               ],
             );
           },
+        ),
         );
       },
     );

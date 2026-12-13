@@ -18,7 +18,17 @@ class AdwCarouselController extends ChangeNotifier {
   final bool _ownsController;
   int _itemCount = 0;
   double? _lastKnownPage;
+  bool _allowLongSwipes = false;
+  DateTime? _lastExternalScrollEventTime;
+  DateTime? _lastExternalScrollStepTime;
+  double _externalScrollAccum = 0.0;
+  bool _externalScrollConsumed = false;
   VoidCallback? _onProgrammaticNavigation;
+  Drag? Function(
+    DragStartDetails details,
+    VoidCallback onCancel, {
+    bool isTrackpad,
+  })? _onStartExternalDrag;
 
   AdwCarouselController({int initialPage = 0})
       : _pageController = PageController(initialPage: initialPage),
@@ -109,6 +119,75 @@ class AdwCarouselController extends ChangeNotifier {
     _pageController.jumpToPage(target);
   }
 
+  /// Whether long swipes across multiple pages are allowed.
+  bool get allowLongSwipes => _allowLongSwipes;
+
+  /// Resets the accumulated external horizontal scroll delta.
+  void resetExternalScrollAccumulator() {
+    _externalScrollAccum = 0.0;
+  }
+
+  /// Handles horizontal scroll-overflow from a nested [AdwZoomView] with
+  /// shared gesture-tail debouncing so momentum events cannot skip multiple
+  /// pages when [allowLongSwipes] is `false`.
+  void handleExternalScrollOverflow({
+    required double overflowX,
+    required Duration duration,
+  }) {
+    if (_itemCount <= 1 || !_pageController.hasClients) return;
+
+    final now = DateTime.now();
+    final isNewGesture =
+        _lastExternalScrollEventTime == null ||
+        now.difference(_lastExternalScrollEventTime!) >
+            const Duration(milliseconds: 150);
+    _lastExternalScrollEventTime = now;
+
+    if (isNewGesture) {
+      _externalScrollConsumed = false;
+      _externalScrollAccum = 0.0;
+    }
+
+    if (!_allowLongSwipes && _externalScrollConsumed) return;
+
+    if ((_externalScrollAccum > 0 && overflowX < 0) ||
+        (_externalScrollAccum < 0 && overflowX > 0)) {
+      _externalScrollAccum = 0.0;
+    }
+    _externalScrollAccum += overflowX;
+
+    final cooldownOk =
+        _lastExternalScrollStepTime == null ||
+        now.difference(_lastExternalScrollStepTime!) >
+            const Duration(milliseconds: 280);
+    if (cooldownOk && _externalScrollAccum.abs() >= 48.0) {
+      _externalScrollConsumed = true;
+      _lastExternalScrollStepTime = now;
+      final goNext = _externalScrollAccum < 0;
+      _externalScrollAccum = 0.0;
+      if (goNext) {
+        nextPage(duration: duration);
+      } else {
+        previousPage(duration: duration);
+      }
+    }
+  }
+
+  /// Starts an interactive drag session on the underlying [PageController],
+  /// preserving [AdwCarousel.allowLongSwipes] and trackpad physics when driven
+  /// by a nested widget such as [AdwZoomView].
+  Drag? startDrag(
+    DragStartDetails details,
+    VoidCallback onCancel, {
+    bool isTrackpad = false,
+  }) {
+    if (_onStartExternalDrag != null) {
+      return _onStartExternalDrag!(details, onCancel, isTrackpad: isTrackpad);
+    }
+    if (!_pageController.hasClients) return null;
+    return _pageController.position.drag(details, onCancel);
+  }
+
   @override
   void dispose() {
     _pageController.removeListener(_onPageControllerNotify);
@@ -143,7 +222,13 @@ class AdwCarouselController extends ChangeNotifier {
 /// {@category Navigation}
 class AdwCarousel extends StatefulWidget {
   /// The list of widgets to display in sequential pages.
-  final List<Widget> children;
+  final List<Widget>? children;
+
+  /// Lazy page builder used by [AdwCarousel.builder].
+  final IndexedWidgetBuilder? itemBuilder;
+
+  /// Total number of pages when using [AdwCarousel.builder].
+  final int? itemCount;
 
   /// External controller for orchestrating animations and monitoring positions.
   final AdwCarouselController? controller;
@@ -172,9 +257,16 @@ class AdwCarousel extends StatefulWidget {
   /// Whether touch and mouse dragging are enabled.
   final bool interactive;
 
+  /// Whether direct pointer drags on the carousel's `PageView` are enabled.
+  ///
+  /// Set to `false` when nested interactive widgets (such as [AdwZoomView])
+  /// own pointer gestures and hand off edge overflows via
+  /// [AdwCarouselController.startDrag].
+  final bool allowDirectDrag;
+
   const AdwCarousel({
     super.key,
-    required this.children,
+    required List<Widget> this.children,
     this.controller,
     this.onPageChanged,
     this.scrollDirection = Axis.horizontal,
@@ -184,7 +276,35 @@ class AdwCarousel extends StatefulWidget {
     this.viewportFraction = 1.0,
     this.showNavigationButtons = false,
     this.interactive = true,
-  });
+    this.allowDirectDrag = true,
+  }) : itemBuilder = null,
+       itemCount = null;
+
+  /// Creates a lazily-built [AdwCarousel] for large or dynamic page lists.
+  const AdwCarousel.builder({
+    super.key,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+    this.controller,
+    this.onPageChanged,
+    this.scrollDirection = Axis.horizontal,
+    this.allowScrollWheel = true,
+    this.allowLongSwipes = false,
+    this.spacing = 0.0,
+    this.viewportFraction = 1.0,
+    this.showNavigationButtons = false,
+    this.interactive = true,
+    this.allowDirectDrag = true,
+  }) : children = null;
+
+  int get _effectiveItemCount => itemCount ?? children?.length ?? 0;
+
+  /// Returns the nearest ancestor [AdwCarouselController], if any.
+  static AdwCarouselController? controllerOf(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<_AdwCarouselScope>()
+        ?.controller;
+  }
 
   @override
   State<AdwCarousel> createState() => _AdwCarouselState();
@@ -233,7 +353,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
     if (!mounted ||
         !widget.interactive ||
         widget.scrollDirection != Axis.horizontal ||
-        widget.children.length <= 1) {
+        widget._effectiveItemCount <= 1) {
       return false;
     }
     if (_controller.page <= 0.01) {
@@ -262,7 +382,28 @@ class _AdwCarouselState extends State<AdwCarousel> {
       _dragSession.isTrackpad = false;
       _dragSession.isDragging = false;
     };
-    _controller.updateItemCount(widget.children.length);
+    _controller._onStartExternalDrag = (
+      details,
+      onCancel, {
+      bool isTrackpad = false,
+    }) {
+      if (!widget.interactive || !_controller.pageController.hasClients) {
+        return null;
+      }
+      _dragSession.startPage = _controller.currentPage;
+      _dragSession.isTrackpad = isTrackpad;
+      _dragSession.isDragging = true;
+      return _controller.pageController.position.drag(details, () {
+        _dragSession.isDragging = false;
+        if (_dragSession.pointerDownCount == 0) {
+          _dragSession.startPage = null;
+        }
+        _dragSession.isTrackpad = false;
+        onCancel();
+      });
+    };
+    _controller._allowLongSwipes = widget.allowLongSwipes;
+    _controller.updateItemCount(widget._effectiveItemCount);
   }
 
   @override
@@ -275,7 +416,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
       }
       _initController();
     } else {
-      _controller.updateItemCount(widget.children.length);
+      _controller._allowLongSwipes = widget.allowLongSwipes;
+      _controller.updateItemCount(widget._effectiveItemCount);
     }
   }
 
@@ -283,6 +425,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
   void dispose() {
     _activeCarousels.remove(this);
     _controller._onProgrammaticNavigation = null;
+    _controller._onStartExternalDrag = null;
     if (_isLocalController) {
       _controller.dispose();
     }
@@ -333,7 +476,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.children.length;
+    final count = widget._effectiveItemCount;
     _dragSession.allowLongSwipes = widget.allowLongSwipes;
 
     Widget pageView = Listener(
@@ -395,12 +538,14 @@ class _AdwCarouselState extends State<AdwCarousel> {
             behavior: ScrollConfiguration.of(context).copyWith(
               scrollbars: false,
               overscroll: false,
-              dragDevices: const <PointerDeviceKind>{
-                PointerDeviceKind.touch,
-                PointerDeviceKind.mouse,
-                PointerDeviceKind.stylus,
-                PointerDeviceKind.trackpad,
-              },
+              dragDevices: widget.allowDirectDrag
+                  ? const <PointerDeviceKind>{
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.stylus,
+                      PointerDeviceKind.trackpad,
+                    }
+                  : const <PointerDeviceKind>{},
             ),
             child: PageView.builder(
               scrollDirection: widget.scrollDirection,
@@ -415,7 +560,10 @@ class _AdwCarouselState extends State<AdwCarousel> {
               onPageChanged: widget.onPageChanged,
               itemCount: count,
               itemBuilder: (context, index) {
-                final page = Center(child: widget.children[index]);
+                final child = widget.itemBuilder != null
+                    ? widget.itemBuilder!(context, index)
+                    : widget.children![index];
+                final page = Center(child: child);
                 if (widget.spacing == 0.0) {
                   return page;
                 }
@@ -533,33 +681,50 @@ class _AdwCarouselState extends State<AdwCarousel> {
                 _CarouselStepIntent(-1),
           };
 
-    return Semantics(
-      container: true,
-      onScrollLeft: canNavigate ? stepNext : null,
-      onScrollRight: canNavigate ? stepPrevious : null,
-      child: FocusableActionDetector(
-        enabled: canNavigate,
-        onShowFocusHighlight: (focused) {
-          if (_isFocused != focused) setState(() => _isFocused = focused);
-        },
-        shortcuts: canNavigate ? shortcuts : const <ShortcutActivator, Intent>{},
-        actions: canNavigate
-            ? <Type, Action<Intent>>{
-                _CarouselStepIntent: CallbackAction<_CarouselStepIntent>(
-                  onInvoke: (intent) {
-                    if (intent.delta > 0) {
-                      stepNext();
-                    } else {
-                      stepPrevious();
-                    }
-                    return null;
-                  },
-                ),
-              }
-            : const <Type, Action<Intent>>{},
-        child: carouselContent,
+    return _AdwCarouselScope(
+      controller: _controller,
+      child: Semantics(
+        container: true,
+        onScrollLeft: canNavigate ? stepNext : null,
+        onScrollRight: canNavigate ? stepPrevious : null,
+        child: FocusableActionDetector(
+          enabled: canNavigate,
+          onShowFocusHighlight: (focused) {
+            if (_isFocused != focused) setState(() => _isFocused = focused);
+          },
+          shortcuts: canNavigate ? shortcuts : const <ShortcutActivator, Intent>{},
+          actions: canNavigate
+              ? <Type, Action<Intent>>{
+                  _CarouselStepIntent: CallbackAction<_CarouselStepIntent>(
+                    onInvoke: (intent) {
+                      if (intent.delta > 0) {
+                        stepNext();
+                      } else {
+                        stepPrevious();
+                      }
+                      return null;
+                    },
+                  ),
+                }
+              : const <Type, Action<Intent>>{},
+          child: carouselContent,
+        ),
       ),
     );
+  }
+}
+
+class _AdwCarouselScope extends InheritedWidget {
+  final AdwCarouselController controller;
+
+  const _AdwCarouselScope({
+    required this.controller,
+    required super.child,
+  });
+
+  @override
+  bool updateShouldNotify(covariant _AdwCarouselScope oldWidget) {
+    return controller != oldWidget.controller;
   }
 }
 
