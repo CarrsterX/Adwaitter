@@ -872,6 +872,9 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 class _AdwSwipeBackGestureRecognizer extends HorizontalDragGestureRecognizer {
   bool Function(PointerEvent event)? shouldAcceptPointer;
 
+  Offset? _initialPosition;
+  bool _accepted = false;
+
   _AdwSwipeBackGestureRecognizer({super.supportedDevices});
 
   @override
@@ -880,6 +883,42 @@ class _AdwSwipeBackGestureRecognizer extends HorizontalDragGestureRecognizer {
       return false;
     }
     return super.isPointerAllowed(event);
+  }
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _accepted = false;
+    _initialPosition = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _accepted = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (!_accepted && event is PointerMoveEvent && _initialPosition != null) {
+      final delta = event.position - _initialPosition!;
+      // Swipe-back is strictly left-to-right (dx > 0); reject leftward drags
+      // early so child recognizers (e.g. AdwZoomView's ScaleGestureRecognizer)
+      // never lose the arena to swipe-back.
+      if (delta.dx <= -4.0 && delta.dx.abs() > delta.dy.abs()) {
+        resolve(GestureDisposition.rejected);
+        stopTrackingPointer(event.pointer);
+        return;
+      }
+    }
+    super.handleEvent(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _accepted = false;
+    _initialPosition = null;
+    super.didStopTrackingLastPointer(pointer);
   }
 }
 

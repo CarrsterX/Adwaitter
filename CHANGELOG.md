@@ -1,3 +1,8 @@
+## 1.0.0-alpha.22
+
+* **Web Touchpad & Carousel/ZoomView**: Added 1:1 `PointerScrollEvent` drag tracking on Web (`kIsWeb`) in `AdwCarousel` and `AdwZoomView` so two-finger touchpad swipes follow the gesture smoothly and strictly respect `allowLongSwipes: false`, without affecting desktop `PointerPanZoom` or mobile touch.
+* **Touch Swipe-Back**: Rejected leftward drags early in `_AdwSwipeBackGestureRecognizer` so `AdwZoomView` / `AdwCarousel` forward swipes on page `0` are never stolen by swipe-back.
+
 ## 1.0.0-alpha.21
 
 * **Mobile Edge-to-Edge & System Bars**: Unified Android/iOS status-bar and navigation-bar coloring across raised `AdwHeaderBar`, `AdwToolbarView`, `AdwWindow`, `AdwBottomSheet`, `AdwDialog` (bottom-sheet mode), and `AdwOverlaySplitView` (including bottom collapsed mode), with `AdwBottomInsetConsumer(enabled: ...)` preserving widget tree depth when toggling the virtual keyboard.

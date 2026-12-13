@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -338,9 +340,15 @@ class _AdwCarouselState extends State<AdwCarousel> {
   bool _isHovered = false;
   bool _isFocused = false;
   DateTime _lastWheelStep = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _lastWheelEventTime;
+  bool _wheelGestureConsumed = false;
   double _wheelAccumulator = 0.0;
   final _CarouselDragSession _dragSession = _CarouselDragSession();
   Drag? _activeDirectDrag;
+  Drag? _webScrollDrag;
+  Timer? _webScrollIdleTimer;
+  double _webScrollTotalDelta = 0.0;
+  VelocityTracker? _webScrollVelocityTracker;
 
   @override
   void initState() {
@@ -396,10 +404,6 @@ class _AdwCarouselState extends State<AdwCarousel> {
       _dragSession.isDragging = true;
       return _controller.pageController.position.drag(details, () {
         _dragSession.isDragging = false;
-        if (_dragSession.pointerDownCount == 0) {
-          _dragSession.startPage = null;
-        }
-        _dragSession.isTrackpad = false;
         onCancel();
       });
     };
@@ -424,6 +428,9 @@ class _AdwCarouselState extends State<AdwCarousel> {
 
   @override
   void dispose() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollDrag?.cancel();
+    _webScrollDrag = null;
     _activeCarousels.remove(this);
     _controller._onProgrammaticNavigation = null;
     _controller._onStartExternalDrag = null;
@@ -433,46 +440,138 @@ class _AdwCarouselState extends State<AdwCarousel> {
     super.dispose();
   }
 
+  void _finishWebScrollDrag() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
+    final drag = _webScrollDrag;
+    final tracker = _webScrollVelocityTracker;
+    _webScrollDrag = null;
+    _webScrollVelocityTracker = null;
+    _webScrollTotalDelta = 0.0;
+    if (drag == null) return;
+    final rawVel = tracker?.getVelocity().pixelsPerSecond ?? Offset.zero;
+    final primaryVel =
+        widget.scrollDirection == Axis.horizontal ? rawVel.dx : rawVel.dy;
+    drag.end(
+      DragEndDetails(
+        velocity: Velocity(
+          pixelsPerSecond: widget.scrollDirection == Axis.horizontal
+              ? Offset(primaryVel, 0.0)
+              : Offset(0.0, primaryVel),
+        ),
+        primaryVelocity: primaryVel,
+      ),
+    );
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (!widget.interactive || !widget.allowScrollWheel) return;
     if (event is! PointerScrollEvent) return;
-    if (_dragSession.isDragging ||
-        _dragSession.isTrackpad ||
-        event.kind == PointerDeviceKind.trackpad) {
+    if ((_dragSession.isDragging && _webScrollDrag == null) ||
+        (!kIsWeb &&
+            (_dragSession.isTrackpad ||
+                event.kind == PointerDeviceKind.trackpad))) {
       return;
     }
 
-    final now = DateTime.now();
-    if (now.difference(_lastWheelStep).inMilliseconds < 240) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (
+      resolvedEvent,
+    ) {
+      if (!mounted) return;
+      final scrollEvent = resolvedEvent as PointerScrollEvent;
+      final isHorizontal = widget.scrollDirection == Axis.horizontal;
+      final delta = isHorizontal
+          ? (scrollEvent.scrollDelta.dx.abs() >
+                  scrollEvent.scrollDelta.dy.abs()
+              ? scrollEvent.scrollDelta.dx
+              : scrollEvent.scrollDelta.dy)
+          : scrollEvent.scrollDelta.dy;
 
-    final delta = widget.scrollDirection == Axis.horizontal
-        ? (event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()
-            ? event.scrollDelta.dx
-            : event.scrollDelta.dy)
-        : event.scrollDelta.dy;
+      if (delta.abs() < 0.5) return;
 
-    if (delta.abs() < 0.5) return;
+      // On Web, two-finger trackpad swipes arrive as PointerScrollEvent streams.
+      // Drive PageView's Drag directly so the carousel follows the gesture 1:1
+      // and _AdwCarouselScrollPhysics strictly enforces allowLongSwipes.
+      if (kIsWeb) {
+        final dragDelta = -delta;
+        if (_webScrollDrag == null) {
+          _webScrollTotalDelta = 0.0;
+          _webScrollVelocityTracker = VelocityTracker.withKind(
+            PointerDeviceKind.trackpad,
+          )..addPosition(scrollEvent.timeStamp, Offset.zero);
+          _webScrollDrag = _controller.startDrag(
+            DragStartDetails(
+              globalPosition: scrollEvent.position,
+              kind: PointerDeviceKind.trackpad,
+            ),
+            () => _webScrollDrag = null,
+            isTrackpad: true,
+          );
+        }
+        if (_webScrollDrag != null) {
+          _webScrollTotalDelta += dragDelta;
+          final offset = isHorizontal
+              ? Offset(_webScrollTotalDelta, 0.0)
+              : Offset(0.0, _webScrollTotalDelta);
+          _webScrollVelocityTracker?.addPosition(
+            scrollEvent.timeStamp,
+            offset,
+          );
+          _webScrollDrag!.update(
+            DragUpdateDetails(
+              delta: isHorizontal
+                  ? Offset(dragDelta, 0.0)
+                  : Offset(0.0, dragDelta),
+              primaryDelta: dragDelta,
+              globalPosition: scrollEvent.position,
+            ),
+          );
+          _webScrollIdleTimer?.cancel();
+          _webScrollIdleTimer = Timer(
+            const Duration(milliseconds: 140),
+            _finishWebScrollDrag,
+          );
+        }
+        return;
+      }
 
-    // Accumulate fine-grained smooth scroll deltas (e.g. high-res mice)
-    // so a single light touch doesn't fire multiple page jumps.
-    if ((_wheelAccumulator > 0 && delta < 0) ||
-        (_wheelAccumulator < 0 && delta > 0)) {
+      final now = DateTime.now();
+      final isNewGesture =
+          _lastWheelEventTime == null ||
+          now.difference(_lastWheelEventTime!) >
+              const Duration(milliseconds: 150);
+      _lastWheelEventTime = now;
+
+      if (isNewGesture) {
+        _wheelGestureConsumed = false;
+        _wheelAccumulator = 0.0;
+      }
+
+      if (!widget.allowLongSwipes && _wheelGestureConsumed) return;
+      if (now.difference(_lastWheelStep).inMilliseconds < 240) return;
+
+      // Accumulate fine-grained smooth scroll deltas (e.g. high-res mice)
+      // so a single light touch doesn't fire multiple page jumps.
+      if ((_wheelAccumulator > 0 && delta < 0) ||
+          (_wheelAccumulator < 0 && delta > 0)) {
+        _wheelAccumulator = 0.0;
+      }
+      _wheelAccumulator += delta;
+
+      if (_wheelAccumulator.abs() < 32.0) return;
+
+      final stepPositive = _wheelAccumulator > 0;
       _wheelAccumulator = 0.0;
-    }
-    _wheelAccumulator += delta;
+      _wheelGestureConsumed = true;
+      _lastWheelStep = now;
 
-    if (_wheelAccumulator.abs() < 32.0) return;
-
-    final stepPositive = _wheelAccumulator > 0;
-    _wheelAccumulator = 0.0;
-    _lastWheelStep = now;
-
-    final duration = AdwCurves.resolve(context, AdwCurves.normalDuration);
-    if (stepPositive) {
-      _controller.nextPage(duration: duration);
-    } else {
-      _controller.previousPage(duration: duration);
-    }
+      final duration = AdwCurves.resolve(context, AdwCurves.normalDuration);
+      if (stepPositive) {
+        _controller.nextPage(duration: duration);
+      } else {
+        _controller.previousPage(duration: duration);
+      }
+    });
   }
 
   @override
@@ -539,15 +638,19 @@ class _AdwCarouselState extends State<AdwCarousel> {
             behavior: ScrollConfiguration.of(context).copyWith(
               scrollbars: false,
               overscroll: false,
-              dragDevices: (widget.allowDirectDrag &&
-                      widget.scrollDirection != Axis.horizontal)
-                  ? const <PointerDeviceKind>{
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.stylus,
-                      PointerDeviceKind.trackpad,
-                    }
-                  : const <PointerDeviceKind>{},
+              dragDevices: !widget.allowDirectDrag
+                  ? const <PointerDeviceKind>{}
+                  : (widget.scrollDirection == Axis.horizontal
+                      ? const <PointerDeviceKind>{
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.trackpad,
+                        }
+                      : const <PointerDeviceKind>{
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.stylus,
+                          PointerDeviceKind.trackpad,
+                        }),
             ),
             child: RawGestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -561,9 +664,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
                         () => _CarouselHorizontalDragGestureRecognizer(
                           supportedDevices: const <PointerDeviceKind>{
                             PointerDeviceKind.touch,
-                            PointerDeviceKind.mouse,
                             PointerDeviceKind.stylus,
-                            PointerDeviceKind.trackpad,
                           },
                         ),
                         (_CarouselHorizontalDragGestureRecognizer instance) {
@@ -618,7 +719,11 @@ class _AdwCarouselState extends State<AdwCarousel> {
                 final child = widget.itemBuilder != null
                     ? widget.itemBuilder!(context, index)
                     : widget.children![index];
-                final page = Center(child: child);
+                Widget page = Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerSignal: _handlePointerSignal,
+                  child: Center(child: child),
+                );
                 if (widget.spacing == 0.0) {
                   return page;
                 }

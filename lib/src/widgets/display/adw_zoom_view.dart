@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -160,6 +162,10 @@ class _AdwZoomViewState extends State<AdwZoomView> {
   bool _scrollStartedAtLeftEdge = true;
   bool _scrollStartedAtRightEdge = true;
   bool _scrollLockedToImagePan = false;
+  Drag? _webScrollCarouselDrag;
+  Timer? _webScrollIdleTimer;
+  double _webScrollTotalDx = 0.0;
+  VelocityTracker? _webScrollVelocityTracker;
 
   @override
   void initState() {
@@ -215,6 +221,9 @@ class _AdwZoomViewState extends State<AdwZoomView> {
 
   @override
   void dispose() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollCarouselDrag?.cancel();
+    _webScrollCarouselDrag = null;
     _activeCarouselDrag?.cancel();
     _controller.removeListener(_onControllerChanged);
     if (_isLocalController) {
@@ -360,6 +369,24 @@ class _AdwZoomViewState extends State<AdwZoomView> {
     }
   }
 
+  void _finishWebScrollCarouselDrag() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
+    final drag = _webScrollCarouselDrag;
+    final tracker = _webScrollVelocityTracker;
+    _webScrollCarouselDrag = null;
+    _webScrollVelocityTracker = null;
+    _webScrollTotalDx = 0.0;
+    if (drag == null) return;
+    final vx = tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    drag.end(
+      DragEndDetails(
+        velocity: Velocity(pixelsPerSecond: Offset(vx, 0.0)),
+        primaryVelocity: vx,
+      ),
+    );
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScaleEvent) {
       if (!widget.enablePinchZoom) return;
@@ -371,16 +398,48 @@ class _AdwZoomViewState extends State<AdwZoomView> {
     GestureBinding.instance.pointerSignalResolver.register(event, (
       resolvedEvent,
     ) {
+      if (!mounted) return;
       final scrollEvent = resolvedEvent as PointerScrollEvent;
       final dx = scrollEvent.scrollDelta.dx;
       final dy = scrollEvent.scrollDelta.dy;
       final carousel = _resolveCarouselController();
 
-      // Mouse wheel or Ctrl+scroll -> zoom (Tier 1)
-      final isMouseOrCtrl =
-          HardwareKeyboard.instance.isControlPressed ||
-          scrollEvent.kind == PointerDeviceKind.mouse;
-      if (isMouseOrCtrl && dy != 0) {
+      // If a Web touchpad carousel drag is already active, keep driving it 1:1
+      // regardless of small vertical jitter until the gesture idles out.
+      if (kIsWeb && _webScrollCarouselDrag != null) {
+        final dragDx = -dx;
+        if (dragDx != 0.0) {
+          _webScrollTotalDx += dragDx;
+          _webScrollVelocityTracker?.addPosition(
+            scrollEvent.timeStamp,
+            Offset(_webScrollTotalDx, 0.0),
+          );
+          _webScrollCarouselDrag!.update(
+            DragUpdateDetails(
+              delta: Offset(dragDx, 0.0),
+              primaryDelta: dragDx,
+              globalPosition: scrollEvent.position,
+            ),
+          );
+        }
+        _webScrollIdleTimer?.cancel();
+        _webScrollIdleTimer = Timer(
+          const Duration(milliseconds: 140),
+          _finishWebScrollCarouselDrag,
+        );
+        return;
+      }
+
+      // Mouse wheel or Ctrl+scroll -> zoom (Tier 1).
+      // On Web, two-finger horizontal trackpad swipes arrive as
+      // PointerDeviceKind.mouse with small vertical jitter (dy != 0), so only
+      // treat pure vertical scrolls (or Ctrl+scroll) as zoom.
+      final isCtrlZoom = HardwareKeyboard.instance.isControlPressed && dy != 0;
+      final isPureVerticalMouseWheel =
+          scrollEvent.kind == PointerDeviceKind.mouse &&
+          dy != 0 &&
+          dx.abs() < dy.abs() * 0.25;
+      if (isCtrlZoom || isPureVerticalMouseWheel) {
         if (widget.enableWheelZoom) {
           if (dy < 0) {
             _applyZoom(_controller.zoom * widget.zoomStepFactor);
@@ -444,10 +503,39 @@ class _AdwZoomViewState extends State<AdwZoomView> {
           pushingAllowedEdge &&
           carousel != null &&
           carousel.itemCount > 1) {
-        carousel.handleExternalScrollOverflow(
-          overflowX: overflowX,
-          duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
-        );
+        if (kIsWeb) {
+          _webScrollTotalDx = overflowX;
+          _webScrollVelocityTracker = VelocityTracker.withKind(
+            PointerDeviceKind.trackpad,
+          )
+            ..addPosition(scrollEvent.timeStamp, Offset.zero)
+            ..addPosition(scrollEvent.timeStamp, Offset(overflowX, 0.0));
+          _webScrollCarouselDrag = carousel.startDrag(
+            DragStartDetails(
+              globalPosition: scrollEvent.position,
+              kind: PointerDeviceKind.trackpad,
+            ),
+            () => _webScrollCarouselDrag = null,
+            isTrackpad: true,
+          );
+          _webScrollCarouselDrag?.update(
+            DragUpdateDetails(
+              delta: Offset(overflowX, 0.0),
+              primaryDelta: overflowX,
+              globalPosition: scrollEvent.position,
+            ),
+          );
+          _webScrollIdleTimer?.cancel();
+          _webScrollIdleTimer = Timer(
+            const Duration(milliseconds: 140),
+            _finishWebScrollCarouselDrag,
+          );
+        } else {
+          carousel.handleExternalScrollOverflow(
+            overflowX: overflowX,
+            duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
+          );
+        }
       }
     });
   }
