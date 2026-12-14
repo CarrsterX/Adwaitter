@@ -9,8 +9,11 @@ view switchers matching GNOME Libadwaita 1.10+.
   sidebar/content layouts that collapse smoothly on narrow viewports.
 * `AdwNavigationView` — Push/pop navigation stack with 1:1 swipe-back and
   Android predictive back spring physics.
-* `AdwTabView`, `AdwTabBar`, & `AdwTabOverview` — Dynamic tabbed browsing with
-  drag-to-reorder, pinning, and overview grid.
+* `AdwTabView`, `AdwTabBar`, `AdwTabButton`, `AdwTabBottomBar`, &
+  `AdwTabOverview` — Dynamic tabbed browsing with drag-to-reorder, pinning,
+  mobile bottom bar, and overview grid.
+* `AdwPathBar` — Breadcrumb location bar with editable path entry and inline
+  search mode.
 * `AdwViewSwitcher` & `AdwViewSwitcherBar` — Top/bottom view switchers for
   sibling pages.
 * `AdwCarousel`, `AdwCarouselIndicatorDots`, & `AdwCarouselIndicatorLines` —

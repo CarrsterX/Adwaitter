@@ -4,6 +4,35 @@ version: 1.0.0-alpha.22
 homepage: https://github.com/CarrsterX/Adwaitter
 repository: https://github.com/CarrsterX/Adwaitter
 issue_tracker: https://github.com/CarrsterX/Adwaitter/issues
+funding:
+  - https://ko-fi.com/carrster
+topics:
+  - gnome
+  - libadwaita
+  - adwaita
+  - ui
+  - design-system
+screenshots:
+  - description: Adwaitter desktop adaptive split-view layout in dark mode.
+    path: doc/screenshots/adwaitter_desktop_home.png
+  - description: Adwaitter desktop adaptive split-view layout in light mode.
+    path: doc/screenshots/adwaitter_desktop_home_light.png
+  - description: Adwaitter mobile adaptive layout in dark mode.
+    path: doc/screenshots/adwaitter_mobile_home.png
+  - description: Adwaitter mobile adaptive layout in light mode.
+    path: doc/screenshots/adwaitter_mobile_home_light.png
+  - description: Adwaitter running on Flutter Web and WebAssembly.
+    path: doc/screenshots/adwaitter_web_example.png
+  - description: Dynamic TabView with drag-to-reorder and TabOverview grid.
+    path: doc/screenshots/adwaitter_animation_tabview.gif
+  - description: Navigation stack transitions, dialogs, and bottom sheets.
+    path: doc/screenshots/adwaitter_animation_navigation_modals.gif
+  - description: Spring-physics Carousel and GNOME Adwaita interactive controls.
+    path: doc/screenshots/adwaitter_animation_carousel_switches.gif
+  - description: Android 14+ Predictive Back spring gesture on NavigationView.
+    path: doc/screenshots/adwaitter_android_predictive_back_views.gif
+  - description: Android 14+ Predictive Back spring gesture on dialogs and sheets.
+    path: doc/screenshots/adwaitter_android_predictive_back_modals.gif
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

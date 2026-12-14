@@ -243,6 +243,17 @@ class AdwMarkdownStyle {
 /// ordered/unordered/task lists, pipe tables, horizontal rules, and
 /// case-insensitive [searchQuery] highlighting.
 ///
+/// **Use cases:** Documentation viewers, release notes, README previews,
+/// help pages, or as the Markdown engine inside higher-level document readers
+/// such as `AdwDocumentView`.
+///
+/// ```dart
+/// AdwMarkdownView(
+///   data: '# Release Notes\n\n- Pure Flutter Adwaita renderer',
+///   onTapLink: (href, title) => debugPrint('Open $href'),
+/// )
+/// ```
+///
 /// {@category Display}
 class AdwMarkdownView extends StatefulWidget {
   final String data;

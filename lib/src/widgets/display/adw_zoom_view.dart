@@ -96,6 +96,18 @@ class AdwZoomController extends ChangeNotifier {
 /// horizontal edge-overflow handoff to an ancestor or provided
 /// [AdwCarouselController].
 ///
+/// **Use cases:** Photo galleries, PDF/document page canvases, vector/diagram
+/// inspectors, map canvases, or as the viewport inside `AdwImageViewer` and
+/// `AdwDocumentView`.
+///
+/// ```dart
+/// AdwZoomView(
+///   minZoom: 0.5,
+///   maxZoom: 8.0,
+///   child: Image.asset('assets/photo.png'),
+/// )
+/// ```
+///
 /// {@category Display}
 class AdwZoomView extends StatefulWidget {
   final Widget child;

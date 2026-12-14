@@ -1,14 +1,17 @@
 # Adwaitter
 
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://github.com/CarrsterX/Adwaitter/blob/alpha/LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Web-blue)](https://flutter.dev)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/carrster)
 
 Cross-platform **GNOME Adwaita UI** widget library and design system for Flutter (`package:flutter/widgets.dart`), built with **zero external dependencies**, zero dependency on Material or Cupertino, and **100% pure Dart/Flutter** — compatible with Linux, Android, iOS, macOS, Windows, and Web/WASM.
 
 > **Support for Apple Devices:** Help fund a MacBook Pro on [Ko-fi](https://ko-fi.com/carrster) to build, test, and maintain native macOS & iOS support for the Libadwaitter ecosystem.
 
-## Related Packages
-- **[Libadwaitter](https://github.com/CarrsterX/Libadwaitter)**: Full GNOME & Android native integration suite (`Adwaitter` + native Linux GTK3/Wayland and Android Kotlin bridges).
+## Related Packages & Example App
+- **[Libadwaitter](https://github.com/CarrsterX/Libadwaitter)**: Full GNOME, Windows, Android & Web integration suite (`Adwaitter` + native platform bridges + 6 pre-built universal GNOME views).
 - **[Adwaitter_Icons](https://github.com/CarrsterX/Adwaitter_Icons)**: Official GNOME Adwaita symbolic and full-color icons packaged for Flutter.
+- **Example App (`Adwaitter Demo`)**: The interactive demo app showcasing all `adwaitter` widgets and pre-built views is hosted in the [`libadwaitter` repository (`example/`)](https://github.com/CarrsterX/Libadwaitter/tree/alpha/example).
 
 ---
 
@@ -71,19 +74,33 @@ Options:
 - `--dry-run`: Preview changes without writing files.
 - `--no-backup`: Skip creating `lib/main.dart.bak`.
 
+## Component Highlights
+
+- **Layout & Windows**: `AdwApplication`, `AdwWindow`, `AdwHeaderBar`, `AdwWindowTitle`, `AdwToolbarView`, `AdwWindowControls`, `AdwClamp`, `AdwClampScrollable`, `AdwWrapBox`, `AdwBreakpointBin`, `AdwMultiLayoutView`.
+- **Navigation**: `AdwNavigationView`, `AdwNavigationSplitView`, `AdwOverlaySplitView`, `AdwSidebar` / `AdwSidebarItem`, `AdwTabView` / `AdwTabBar` / `AdwTabOverview`, `AdwViewSwitcher`, `AdwPathBar`, `AdwCarousel`.
+- **Controls & Containers**: `AdwButton`, `AdwButtonContent`, `AdwSplitButton`, `AdwToggleGroup`, `AdwEntry`, `AdwSearchBar`, `AdwDropdown`, `AdwSlider`, `AdwSwitch`, `AdwCheckbox`, `AdwRadio`, `AdwCard`, `AdwLinkedBox`, `AdwOsdSurface`, `AdwPreferencesPage`, `AdwPreferencesGroup`, `AdwActionRow`, `AdwExpanderRow`, `AdwEntryRow` / `AdwPasswordEntryRow`, `AdwComboRow`, `AdwSpinRow`, `AdwSwitchRow`, `AdwButtonRow`, `AdwStatusPage`.
+- **Display & Specialized Atoms**: `AdwAvatar`, `AdwEmblem`, `AdwSpinner`, `AdwProgressBar`, `AdwLevelBar`, `AdwItemView`, `AdwTerminalView`, `AdwSourceView`, `AdwMarkdownView`, `AdwWaveform`, `AdwZoomView`.
+- **Overlays & Dialogs**: `AdwDialog`, `AdwAlertDialog`, `AdwAboutDialog`, `AdwPreferencesDialog`, `AdwShortcutsDialog`, `AdwBottomSheet`, `AdwBanner`, `AdwToastOverlay`, `AdwPopoverSurface`, `AdwContextMenu`, `AdwTooltip`.
+
 ## Pure-Flutter Platform Behavior
 
 `Adwaitter` requires **no native plugins** and works out of the box on all 6 Flutter platforms using Flutter's built-in APIs:
 - Automatic light/dark theme detection, status bar and navigation bar icon contrast (`SystemUiOverlayStyle`), edge-to-edge safe areas, and haptic feedback.
 - Built-in accessibility support (`Semantics`, keyboard navigation, focus rings, reduced motion, and Web CSS Media Queries).
-- Need native OS bridges (Linux GTK3 CSD, multi-window, XDG Portals, Drag & Drop, System Tray, MPRIS2, Polkit, Android 14+ 2-level contrast, or Material You dynamic accents)? Use **[libadwaitter](https://github.com/CarrsterX/Libadwaitter)**, which re-exports `adwaitter` and provides the native Linux & Android plugins automatically.
+- Need native OS bridges (Linux GTK3 CSD, Windows Win11 Snap Layouts & DWM, multi-window, XDG/Win32/SAF Portals, Drag & Drop, System Tray, MPRIS2/SMTC, Polkit/UAC, PTY, Storage, or 6 pre-built universal GNOME views)? Use **[libadwaitter](https://github.com/CarrsterX/Libadwaitter)**, which re-exports `adwaitter` and provides native Linux, Windows, Android, and Web/WASM integrations automatically.
 
 ## Known Limitations
 
 - **Mobile Web — Browser Edge Back/Forward Gestures (Browser Sandbox Limitation):** On mobile web browsers (Chromium/Brave/Chrome on Android 14+, Safari on iOS), swiping from the physical left/right screen edges is owned by the browser/OS for Back/Forward history navigation (including Chromium's cached page-snapshot transitions). Web platforms do not allow Flutter Web / JS / CSS to disable or intercept these edge gestures or access native predictive-back progress events.
   - To prevent conflicts or double-pop behavior, `AdwNavigationView` excludes a `72px` safe zone on both screen edges on Web; users can swipe back smoothly from the center area of the view or use the `AdwHeaderBar` back button. Native Android builds are unaffected and support Android 14+ Predictive Back natively.
 
+## ❤️ Support the Project
+
+Adwaitter is built out of passion for Linux, GNOME, and helping the Flutter community create native-feeling cross-platform apps. While this project is free and open source, any support goes a long way toward keeping development active, maintaining all platforms, and bringing native macOS & iOS support to life.
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/carrster)
+
 ## License
 
-* **Library Code**: Licensed under the **BSD 3-Clause License (`BSD-3-Clause`)**. See [`LICENSE`](LICENSE).
-* **Typefaces (`assets/fonts/`)**: `Adwaita Sans` and `Adwaita Mono` are licensed under the **SIL Open Font License 1.1 (`OFL-1.1`)**. See [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+* **Library Code**: Licensed under the **BSD 3-Clause License (`BSD-3-Clause`)**. See [`LICENSE`](https://github.com/CarrsterX/Adwaitter/blob/alpha/LICENSE).
+* **Typefaces (`assets/fonts/`)**: `Adwaita Sans` and `Adwaita Mono` are licensed under the **SIL Open Font License 1.1 (`OFL-1.1`)**. See [`assets/fonts/OFL.txt`](https://github.com/CarrsterX/Adwaitter/blob/alpha/assets/fonts/OFL.txt) and [`THIRD_PARTY_NOTICES.md`](https://github.com/CarrsterX/Adwaitter/blob/alpha/THIRD_PARTY_NOTICES.md).

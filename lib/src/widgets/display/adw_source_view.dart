@@ -161,6 +161,19 @@ class AdwSourceEditingController extends TextEditingController {
 /// margin guide, Tab/Shift+Tab indentation, word wrap toggle, and search match
 /// highlighting via [AdwSourceEditingController].
 ///
+/// **Use cases:** Code editors, configuration/JSON/YAML editors, note-taking
+/// apps, script runners, or as the core editing surface inside
+/// `AdwTextEditorView`.
+///
+/// ```dart
+/// final controller = AdwSourceEditingController(text: 'void main() {}');
+/// AdwSourceView(
+///   controller: controller,
+///   showLineNumbers: true,
+///   highlightCurrentLine: true,
+/// )
+/// ```
+///
 /// {@category Display}
 class AdwSourceView extends StatefulWidget {
   final AdwSourceEditingController? controller;

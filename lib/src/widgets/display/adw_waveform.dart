@@ -11,6 +11,17 @@ import '../../theme/adw_theme.dart';
 /// generates a smooth symmetric waveform from [seed] when [samples] is `null`
 /// or empty.
 ///
+/// **Use cases:** Voice memo players, podcast/music scrubbers, audio editors,
+/// or as the visual seek bar inside `AdwMediaPlayerSheet` and
+/// `AdwNowPlayingView`.
+///
+/// ```dart
+/// AdwWaveform(
+///   progress: 0.35,
+///   onChanged: (value) => player.seek(value),
+/// )
+/// ```
+///
 /// {@category Display}
 class AdwWaveform extends StatelessWidget {
   final List<double>? samples;

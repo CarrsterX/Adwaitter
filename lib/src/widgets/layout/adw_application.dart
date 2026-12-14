@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
 import '../../core/adw_scroll_behavior.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_desktop_settings.dart';
@@ -80,6 +81,31 @@ class AdwApplication extends StatefulWidget {
   /// Optional custom [ScrollBehavior]. Defaults to [AdwScrollBehavior].
   final ScrollBehavior? scrollBehavior;
 
+  /// Initial locale for this app's [Localizations] widget.
+  ///
+  /// When `null`, Flutter automatically resolves the locale from the operating
+  /// system using [supportedLocales] and [localeResolutionCallback].
+  final Locale? locale;
+
+  /// The delegates for this app's [Localizations] widget.
+  ///
+  /// [AdwLocalizationsDelegate] and [DefaultWidgetsLocalizations.delegate] are
+  /// always appended automatically so Libadwaitter widgets remain localized
+  /// even when custom delegates are provided.
+  final Iterable<LocalizationsDelegate<dynamic>>? localizationsDelegates;
+
+  /// Callback used to select the app's locale when the system locale list
+  /// changes.
+  final LocaleListResolutionCallback? localeListResolutionCallback;
+
+  /// Callback used to select the app's locale when the system locale changes.
+  final LocaleResolutionCallback? localeResolutionCallback;
+
+  /// The list of locales that this app has been localized for.
+  ///
+  /// Defaults to `[Locale('en', 'US')]`.
+  final Iterable<Locale> supportedLocales;
+
   /// Creates the root Libadwaitter application widget.
   const AdwApplication({
     super.key,
@@ -94,6 +120,11 @@ class AdwApplication extends StatefulWidget {
     this.themeMode = AdwThemeMode.system,
     this.accentColor,
     this.scrollBehavior,
+    this.locale,
+    this.localizationsDelegates,
+    this.localeListResolutionCallback,
+    this.localeResolutionCallback,
+    this.supportedLocales = const <Locale>[Locale('en', 'US')],
   });
 
   @override
@@ -267,6 +298,14 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
     }
   }
 
+  Iterable<LocalizationsDelegate<dynamic>> get _localizationsDelegates sync* {
+    if (widget.localizationsDelegates != null) {
+      yield* widget.localizationsDelegates!;
+    }
+    yield const AdwLocalizationsDelegate();
+    yield DefaultWidgetsLocalizations.delegate;
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveAccent = widget.accentColor ?? AdwStyleManager.instance.accentColor;
@@ -279,6 +318,11 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
       title: widget.title,
       color: effectiveCustomAccent ?? effectiveAccent.color,
       debugShowCheckedModeBanner: false,
+      locale: widget.locale,
+      localizationsDelegates: _localizationsDelegates,
+      localeListResolutionCallback: widget.localeListResolutionCallback,
+      localeResolutionCallback: widget.localeResolutionCallback,
+      supportedLocales: widget.supportedLocales,
       onNavigationNotification: _handleNavigationNotification,
       routes: widget.routes,
       initialRoute: widget.initialRoute,

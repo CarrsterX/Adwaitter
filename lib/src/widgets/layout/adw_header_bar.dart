@@ -295,6 +295,7 @@ class AdwHeaderBar extends StatelessWidget {
               child: CustomMultiChildLayout(
                 delegate: _AdwHeaderBarLayoutDelegate(
                   padding: resolvedPadding,
+                  textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
                 ),
                 children: [
                   if (startGroup != null)
@@ -494,11 +495,17 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
   static const String titleId = 'title';
 
   final EdgeInsets padding;
+  final TextDirection textDirection;
 
-  _AdwHeaderBarLayoutDelegate({required this.padding});
+  _AdwHeaderBarLayoutDelegate({
+    required this.padding,
+    required this.textDirection,
+  });
 
   @override
   void performLayout(Size size) {
+    final bool isRtl = textDirection == TextDirection.rtl;
+
     double startWidth = 0.0;
     if (hasChild(startId)) {
       final startSize = layoutChild(
@@ -509,9 +516,12 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         ),
       );
       startWidth = startSize.width;
+      final double startX = isRtl
+          ? size.width - padding.right - startWidth
+          : padding.left;
       positionChild(
         startId,
-        Offset(padding.left, (size.height - startSize.height) / 2),
+        Offset(startX, (size.height - startSize.height) / 2),
       );
     }
 
@@ -525,9 +535,12 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         ),
       );
       endWidth = endSize.width;
+      final double endX = isRtl
+          ? padding.left
+          : size.width - padding.right - endWidth;
       positionChild(
         endId,
-        Offset(size.width - padding.right - endWidth, (size.height - endSize.height) / 2),
+        Offset(endX, (size.height - endSize.height) / 2),
       );
     }
 
@@ -535,8 +548,12 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
       // Upstream Libadwaita token: minimum 12px side margin around title widget
       const double titleSideMargin = 12.0;
 
-      final double leftBound = padding.left + startWidth + (startWidth > 0 ? titleSideMargin : 0.0);
-      final double rightBound = size.width - padding.right - endWidth - (endWidth > 0 ? titleSideMargin : 0.0);
+      final double leftGroupWidth = isRtl ? endWidth : startWidth;
+      final double rightGroupWidth = isRtl ? startWidth : endWidth;
+      final double leftBound =
+          padding.left + leftGroupWidth + (leftGroupWidth > 0 ? titleSideMargin : 0.0);
+      final double rightBound =
+          size.width - padding.right - rightGroupWidth - (rightGroupWidth > 0 ? titleSideMargin : 0.0);
       final double availableWidth = math.max(0.0, rightBound - leftBound);
 
       final titleSize = layoutChild(
@@ -563,7 +580,8 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(covariant _AdwHeaderBarLayoutDelegate oldDelegate) {
-    return oldDelegate.padding != padding;
+    return oldDelegate.padding != padding ||
+        oldDelegate.textDirection != textDirection;
   }
 }
 

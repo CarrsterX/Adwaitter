@@ -935,6 +935,17 @@ class AdwTerminalController extends ChangeNotifier {
 /// shortcuts (`Ctrl+Shift+C`/`V` on Linux, `Ctrl+C`/`V` on Windows when text is
 /// selected, `Cmd+C`/`V` on macOS), and a right-click / long-press context menu.
 ///
+/// **Use cases:** Embedded shells, build/CI log viewers, SSH clients,
+/// developer tools, or as the terminal canvas inside `AdwConsoleView`.
+///
+/// ```dart
+/// final controller = AdwTerminalController();
+/// AdwTerminalView(
+///   controller: controller,
+///   onInput: (data) => pty.write(data),
+/// )
+/// ```
+///
 /// {@category Display}
 class AdwTerminalView extends StatefulWidget {
   final AdwTerminalController controller;

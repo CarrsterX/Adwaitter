@@ -107,7 +107,7 @@ class AdwItemViewColumn<T> {
   /// Minimum viewport width required to display this column. Defaults to `0.0`.
   final double minViewportWidth;
 
-  /// Builds the cell widget for [item].
+  /// Builds the cell widget for `item`.
   final Widget Function(BuildContext context, T item) cellBuilder;
 
   /// Whether clicking this column header triggers sorting. Defaults to `true`.
@@ -195,7 +195,7 @@ class AdwItemView<T> extends StatefulWidget {
   /// Optional secondary caption builder for each item.
   final String? Function(T item)? subtitleBuilder;
 
-  /// Icon builder receiving the target [iconSize] for the current mode/zoom.
+  /// Icon builder receiving the target `iconSize` for the current mode/zoom.
   final Widget Function(BuildContext context, T item, double iconSize)
       iconBuilder;
 
