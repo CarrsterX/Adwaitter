@@ -361,14 +361,16 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
                       iconWithBadge,
                       const SizedBox(width: 6),
                     ],
-                    Text(
-                      widget.item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.heading.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: contentColor,
+                    Flexible(
+                      child: Text(
+                        widget.item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.heading.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: contentColor,
+                        ),
                       ),
                     ),
                   ],
