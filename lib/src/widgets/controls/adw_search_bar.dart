@@ -5,6 +5,25 @@ import '../../core/adw_text_selection.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
+import '../navigation/adw_sidebar.dart';
+import '../navigation/adw_sidebar_item.dart';
+
+/// A single search result item rendered by [AdwSearchBar] when
+/// [AdwSearchBar.showResults] is enabled.
+@immutable
+class AdwSearchResult {
+  final String title;
+  final String? subtitle;
+  final bool isSelected;
+  final VoidCallback? onTap;
+
+  const AdwSearchResult({
+    required this.title,
+    this.subtitle,
+    this.isSelected = false,
+    this.onTap,
+  });
+}
 
 /// Reusable Libadwaita / GTK4 revealable search bar (`GtkSearchBar`).
 ///
@@ -54,6 +73,34 @@ class AdwSearchBar extends StatefulWidget {
   /// Optional trailing widget rendered inside the search entry row (e.g., match count).
   final Widget? trailing;
 
+  /// Optional body widget displayed below the search bar.
+  ///
+  /// When non-null and [showResults] is `true`, [AdwSearchBar] replaces this
+  /// body with search results while [revealed] is `true` and the query is
+  /// non-empty.
+  final Widget? child;
+
+  /// Whether to replace [child] with search results when [revealed] is `true`
+  /// and the search query is non-empty. Defaults to `false`.
+  final bool showResults;
+
+  /// Results rendered when [showResults] is `true` and [resultsBuilder] is null.
+  final List<AdwSearchResult>? results;
+
+  /// Optional custom builder for the results view when [showResults] is `true`.
+  final WidgetBuilder? resultsBuilder;
+
+  /// Section title shown above [results]. Defaults to `'Search Results'`.
+  final String resultsTitle;
+
+  /// Message shown when [results] is empty and a query is entered.
+  /// Defaults to `'No results found'`.
+  final String emptyResultsText;
+
+  /// Message shown when [showResults] is `true` and the query is empty.
+  /// Defaults to `'Type to search'`.
+  final String emptyQueryText;
+
   /// Creates a collapsible Libadwaita search bar.
   const AdwSearchBar({
     super.key,
@@ -66,6 +113,13 @@ class AdwSearchBar extends StatefulWidget {
     this.onChanged,
     this.onClose,
     this.trailing,
+    this.child,
+    this.showResults = false,
+    this.results,
+    this.resultsBuilder,
+    this.resultsTitle = 'Search Results',
+    this.emptyResultsText = 'No results found',
+    this.emptyQueryText = 'Type to search',
   });
 
   @override
@@ -129,8 +183,13 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final hasText = _controller.text.isNotEmpty;
+    final query = _controller.text.trim();
+    final isShowingResults =
+        widget.child != null &&
+        widget.showResults &&
+        widget.revealed;
 
-    return ClipRect(
+    final searchBar = ClipRect(
       child: AnimatedAlign(
         duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
         curve: AdwCurves.standard,
@@ -266,6 +325,135 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
     ),
     ),
   );
+
+    if (widget.child == null) {
+      return searchBar;
+    }
+
+    final Widget body;
+    if (!isShowingResults) {
+      body = widget.child!;
+    } else if (widget.resultsBuilder != null) {
+      body = widget.resultsBuilder!(context);
+    } else {
+      final results = widget.results ?? const <AdwSearchResult>[];
+      final baseStyle = DefaultTextStyle.of(context).style;
+      final highlightStyle = baseStyle.copyWith(
+        backgroundColor: theme.colors.accentColor.withValues(alpha: 0.28),
+        fontWeight: FontWeight.w600,
+      );
+      body = AdwSidebar(
+        sections: [
+          AdwSidebarSection(
+            title: widget.resultsTitle,
+            items: results.isEmpty
+                ? [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        query.isEmpty
+                            ? widget.emptyQueryText
+                            : widget.emptyResultsText,
+                        style: theme.typography.caption.copyWith(
+                          color: theme.colors.windowForeground.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]
+                : [
+                    for (final result in results)
+                      AdwSidebarItem(
+                        title: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: _buildHighlightSpans(
+                                  result.title,
+                                  query,
+                                  baseStyle: baseStyle,
+                                  highlightStyle: highlightStyle,
+                                ),
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (result.subtitle != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  result.subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.typography.caption.copyWith(
+                                    color: theme.colors.windowForeground
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        isSelected: result.isSelected,
+                        onTap: result.onTap,
+                      ),
+                  ],
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        searchBar,
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  static List<InlineSpan> _buildHighlightSpans(
+    String text,
+    String query, {
+    required TextStyle baseStyle,
+    required TextStyle highlightStyle,
+  }) {
+    if (query.isEmpty || text.isEmpty) {
+      return [TextSpan(text: text, style: baseStyle)];
+    }
+    final lowerText = text.toLowerCase();
+    final lowerQuery = query.toLowerCase();
+    final spans = <InlineSpan>[];
+    var start = 0;
+
+    while (true) {
+      final index = lowerText.indexOf(lowerQuery, start);
+      if (index < 0) {
+        if (start < text.length) {
+          spans.add(TextSpan(text: text.substring(start), style: baseStyle));
+        }
+        break;
+      }
+      if (index > start) {
+        spans.add(
+          TextSpan(text: text.substring(start, index), style: baseStyle),
+        );
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(index, index + query.length),
+          style: highlightStyle,
+        ),
+      );
+      start = index + query.length;
+    }
+
+    return spans;
   }
 }
 

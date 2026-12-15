@@ -139,7 +139,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
 
   final _SlotNotifier _slotNotifier = _SlotNotifier();
   final GlobalKey _sidebarSubtreeKey = GlobalKey();
-  final GlobalKey _contentSubtreeKey = GlobalKey();
+  GlobalKey _contentSubtreeKey = GlobalKey();
   AdwNavigationViewController? _collapsedNavController;
   late bool _preferContentOnCollapse;
 
@@ -186,12 +186,18 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
   }
 
   AdwNavigationPage _buildContentPage() {
+    final GlobalKey contentKey = _contentSubtreeKey;
     return AdwNavigationPage(
       tag: 'content',
       title: widget.contentTitle,
       canPop: true,
       onShown: () => _preferContentOnCollapse = true,
-      onPopped: () => _preferContentOnCollapse = false,
+      onPopped: () {
+        _preferContentOnCollapse = false;
+        if (_contentSubtreeKey == contentKey) {
+          _contentSubtreeKey = GlobalKey();
+        }
+      },
       child: AnimatedBuilder(
         animation: _slotNotifier,
         builder: (context, _) {
@@ -199,7 +205,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           return ColoredBox(
             color: theme.colors.windowBackground,
             child: KeyedSubtree(
-              key: _contentSubtreeKey,
+              key: contentKey,
               child: widget.content,
             ),
           );

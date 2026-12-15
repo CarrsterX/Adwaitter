@@ -450,7 +450,15 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           );
         }
 
-        final wrappedContent = wrapPaneSafeArea(widget.content);
+        final bool sidebarDockedStart =
+            !_isCollapsed && widget.showSidebar && isStart;
+        final bool sidebarDockedEnd =
+            !_isCollapsed && widget.showSidebar && !isStart;
+        final wrappedContent = wrapPaneSafeArea(
+          widget.content,
+          left: !sidebarDockedStart,
+          right: !sidebarDockedEnd,
+        );
 
         return PopScope(
           canPop: !(_isCollapsed &&

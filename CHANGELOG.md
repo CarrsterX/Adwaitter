@@ -1,3 +1,9 @@
+## 1.0.0-alpha.24
+
+- Fixed Android release navigation freeze caused by duplicate `GlobalKey` in `AdwNavigationSplitView`.
+- Fixed landscape `SafeArea` margin between docked sidebar and content in `AdwOverlaySplitView`.
+- Added `AdwSearchBar` reusable results mode (`showResults`, `results`, `emptyQueryText`) and `AdwSubWindowManager.openWindow` `delegateSafeAreaToChild = true` default.
+
 ## 1.0.0-alpha.23
 
 * **Localization & Neutrality**: Added configurable `AdwAboutDialogLabels` (details, legal, credits, what's new, clipboard toast) and `searchPlaceholder` on `showAdwPreferencesDialog`, keeping English defaults in the library.

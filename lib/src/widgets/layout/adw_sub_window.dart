@@ -363,7 +363,7 @@ class AdwSubWindowManager extends ChangeNotifier {
     AdwWindowPosition initialPosition = AdwWindowPosition.centerOnParent,
     Offset? position,
     BuildContext? context,
-    bool delegateSafeAreaToChild = false,
+    bool delegateSafeAreaToChild = true,
     required AdwSubWindowBuilder builder,
     VoidCallback? onClosed,
   }) {
