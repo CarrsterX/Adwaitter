@@ -1,3 +1,9 @@
+## 1.0.0-alpha.23
+
+* **Localization & Neutrality**: Added configurable `AdwAboutDialogLabels` (details, legal, credits, what's new, clipboard toast) and `searchPlaceholder` on `showAdwPreferencesDialog`, keeping English defaults in the library.
+* **Touch & Scrollbar**: Updated `AdwScrollbar` to use a 50ms tap-and-hold gesture on touch devices (illuminating without expanding) so Android's edge back gesture is never intercepted, while preserving immediate mouse drag.
+* **OSD & Controls**: Added `isCircular` support on `AdwButton.osd` for floating circular OSD controls.
+
 ## 1.0.0-alpha.22
 
 * **Web Touchpad & Carousel/ZoomView**: Added 1:1 `PointerScrollEvent` drag tracking on Web (`kIsWeb`) in `AdwCarousel` and `AdwZoomView` so two-finger touchpad swipes follow the gesture smoothly and strictly respect `allowLongSwipes: false`, without affecting desktop `PointerPanZoom` or mobile touch.
