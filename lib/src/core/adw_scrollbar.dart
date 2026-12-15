@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/adw_curves.dart';
@@ -54,6 +55,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
   bool _isThumbHovered = false;
   bool _isScrolling = false;
   bool _isDragging = false;
+  bool _isTouchDevice = false;
 
   Timer? _fadeTimer;
   Timer? _hoverFadeTimer;
@@ -198,7 +200,8 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
             _isThumbHovered ||
             _isScrolling ||
             _isDragging);
-    final isExpanded = alwaysShow || _isThumbHovered || _isDragging;
+    final isExpanded =
+        alwaysShow || _isThumbHovered || (_isDragging && !_isTouchDevice);
 
     // GTK4 `scrollbar slider`: slim idle pill, 7px hovered (9px with border).
     final thickness = isExpanded ? (isDark ? 9.0 : 7.0) : (isDark ? 4.0 : 2.5);
@@ -291,29 +294,91 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
                                 : scrollFraction) *
                             maxTrackTravel;
 
-                        return MouseRegion(
+                        return Listener(
+                          onPointerDown: (event) {
+                            final isTouch =
+                                event.kind == PointerDeviceKind.touch;
+                            if (isTouch != _isTouchDevice) {
+                              setState(() => _isTouchDevice = isTouch);
+                            }
+                          },
+                          child: MouseRegion(
                           onEnter: (_) =>
                               setState(() => _isThumbHovered = true),
                           onExit: (_) =>
                               setState(() => _isThumbHovered = false),
-                          child: GestureDetector(
+                          child: RawGestureDetector(
                             behavior: HitTestBehavior.translucent,
-                            onVerticalDragStart:
-                                axis == Axis.vertical ? _onDragStart : null,
-                            onVerticalDragUpdate: axis == Axis.vertical
-                                ? (d) =>
-                                    _onDragUpdate(d, trackLength, thumbLength)
-                                : null,
-                            onVerticalDragEnd:
-                                axis == Axis.vertical ? _onDragEnd : null,
-                            onHorizontalDragStart:
-                                axis == Axis.horizontal ? _onDragStart : null,
-                            onHorizontalDragUpdate: axis == Axis.horizontal
-                                ? (d) =>
-                                    _onDragUpdate(d, trackLength, thumbLength)
-                                : null,
-                            onHorizontalDragEnd:
-                                axis == Axis.horizontal ? _onDragEnd : null,
+                            gestures: <Type, GestureRecognizerFactory>{
+                              if (!_isTouchDevice && axis == Axis.vertical)
+                                VerticalDragGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                        VerticalDragGestureRecognizer>(
+                                  VerticalDragGestureRecognizer.new,
+                                  (instance) {
+                                    instance
+                                      ..onStart = _onDragStart
+                                      ..onUpdate = (d) {
+                                        _onDragUpdate(
+                                          d,
+                                          trackLength,
+                                          thumbLength,
+                                        );
+                                      }
+                                      ..onEnd = _onDragEnd;
+                                  },
+                                ),
+                              if (!_isTouchDevice && axis == Axis.horizontal)
+                                HorizontalDragGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                        HorizontalDragGestureRecognizer>(
+                                  HorizontalDragGestureRecognizer.new,
+                                  (instance) {
+                                    instance
+                                      ..onStart = _onDragStart
+                                      ..onUpdate = (d) {
+                                        _onDragUpdate(
+                                          d,
+                                          trackLength,
+                                          thumbLength,
+                                        );
+                                      }
+                                      ..onEnd = _onDragEnd;
+                                  },
+                                ),
+                              if (_isTouchDevice)
+                                LongPressGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                        LongPressGestureRecognizer>(
+                                  () => LongPressGestureRecognizer(
+                                    duration: const Duration(milliseconds: 50),
+                                  ),
+                                  (instance) {
+                                    instance
+                                      ..onLongPressStart = (d) {
+                                        _onDragStart(
+                                          DragStartDetails(
+                                            globalPosition: d.globalPosition,
+                                            localPosition: d.localPosition,
+                                          ),
+                                        );
+                                      }
+                                      ..onLongPressMoveUpdate = (d) {
+                                        _onDragUpdate(
+                                          DragUpdateDetails(
+                                            globalPosition: d.globalPosition,
+                                            localPosition: d.localPosition,
+                                          ),
+                                          trackLength,
+                                          thumbLength,
+                                        );
+                                      }
+                                      ..onLongPressEnd = (_) {
+                                        _onDragEnd(DragEndDetails());
+                                      };
+                                  },
+                                ),
+                            },
                             child: SizedBox(
                               width: axis == Axis.vertical ? 18.0 : trackLength,
                               height:
@@ -393,6 +458,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
                               ),
                             ),
                           ),
+                        ),
                         );
                       },
                     ),
