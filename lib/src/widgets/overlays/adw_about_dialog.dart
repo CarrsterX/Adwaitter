@@ -107,6 +107,44 @@ class AdwAboutSubpage {
   });
 }
 
+/// Localized labels for [AdwAboutDialog].
+class AdwAboutDialogLabels {
+  final String copiedToClipboardLabel;
+  final String detailsLabel;
+  final String supportQuestionsLabel;
+  final String reportIssueLabel;
+  final String creditsLabel;
+  final String legalLabel;
+  final String acknowledgementsLabel;
+  final String otherAppsLabel;
+  final String websiteLabel;
+  final String developedByLabel;
+  final String artworkByLabel;
+  final String translatedByLabel;
+  final String legalNoWarrantyPrefix;
+  final String legalNoWarrantySuffix;
+  final String whatsNewLabel;
+
+  const AdwAboutDialogLabels({
+    this.copiedToClipboardLabel = 'Copied to clipboard',
+    this.detailsLabel = 'Details',
+    this.supportQuestionsLabel = 'Support Questions',
+    this.reportIssueLabel = 'Report an Issue',
+    this.creditsLabel = 'Credits',
+    this.legalLabel = 'Legal',
+    this.acknowledgementsLabel = 'Acknowledgements',
+    this.otherAppsLabel = 'Other Apps',
+    this.websiteLabel = 'Website',
+    this.developedByLabel = 'Developed by',
+    this.artworkByLabel = 'Artwork by',
+    this.translatedByLabel = 'Translated by',
+    this.legalNoWarrantyPrefix =
+        'This application comes with absolutely no warranty. See the ',
+    this.legalNoWarrantySuffix = ' for details.',
+    this.whatsNewLabel = "What's New",
+  });
+}
+
 /// Official GNOME Libadwaita about dialog (`AdwAboutDialog`).
 ///
 /// Adaptive modal dialog on desktop (floating) and bottom sheet on mobile,
@@ -161,6 +199,9 @@ class AdwAboutDialog extends StatefulWidget {
 
   /// Optional copyright notice displayed in the Legal subpage.
   final String? copyright;
+
+  /// Localized UI labels for [AdwAboutDialog].
+  final AdwAboutDialogLabels labels;
 
   /// Optional license name displayed in the Legal subpage.
   final String? license;
@@ -232,6 +273,7 @@ class AdwAboutDialog extends StatefulWidget {
     this.subpages = const [],
     this.contentWidth = 360.0,
     this.contentHeight,
+    this.labels = const AdwAboutDialogLabels(),
   });
 
   @override
@@ -398,7 +440,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: widget.version!));
                       AdwToastOverlay.of(btnContext).addToast(
-                        const AdwToast(title: Text('Copied to clipboard')),
+                        AdwToast(title: Text(widget.labels.copiedToClipboardLabel)),
                       );
                     },
                     child: Text(
@@ -432,8 +474,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                                     ClipboardData(text: prop.value),
                                   );
                                   AdwToastOverlay.of(rowContext).addToast(
-                                    const AdwToast(
-                                      title: Text('Copied to clipboard'),
+                                    AdwToast(
+                                      title: Text(widget.labels.copiedToClipboardLabel),
                                     ),
                                   );
                                 }
@@ -474,20 +516,20 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
               children: [
                 if (widget.releaseNotes != null)
                   AdwActionRow(
-                    title: const Text("What's New"),
+                    title: Text(widget.labels.whatsNewLabel),
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
                     onPressed: () =>
-                        _pushSubpage("What's New", _buildWhatsNewPage),
+                        _pushSubpage(widget.labels.whatsNewLabel, _buildWhatsNewPage),
                   ),
                 if (_hasDetails)
                   AdwActionRow(
-                    title: const Text('Details'),
+                    title: Text(widget.labels.detailsLabel),
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage('Details', _buildDetailsPage),
+                    onPressed: () => _pushSubpage(widget.labels.detailsLabel, _buildDetailsPage),
                   ),
               ],
             ),
@@ -499,7 +541,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
               children: [
                 if (widget.supportUrl != null)
                   AdwActionRow(
-                    title: const Text('Support Questions'),
+                    title: Text(widget.labels.supportQuestionsLabel),
                     trailing: _ExternalLinkIcon(
                       color: theme.colors.windowForeground,
                     ),
@@ -509,7 +551,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                   ),
                 if (widget.issueUrl != null)
                   AdwActionRow(
-                    title: const Text('Report an Issue'),
+                    title: Text(widget.labels.reportIssueLabel),
                     trailing: _ExternalLinkIcon(
                       color: theme.colors.windowForeground,
                     ),
@@ -527,23 +569,23 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
               children: [
                 if (_hasCredits)
                   AdwActionRow(
-                    title: const Text('Credits'),
+                    title: Text(widget.labels.creditsLabel),
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage('Credits', _buildCreditsPage),
+                    onPressed: () => _pushSubpage(widget.labels.creditsLabel, _buildCreditsPage),
                   ),
                 if (_hasLegal)
                   AdwActionRow(
-                    title: const Text('Legal'),
+                    title: Text(widget.labels.legalLabel),
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage('Legal', _buildLegalPage),
+                    onPressed: () => _pushSubpage(widget.labels.legalLabel, _buildLegalPage),
                   ),
                 if (_hasAcknowledgements)
                   AdwActionRow(
-                    title: const Text('Acknowledgements'),
+                    title: Text(widget.labels.acknowledgementsLabel),
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
@@ -563,7 +605,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                 widget.otherAppsTitle ??
                     (widget.developerName != null
                         ? 'Other Apps by ${widget.developerName}'
-                        : 'Other Apps'),
+                        : widget.labels.otherAppsLabel),
               ),
               children: [
                 for (final app in widget.otherApps)
@@ -607,7 +649,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
               children: [
                 if (widget.website != null)
                   AdwActionRow(
-                    title: const Text('Website'),
+                    title: Text(widget.labels.websiteLabel),
                     trailing: _ExternalLinkIcon(
                       color: theme.colors.windowForeground,
                     ),
@@ -770,7 +812,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
           if (widget.developers.isNotEmpty) ...[
             AdwPreferencesGroup(
               margin: EdgeInsets.zero,
-              title: const Text('Developed by'),
+              title: Text(widget.labels.developedByLabel),
               children: [
                 for (final dev in widget.developers)
                   _buildPersonRow(theme, dev),
@@ -781,7 +823,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
           if (widget.artists.isNotEmpty) ...[
             AdwPreferencesGroup(
               margin: EdgeInsets.zero,
-              title: const Text('Artwork by'),
+              title: Text(widget.labels.artworkByLabel),
               children: [
                 for (final artist in widget.artists)
                   _buildPersonRow(theme, artist),
@@ -792,7 +834,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
           if (widget.translatorCredits != null) ...[
             AdwPreferencesGroup(
               margin: EdgeInsets.zero,
-              title: const Text('Translated by'),
+              title: Text(widget.labels.translatedByLabel),
               children: [
                 AdwActionRow(title: Text(widget.translatorCredits!)),
               ],
@@ -916,9 +958,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     TextSpan(
                       style: bodyStyle,
                       children: [
-                        const TextSpan(
-                          text:
-                              'This application comes with absolutely no warranty. See the ',
+                        TextSpan(
+                          text: widget.labels.legalNoWarrantyPrefix,
                         ),
                         _buildLinkSpan(
                           id: '__main_license__',
@@ -930,7 +971,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                           hoverColor: hoverColor,
                           setLegalState: setLegalState,
                         ),
-                        const TextSpan(text: ' for details.'),
+                        TextSpan(text: widget.labels.legalNoWarrantySuffix),
                       ],
                     ),
                   ),
@@ -1095,6 +1136,7 @@ Future<void> showAdwAboutDialog({
   List<AdwAboutSubpage> subpages = const [],
   double contentWidth = 360.0,
   double? contentHeight,
+  AdwAboutDialogLabels labels = const AdwAboutDialogLabels(),
 }) {
   return showAdwDialog<void>(
     context: context,
@@ -1118,6 +1160,7 @@ Future<void> showAdwAboutDialog({
       legalSections: legalSections,
       acknowledgements: acknowledgements,
       otherApps: otherApps,
+      labels: labels,
       otherAppsTitle: otherAppsTitle,
       onOpenUrl: onOpenUrl,
       sections: sections,

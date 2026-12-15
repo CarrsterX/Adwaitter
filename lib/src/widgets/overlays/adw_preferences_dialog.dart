@@ -839,6 +839,7 @@ Future<T?> showAdwPreferencesDialog<T>({
   double contentWidth = 640.0,
   double contentHeight = 700.0,
   bool searchEnabled = true,
+  String searchPlaceholder = 'Search preferences',
   int initialPageIndex = 0,
 }) {
   return showAdwDialog<T>(
@@ -848,6 +849,7 @@ Future<T?> showAdwPreferencesDialog<T>({
       contentWidth: contentWidth,
       contentHeight: contentHeight,
       searchEnabled: searchEnabled,
+      searchPlaceholder: searchPlaceholder,
       initialPageIndex: initialPageIndex,
       pages: pages,
     ),
