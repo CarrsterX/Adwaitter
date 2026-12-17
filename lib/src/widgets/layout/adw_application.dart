@@ -78,6 +78,11 @@ class AdwApplication extends StatefulWidget {
   /// Optional initial GNOME accent color override.
   final AdwAccentColor? accentColor;
 
+  /// Optional high-contrast override.
+  ///
+  /// When `null` (default), follows the host system's high-contrast setting.
+  final bool? highContrast;
+
   /// Optional custom [ScrollBehavior]. Defaults to [AdwScrollBehavior].
   final ScrollBehavior? scrollBehavior;
 
@@ -119,6 +124,7 @@ class AdwApplication extends StatefulWidget {
     this.darkTheme,
     this.themeMode = AdwThemeMode.system,
     this.accentColor,
+    this.highContrast,
     this.scrollBehavior,
     this.locale,
     this.localizationsDelegates,
@@ -349,13 +355,15 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
                 ));
         final androidContrast = AdwDesktopSettings.contrastLevel.value;
         final androidHighText = AdwDesktopSettings.highTextContrast.value;
-        final effectiveContrast = AdwStyleManager.instance.highContrast
-            ? 1.0
-            : androidContrast;
-        final defaultTheme = (effectiveContrast >= 0.25 || androidHighText)
+        final effectiveContrast = widget.highContrast != null
+            ? (widget.highContrast! ? 1.0 : 0.0)
+            : (AdwStyleManager.instance.highContrast ? 1.0 : androidContrast);
+        final effectiveHighText =
+            widget.highContrast == false ? false : androidHighText;
+        final defaultTheme = (effectiveContrast >= 0.25 || effectiveHighText)
             ? baseTheme.withHighContrast(
                 level: effectiveContrast,
-                highTextContrast: androidHighText,
+                highTextContrast: effectiveHighText,
               )
             : baseTheme;
         _syncNativeWindowBackground(defaultTheme.colors.windowBackground);

@@ -92,7 +92,9 @@ class _AdwProgressBarState extends State<AdwProgressBar>
         widget.isOsd ? BorderRadius.zero : BorderRadius.circular(99.0);
     final effectiveTrack = widget.trackColor ??
         theme.colors.windowForeground.withValues(
-          alpha: widget.isOsd ? 0.12 : 0.15,
+          alpha: theme.colors.isHighContrast
+              ? (widget.isOsd ? 0.28 : 0.32)
+              : (widget.isOsd ? 0.12 : 0.15),
         );
     final effectiveFill = widget.color ?? theme.colors.accentColor;
 

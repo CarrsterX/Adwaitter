@@ -181,6 +181,27 @@ class AdwNativeWindowController implements AdwWindowController {
     } catch (_) {}
   }
 
+  /// Returns the `(x, y)` origin of the `FlView` inside its host `GtkWindow`
+  /// (i.e. the GTK3 CSD decoration/shadow margin on floating Linux windows,
+  /// or `Offset.zero` when maximized/tiled or on other platforms).
+  static Future<Offset> getViewOrigin({int? viewId}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
+      return Offset.zero;
+    }
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getViewOrigin',
+        viewId != null ? <String, Object>{'viewId': viewId} : null,
+      );
+      if (result == null) return Offset.zero;
+      final x = (result['x'] as num?)?.toDouble() ?? 0.0;
+      final y = (result['y'] as num?)?.toDouble() ?? 0.0;
+      return Offset(x, y);
+    } catch (_) {
+      return Offset.zero;
+    }
+  }
+
   static void _ensureChannelHandler() {
     if (kIsWeb || _handlerRegistered) return;
     _handlerRegistered = true;

@@ -11,6 +11,7 @@ import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../layout/adw_sub_window.dart';
+import '../layout/adw_window.dart';
 import '../layout/adw_sub_window_platform_stub.dart'
     if (dart.library.io) '../layout/adw_sub_window_platform_io.dart'
     as sub_window_platform;
@@ -232,6 +233,7 @@ AdwPopoverHandle showAdwPopover({
           sub_window_platform.configureLinuxPopupWindow(popupController);
 
           final linuxPlacement = _AdwPopoverPlacement();
+          Offset parentViewOrigin = Offset.zero;
           void syncLinuxPlacement() {
             if (!handle.isOpen) return;
             final Offset offsetFromParent = popupController.offsetFromParent;
@@ -239,8 +241,10 @@ AdwPopoverHandle showAdwPopover({
                 safeAnchorRect.topLeft != Offset.zero) {
               return;
             }
-            final double popupLeft = offsetFromParent.dx + shadowInsets.left;
-            final double popupTop = offsetFromParent.dy + shadowInsets.top;
+            final double popupLeft =
+                (offsetFromParent.dx - parentViewOrigin.dx) + shadowInsets.left;
+            final double popupTop =
+                (offsetFromParent.dy - parentViewOrigin.dy) + shadowInsets.top;
             final double nextArrowX = safeAnchorRect.center.dx - popupLeft;
             if (linuxPlacement.arrowCenterX != nextArrowX) {
               linuxPlacement.arrowCenterX = nextArrowX;
@@ -257,6 +261,16 @@ AdwPopoverHandle showAdwPopover({
               linuxPlacement.updateArrowSide(null);
             }
           }
+
+          AdwNativeWindowController.getViewOrigin(
+            viewId: parentController.rootView.viewId,
+          ).then((origin) {
+            if (!handle.isOpen) return;
+            if (origin != parentViewOrigin) {
+              parentViewOrigin = origin;
+              syncLinuxPlacement();
+            }
+          });
 
           popupController.addListener(syncLinuxPlacement);
           handle._onDisposePlacement = () {
@@ -995,6 +1009,8 @@ class AdwPopoverMenuItem extends StatefulWidget {
   final Widget? leading;
   final Widget? trailing;
   final bool isHighlighted;
+  final bool enabled;
+  final bool? checked;
   final ValueChanged<bool>? onHoverChanged;
 
   const AdwPopoverMenuItem({
@@ -1004,6 +1020,8 @@ class AdwPopoverMenuItem extends StatefulWidget {
     this.leading,
     this.trailing,
     this.isHighlighted = false,
+    this.enabled = true,
+    this.checked,
     this.onHoverChanged,
   });
 
@@ -1021,7 +1039,7 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final menuScope = _AdwPopoverMenuScope.maybeOf(context);
-    final isEnabled = widget.onTap != null;
+    final isEnabled = widget.enabled && widget.onTap != null;
     final isHighlighted = widget.isHighlighted;
     final hoverFill = theme.colors.popoverItemHoverColor;
 
@@ -1080,7 +1098,7 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
           onTapUp: isEnabled ? (_) => setState(() => _isPressed = false) : null,
           onTapCancel:
               isEnabled ? () => setState(() => _isPressed = false) : null,
-          onTap: widget.onTap,
+          onTap: isEnabled ? widget.onTap : null,
           child: AnimatedContainer(
             duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
             curve: AdwCurves.standard,

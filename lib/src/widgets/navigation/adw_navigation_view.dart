@@ -324,21 +324,29 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
         : <AdwNavigationPage>[widget.initialPage];
 
     return ClipRect(
-      child: Navigator(
-        key: _controller._navigatorKey,
-        observers: [_observer],
-        onGenerateInitialRoutes: (navigator, initialRoute) {
-          return <Route<dynamic>>[
-            for (int i = 0; i < effectiveInitialPages.length; i++)
-              _buildPageRoute(
-                effectiveInitialPages[i],
-                isRoot: i == 0,
-              ),
-          ];
+      child: PopScope(
+        canPop: !_controller.canPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _controller.pop();
+          }
         },
-        onGenerateRoute: (settings) {
-          return _buildPageRoute(widget.initialPage, isRoot: true);
-        },
+        child: Navigator(
+          key: _controller._navigatorKey,
+          observers: [_observer],
+          onGenerateInitialRoutes: (navigator, initialRoute) {
+            return <Route<dynamic>>[
+              for (int i = 0; i < effectiveInitialPages.length; i++)
+                _buildPageRoute(
+                  effectiveInitialPages[i],
+                  isRoot: i == 0,
+                ),
+            ];
+          },
+          onGenerateRoute: (settings) {
+            return _buildPageRoute(widget.initialPage, isRoot: true);
+          },
+        ),
       ),
     );
   }

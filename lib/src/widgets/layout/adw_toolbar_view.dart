@@ -12,6 +12,7 @@ import '../navigation/adw_tab_view.dart';
 import '../navigation/adw_view_switcher.dart';
 import '../overlays/adw_bottom_sheet.dart';
 import '../overlays/adw_dialog.dart';
+import '../display/adw_progress_bar.dart';
 import 'adw_header_bar.dart';
 import 'adw_window.dart';
 
@@ -84,6 +85,17 @@ class AdwToolbarView extends StatefulWidget {
   /// should scroll edge-to-edge behind a transparent system navigation bar.
   final bool bottomSafeArea;
 
+  /// Whether to display a slim `.osd` [AdwProgressBar] along the top edge of
+  /// [content] (e.g. for page loading states).
+  ///
+  /// When [progress] is non-null, displays determinate progress; otherwise
+  /// displays an indeterminate pulsing bar when [loading] is `true`.
+  final bool loading;
+
+  /// Optional determinate progress fraction in `0.0..1.0` for the `.osd`
+  /// [AdwProgressBar] along the top edge of [content].
+  final double? progress;
+
   /// Creates a Libadwaita toolbar-and-content view.
   const AdwToolbarView({
     super.key,
@@ -97,6 +109,8 @@ class AdwToolbarView extends StatefulWidget {
     this.topSafeArea = true,
     this.bottomSafeArea = true,
     this.bottomBarBackgroundColor,
+    this.loading = false,
+    this.progress,
   });
 
   /// Optional background color extended behind the system bottom navigation bar
@@ -207,6 +221,18 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            ),
+          if (widget.loading || widget.progress != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: AdwProgressBar(
+                  value: widget.progress,
+                  isOsd: true,
                 ),
               ),
             ),
