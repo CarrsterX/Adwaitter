@@ -539,14 +539,14 @@ void main() {
           ),
         );
 
-    // Android: tap triggers native performSwitchHaptic with target checked state.
+    // Android: tap triggers lightImpact haptic via Flutter's HapticFeedback.
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await tester.pumpWidget(buildSwitch());
     await tester.pumpAndSettle();
     await tester.tap(find.byType(AdwSwitch));
     await tester.pumpAndSettle();
-    expect(androidChannelCalls, [true]);
+    expect(hapticCalls, ['HapticFeedbackType.lightImpact']);
 
     // iOS: tap triggers lightImpact haptic.
     hapticCalls.clear();

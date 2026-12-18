@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart' show HapticFeedback, MethodChannel;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_colors.dart';
@@ -57,17 +57,9 @@ class _AdwSwitchState extends State<AdwSwitch> {
 
   bool get _isEnabled => widget.onChanged != null;
 
-  static const MethodChannel _styleChannel = MethodChannel('libadwaitter/style');
-
   void _triggerHapticLock(bool targetChecked) {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      _styleChannel.invokeMethod<void>(
-        'performSwitchHaptic',
-        <String, Object>{'checked': targetChecked},
-      ).catchError((_) {
-        HapticFeedback.lightImpact();
-      });
-    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
       HapticFeedback.lightImpact();
     }
   }

@@ -1804,8 +1804,18 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
 
-    return LayoutBuilder(
-      key: _overviewKey,
+    return PopScope(
+      canPop: !widget.open,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && widget.open) {
+          _searchActive = false;
+          _searchQuery = '';
+          _searchController.clear();
+          widget.onOpenChanged(false);
+        }
+      },
+      child: LayoutBuilder(
+        key: _overviewKey,
       builder: (context, viewportConstraints) {
         final fullRect = Rect.fromLTWH(
           0,
@@ -2511,6 +2521,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
           },
         );
       },
+    ),
     );
   }
 }

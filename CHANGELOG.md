@@ -1,3 +1,11 @@
+## 1.0.0-alpha.25
+
+- Wrapped `AdwNavigationView` and `AdwTabOverview` with `PopScope` so the Android system back button respects view/grid hierarchy before closing routes.
+- Clamped `AdwPopover` overlay positioning and sizing within `MediaQuery.viewPaddingOf(context)` safe bounds on Android (portrait and landscape).
+- Compensated Linux GTK3 CSD `FlView` origin offset in `AdwPopover` arrow alignment via `AdwNativeWindowController.getViewOrigin`.
+- Moved `AdwSwitch` Android haptics to pure Dart `HapticFeedback.lightImpact()` and upgraded `AdwItemView` touch hold-to-drag haptic to `mediumImpact()`.
+- Added optional `highContrast` override on `AdwApplication`, high-contrast track styling on `AdwProgressBar`, `.osd` `loading`/`progress` slot on `AdwToolbarView`, and `enabled`/`checked` on `AdwPopoverMenuItem`.
+
 ## 1.0.0-alpha.24
 
 - Fixed Android release navigation freeze caused by duplicate `GlobalKey` in `AdwNavigationSplitView`.

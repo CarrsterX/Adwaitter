@@ -1123,7 +1123,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                             });
                                             _focusedKey =
                                                 widget.itemKey(holdItem);
-                                            HapticFeedback.selectionClick();
+                                            HapticFeedback.mediumImpact();
                                             return;
                                           }
                                           setState(() {

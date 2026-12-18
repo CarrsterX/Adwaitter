@@ -544,6 +544,7 @@ class _AdwOverlayPopoverPositioner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final EdgeInsets safePadding = MediaQuery.viewPaddingOf(context);
     return CustomSingleChildLayout(
       delegate: _OverlayPopoverLayoutDelegate(
         anchorRect: anchorRect,
@@ -551,6 +552,7 @@ class _AdwOverlayPopoverPositioner extends StatelessWidget {
         childAnchor: childAnchor,
         offset: offset,
         bottomInset: bottomInset,
+        safePadding: safePadding,
         placement: placement,
       ),
       child: child,
@@ -564,6 +566,7 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
   final AdwPopoverAnchor childAnchor;
   final Offset offset;
   final double bottomInset;
+  final EdgeInsets safePadding;
   final _AdwPopoverPlacement? placement;
 
   _OverlayPopoverLayoutDelegate({
@@ -572,14 +575,22 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
     required this.childAnchor,
     required this.offset,
     this.bottomInset = 0.0,
+    this.safePadding = EdgeInsets.zero,
     this.placement,
   });
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final double effectiveBottom = math.max(safePadding.bottom, bottomInset);
     return BoxConstraints(
-      maxWidth: math.max(0.0, constraints.maxWidth - 16),
-      maxHeight: math.max(0.0, constraints.maxHeight - bottomInset - 16),
+      maxWidth: math.max(
+        0.0,
+        constraints.maxWidth - safePadding.horizontal - 16,
+      ),
+      maxHeight: math.max(
+        0.0,
+        constraints.maxHeight - safePadding.top - effectiveBottom - 16,
+      ),
     );
   }
 
@@ -614,33 +625,37 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     const double margin = 8.0;
+    final double minLeft = safePadding.left + margin;
+    final double maxRight = size.width - safePadding.right - margin;
+    final double minTop = safePadding.top + margin;
+    final double effectiveBottom = math.max(safePadding.bottom, bottomInset);
+    final double maxBottom = size.height - effectiveBottom - margin;
+
     final raw = _anchorPoint(anchorRect, parentAnchor) +
         _childOffset(childSize, childAnchor) +
         offset;
 
-    final double effectiveHeight = math.max(0.0, size.height - bottomInset);
     double dx = raw.dx;
     double dy = raw.dy;
     AdwPopoverArrowSide? flippedSide;
 
-    if (dy + childSize.height > effectiveHeight - margin &&
-        anchorRect.top - childSize.height - offset.dy >= margin) {
+    if (dy + childSize.height > maxBottom &&
+        anchorRect.top - childSize.height - offset.dy >= minTop) {
       dy = anchorRect.top - childSize.height - offset.dy;
       flippedSide = AdwPopoverArrowSide.bottom;
-    } else if (dy < margin &&
-        anchorRect.bottom + childSize.height + offset.dy <=
-            effectiveHeight - margin) {
+    } else if (dy < minTop &&
+        anchorRect.bottom + childSize.height + offset.dy <= maxBottom) {
       dy = anchorRect.bottom + offset.dy;
       flippedSide = AdwPopoverArrowSide.top;
     }
 
     dx = dx.clamp(
-      margin,
-      math.max(margin, size.width - childSize.width - margin),
+      minLeft,
+      math.max(minLeft, maxRight - childSize.width),
     );
     dy = dy.clamp(
-      margin,
-      math.max(margin, effectiveHeight - childSize.height - margin),
+      minTop,
+      math.max(minTop, maxBottom - childSize.height),
     );
     if (placement != null) {
       placement!.arrowCenterX = anchorRect.center.dx - dx;
@@ -655,7 +670,8 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
         parentAnchor != oldDelegate.parentAnchor ||
         childAnchor != oldDelegate.childAnchor ||
         offset != oldDelegate.offset ||
-        bottomInset != oldDelegate.bottomInset;
+        bottomInset != oldDelegate.bottomInset ||
+        safePadding != oldDelegate.safePadding;
   }
 }
 
