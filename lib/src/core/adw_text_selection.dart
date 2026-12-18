@@ -625,12 +625,10 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
         context: context,
         anchorRect: anchorRect,
         owner: Object(),
-        parentAnchor: isTouchMode
-            ? AdwPopoverAnchor.bottom
-            : AdwPopoverAnchor.bottomLeft,
-        childAnchor: isTouchMode
-            ? AdwPopoverAnchor.top
-            : AdwPopoverAnchor.topLeft,
+        parentAnchor:
+            isTouchMode ? AdwPopoverAnchor.bottom : AdwPopoverAnchor.bottomLeft,
+        childAnchor:
+            isTouchMode ? AdwPopoverAnchor.top : AdwPopoverAnchor.topLeft,
         offset: isTouchMode ? const Offset(0, 6) : const Offset(0, 4),
         constraints: isTouchMode
             ? const BoxConstraints(
@@ -690,8 +688,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
     final extraIcons = <String, Uint8List>{};
     if (widget.onPasteRequested != null &&
         !widget.readOnly &&
-        !widget.buttonItems
-            .any((b) => b.type == ContextMenuButtonType.paste)) {
+        !widget.buttonItems.any((b) => b.type == ContextMenuButtonType.paste)) {
       try {
         final hasClipboard = await Clipboard.hasStrings();
         if (hasClipboard) {
@@ -1023,15 +1020,13 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
                                 ),
                               _AdwTouchIconButton(
                                 kind: iconItems[i].$2,
-                                nativeIconBytes:
-                                    iconItems[i].$1.type ==
-                                                ContextMenuButtonType.custom &&
-                                            iconItems[i].$2 !=
-                                                _AdwTouchIconKind.readAloud
-                                        ? nativeIcons[
-                                            (iconItems[i].$1.label ?? '')
-                                                .toLowerCase()]
-                                        : null,
+                                nativeIconBytes: iconItems[i].$1.type ==
+                                            ContextMenuButtonType.custom &&
+                                        iconItems[i].$2 !=
+                                            _AdwTouchIconKind.readAloud
+                                    ? nativeIcons[(iconItems[i].$1.label ?? '')
+                                        .toLowerCase()]
+                                    : null,
                                 semanticLabel:
                                     _labelFor(iconItems[i].$1, labels),
                                 onPressed: _wrapAction(
@@ -1163,10 +1158,26 @@ class _AdwTouchIconButton extends StatefulWidget {
 
 class _AdwTouchIconButtonState extends State<_AdwTouchIconButton> {
   static const List<double> _kMonochromeMatrix = <double>[
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0,      0,      0,      0.9, 0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.9,
+    0,
   ];
 
   bool _hovered = false;
@@ -1188,7 +1199,8 @@ class _AdwTouchIconButtonState extends State<_AdwTouchIconButton> {
       button: true,
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => AdwTextSelectionControls._markToolbarPointerDown(),
+        onPointerDown: (_) =>
+            AdwTextSelectionControls._markToolbarPointerDown(),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) {
@@ -1218,7 +1230,8 @@ class _AdwTouchIconButtonState extends State<_AdwTouchIconButton> {
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(3.5),
                       child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(_kMonochromeMatrix),
+                        colorFilter:
+                            const ColorFilter.matrix(_kMonochromeMatrix),
                         child: Image.memory(
                           widget.nativeIconBytes!,
                           width: 16,
@@ -1272,8 +1285,10 @@ class _AdwTouchSymbolicIconPainter extends CustomPainter {
       case _AdwTouchIconKind.cut:
         canvas.drawCircle(const Offset(4.5, 12.0), 2.3, stroke);
         canvas.drawCircle(const Offset(11.5, 12.0), 2.3, stroke);
-        canvas.drawLine(const Offset(6.2, 10.2), const Offset(11.8, 2.5), stroke);
-        canvas.drawLine(const Offset(9.8, 10.2), const Offset(4.2, 2.5), stroke);
+        canvas.drawLine(
+            const Offset(6.2, 10.2), const Offset(11.8, 2.5), stroke);
+        canvas.drawLine(
+            const Offset(9.8, 10.2), const Offset(4.2, 2.5), stroke);
       case _AdwTouchIconKind.copy:
         canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -1330,17 +1345,24 @@ class _AdwTouchSymbolicIconPainter extends CustomPainter {
         canvas.drawCircle(const Offset(3.5, 8.0), 2.0, fill);
         canvas.drawCircle(const Offset(12.2, 3.5), 2.0, fill);
         canvas.drawCircle(const Offset(12.2, 12.5), 2.0, fill);
-        canvas.drawLine(const Offset(5.0, 7.2), const Offset(10.6, 4.3), stroke);
-        canvas.drawLine(const Offset(5.0, 8.8), const Offset(10.6, 11.7), stroke);
+        canvas.drawLine(
+            const Offset(5.0, 7.2), const Offset(10.6, 4.3), stroke);
+        canvas.drawLine(
+            const Offset(5.0, 8.8), const Offset(10.6, 11.7), stroke);
       case _AdwTouchIconKind.translate:
         // Stylized 'A' + globe/script strokes for Translate.
         canvas.drawLine(const Offset(2.0, 4.0), const Offset(8.5, 4.0), stroke);
         canvas.drawLine(const Offset(5.2, 2.2), const Offset(5.2, 4.0), stroke);
-        canvas.drawLine(const Offset(7.2, 4.0), const Offset(3.2, 10.5), stroke);
-        canvas.drawLine(const Offset(3.5, 6.2), const Offset(7.5, 10.2), stroke);
-        canvas.drawLine(const Offset(8.8, 13.5), const Offset(11.3, 7.0), stroke);
-        canvas.drawLine(const Offset(13.8, 13.5), const Offset(11.3, 7.0), stroke);
-        canvas.drawLine(const Offset(9.7, 11.5), const Offset(12.9, 11.5), stroke);
+        canvas.drawLine(
+            const Offset(7.2, 4.0), const Offset(3.2, 10.5), stroke);
+        canvas.drawLine(
+            const Offset(3.5, 6.2), const Offset(7.5, 10.2), stroke);
+        canvas.drawLine(
+            const Offset(8.8, 13.5), const Offset(11.3, 7.0), stroke);
+        canvas.drawLine(
+            const Offset(13.8, 13.5), const Offset(11.3, 7.0), stroke);
+        canvas.drawLine(
+            const Offset(9.7, 11.5), const Offset(12.9, 11.5), stroke);
       case _AdwTouchIconKind.readAloud:
         // Speaker cone + sound wave arcs.
         final speaker = Path()
@@ -1368,7 +1390,8 @@ class _AdwTouchSymbolicIconPainter extends CustomPainter {
         );
       case _AdwTouchIconKind.search:
         canvas.drawCircle(const Offset(7.0, 7.0), 4.5, stroke);
-        canvas.drawLine(const Offset(10.4, 10.4), const Offset(14.0, 14.0), stroke);
+        canvas.drawLine(
+            const Offset(10.4, 10.4), const Offset(14.0, 14.0), stroke);
       case _AdwTouchIconKind.externalAction:
         canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -1377,9 +1400,12 @@ class _AdwTouchSymbolicIconPainter extends CustomPainter {
           ),
           stroke,
         );
-        canvas.drawLine(const Offset(7.8, 8.2), const Offset(13.5, 2.5), stroke);
-        canvas.drawLine(const Offset(9.8, 2.5), const Offset(13.5, 2.5), stroke);
-        canvas.drawLine(const Offset(13.5, 2.5), const Offset(13.5, 6.2), stroke);
+        canvas.drawLine(
+            const Offset(7.8, 8.2), const Offset(13.5, 2.5), stroke);
+        canvas.drawLine(
+            const Offset(9.8, 2.5), const Offset(13.5, 2.5), stroke);
+        canvas.drawLine(
+            const Offset(13.5, 2.5), const Offset(13.5, 6.2), stroke);
     }
   }
 
@@ -1503,12 +1529,10 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         !sel.isCollapsed &&
         sel.end > lineStart &&
         sel.start < lineEnd;
-    final selStartInLine = hasSel
-        ? (sel.start.clamp(lineStart, lineEnd) - lineStart)
-        : 0;
-    final selEndInLine = hasSel
-        ? (sel.end.clamp(lineStart, lineEnd) - lineStart)
-        : 0;
+    final selStartInLine =
+        hasSel ? (sel.start.clamp(lineStart, lineEnd) - lineStart) : 0;
+    final selEndInLine =
+        hasSel ? (sel.end.clamp(lineStart, lineEnd) - lineStart) : 0;
     return (
       lineText: lineText,
       activeInLine: activeInLine,
@@ -1540,8 +1564,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
     );
     final slice = _sliceActiveLine(displayText, activeOffset, sel);
     final textColor = (w.style.color ?? const Color(0xFFFFFFFF)).toARGB32();
-    final selColor =
-        (w.selectionColor ?? const Color(0x4D3584E4)).toARGB32();
+    final selColor = (w.selectionColor ?? const Color(0x4D3584E4)).toARGB32();
     final cursorColor = w.cursorColor.toARGB32();
 
     AdwTextSelectionControls._textActionsChannel
@@ -1591,10 +1614,12 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         isAndroidSideMagnifier ? 44.0 : _AdwTextMagnifier._kLensHeight;
     final double padding =
         isAndroidSideMagnifier ? 6.0 : _AdwTextMagnifier._kPadding;
-    final double totalWidth =
-        isAndroidSideMagnifier ? lensWidth + padding * 2 + arrowH : _AdwTextMagnifier._kTotalWidth;
-    final double totalHeight =
-        isAndroidSideMagnifier ? lensHeight + padding * 2 : _AdwTextMagnifier._kTotalHeight;
+    final double totalWidth = isAndroidSideMagnifier
+        ? lensWidth + padding * 2 + arrowH
+        : _AdwTextMagnifier._kTotalWidth;
+    final double totalHeight = isAndroidSideMagnifier
+        ? lensHeight + padding * 2
+        : _AdwTextMagnifier._kTotalHeight;
     const outerRadius = _AdwTextMagnifier._kOuterRadius;
     const arrowWidth = _AdwTextMagnifier._kArrowWidth;
     const scale = _AdwTextMagnifier._kScale;
@@ -1680,7 +1705,8 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
           left = desiredLeft
               .clamp(
                 edgeMargin,
-                math.max(edgeMargin, screenSize.width - totalWidth - edgeMargin),
+                math.max(
+                    edgeMargin, screenSize.width - totalWidth - edgeMargin),
               )
               .toDouble();
         } else {
@@ -1767,28 +1793,29 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         );
         final focalOffset = Offset(targetX, targetY) - lensCenterGlobal;
 
-        final Widget lensContent = editableState != null && editableState.mounted
-            ? CustomPaint(
-                size: Size(lensWidth, lensHeight),
-                painter: _AdwVectorTextMagnifierPainter(
-                  editableState: editableState,
-                  textDirection: Directionality.of(context),
-                  backgroundColor: lensBg,
-                  scale: scale,
-                  activeOffset: _activeCaretOffset(
-                    editableState,
-                    targetX,
-                    targetY,
-                    editableState.textEditingValue.text.length,
-                  ),
-                ),
-              )
-            : RawMagnifier(
-                size: Size(lensWidth, lensHeight),
-                magnificationScale: scale,
-                focalPointOffset: focalOffset,
-                decoration: const MagnifierDecoration(),
-              );
+        final Widget lensContent =
+            editableState != null && editableState.mounted
+                ? CustomPaint(
+                    size: Size(lensWidth, lensHeight),
+                    painter: _AdwVectorTextMagnifierPainter(
+                      editableState: editableState,
+                      textDirection: Directionality.of(context),
+                      backgroundColor: lensBg,
+                      scale: scale,
+                      activeOffset: _activeCaretOffset(
+                        editableState,
+                        targetX,
+                        targetY,
+                        editableState.textEditingValue.text.length,
+                      ),
+                    ),
+                  )
+                : RawMagnifier(
+                    size: Size(lensWidth, lensHeight),
+                    magnificationScale: scale,
+                    focalPointOffset: focalOffset,
+                    decoration: const MagnifierDecoration(),
+                  );
 
         return Positioned(
           key: AdwTextSelectionControls.magnifierKey,
@@ -1965,16 +1992,20 @@ class _AdwMagnifierFramePainter extends CustomPainter {
     const double outerR = _AdwTextMagnifier._kOuterRadius;
     const double lensR = _AdwTextMagnifier._kLensRadius;
 
-    final double bodyLeft = arrowSide == _MagnifierArrowSide.left ? arrowH : 0.0;
-    final double bodyRight =
-        arrowSide == _MagnifierArrowSide.right ? size.width - arrowH : size.width;
+    final double bodyLeft =
+        arrowSide == _MagnifierArrowSide.left ? arrowH : 0.0;
+    final double bodyRight = arrowSide == _MagnifierArrowSide.right
+        ? size.width - arrowH
+        : size.width;
     final double bodyTop = arrowSide == _MagnifierArrowSide.top ? arrowH : 0.0;
-    final double bodyBottom =
-        arrowSide == _MagnifierArrowSide.bottom ? size.height - arrowH : size.height;
+    final double bodyBottom = arrowSide == _MagnifierArrowSide.bottom
+        ? size.height - arrowH
+        : size.height;
     final outerRect = Rect.fromLTRB(bodyLeft, bodyTop, bodyRight, bodyBottom);
 
     Path outerPath = Path()
-      ..addRRect(RRect.fromRectAndRadius(outerRect, const Radius.circular(outerR)));
+      ..addRRect(
+          RRect.fromRectAndRadius(outerRect, const Radius.circular(outerR)));
 
     final halfW = arrowW / 2;
     switch (arrowSide) {
@@ -2009,10 +2040,12 @@ class _AdwMagnifierFramePainter extends CustomPainter {
     }
 
     final holePath = Path()
-      ..addRRect(RRect.fromRectAndRadius(lensRect, const Radius.circular(lensR)));
+      ..addRRect(
+          RRect.fromRectAndRadius(lensRect, const Radius.circular(lensR)));
 
     // Punched-out OSD frame (outer popover minus lens hole).
-    final framePath = Path.combine(PathOperation.difference, outerPath, holePath);
+    final framePath =
+        Path.combine(PathOperation.difference, outerPath, holePath);
 
     canvas.drawPath(
       framePath,
@@ -2268,7 +2301,8 @@ class _AdwEditableTextState extends State<AdwEditableText>
     super.initState();
     _selectionGestureDetectorBuilder =
         _AdwSelectionGestureDetectorBuilder(delegate: this);
-    _magnifierConfiguration = AdwTextSelectionControls.magnifierConfigurationFor(
+    _magnifierConfiguration =
+        AdwTextSelectionControls.magnifierConfigurationFor(
       () => mounted ? AdwInputBounds.resolveBounds(context) : null,
       resolveEditableText: () => editableTextKey.currentState,
     );
@@ -2319,7 +2353,8 @@ class _AdwEditableTextState extends State<AdwEditableText>
   @override
   Widget build(BuildContext context) {
     final hasOverlay = Overlay.maybeOf(context) != null;
-    final bool isWindowActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
+    final bool isWindowActive =
+        AdwWindowScope.maybeOf(context)?.isActive ?? true;
     final bool effectiveCursorOpacityAnimates = widget.cursorOpacityAnimates ??
         (!kIsWeb &&
             (defaultTargetPlatform == TargetPlatform.iOS ||
@@ -2344,52 +2379,54 @@ class _AdwEditableTextState extends State<AdwEditableText>
               cursorWidth: widget.cursorWidth,
               cursorOpacityAnimates: effectiveCursorOpacityAnimates,
               showCursor: widget.showCursor && isWindowActive,
-            showSelectionHandles: _showSelectionHandles,
-            onSelectionChanged: _handleSelectionChanged,
-            onSelectionHandleTapped: _handleSelectionHandleTapped,
-            rendererIgnoresPointer: true,
-            enableInteractiveSelection: true,
-            scrollPadding: widget.scrollPadding,
-            maxLines: widget.maxLines,
-            minLines: widget.minLines,
-            expands: widget.expands,
-            scrollController: widget.scrollController,
-            scrollPhysics: widget.scrollPhysics,
-            undoController: widget.undoController,
-            autofocus: widget.autofocus,
-            selectionControls:
-                hasOverlay ? AdwTextSelectionControls.forPlatform(context) : null,
-            contextMenuBuilder: hasOverlay
-                ? (ctx, state) => AdwTextSelectionControls.contextMenuBuilder(
-                      ctx,
-                      state,
-                      isTouch: _lastPointerKind == PointerDeviceKind.touch ||
-                          _lastPointerKind == PointerDeviceKind.stylus,
-                    )
-                : null,
-          magnifierConfiguration: hasOverlay
-              ? _magnifierConfiguration
-              : TextMagnifierConfiguration.disabled,
-          obscureText: widget.obscureText,
-          readOnly: widget.readOnly,
-          textAlign: widget.textAlign,
-          keyboardType: widget.keyboardType ??
-              (widget.maxLines == 1
-                  ? TextInputType.text
-                  : TextInputType.multiline),
-          textInputAction: widget.textInputAction,
-          inputFormatters: widget.inputFormatters,
-          onEditingComplete: widget.onEditingComplete,
-          onChanged: widget.onChanged,
-          onSubmitted: widget.onSubmitted,
-          onTapOutside: widget.onTapOutside == null
-              ? null
-              : (event) {
-                  if (AdwTextSelectionControls._isRecentToolbarPointerDown) {
-                    return;
-                  }
-                  widget.onTapOutside!(event);
-                },
+              showSelectionHandles: _showSelectionHandles,
+              onSelectionChanged: _handleSelectionChanged,
+              onSelectionHandleTapped: _handleSelectionHandleTapped,
+              rendererIgnoresPointer: true,
+              enableInteractiveSelection: true,
+              scrollPadding: widget.scrollPadding,
+              maxLines: widget.maxLines,
+              minLines: widget.minLines,
+              expands: widget.expands,
+              scrollController: widget.scrollController,
+              scrollPhysics: widget.scrollPhysics,
+              undoController: widget.undoController,
+              autofocus: widget.autofocus,
+              selectionControls: hasOverlay
+                  ? AdwTextSelectionControls.forPlatform(context)
+                  : null,
+              contextMenuBuilder: hasOverlay
+                  ? (ctx, state) => AdwTextSelectionControls.contextMenuBuilder(
+                        ctx,
+                        state,
+                        isTouch: _lastPointerKind == PointerDeviceKind.touch ||
+                            _lastPointerKind == PointerDeviceKind.stylus,
+                      )
+                  : null,
+              magnifierConfiguration: hasOverlay
+                  ? _magnifierConfiguration
+                  : TextMagnifierConfiguration.disabled,
+              obscureText: widget.obscureText,
+              readOnly: widget.readOnly,
+              textAlign: widget.textAlign,
+              keyboardType: widget.keyboardType ??
+                  (widget.maxLines == 1
+                      ? TextInputType.text
+                      : TextInputType.multiline),
+              textInputAction: widget.textInputAction,
+              inputFormatters: widget.inputFormatters,
+              onEditingComplete: widget.onEditingComplete,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              onTapOutside: widget.onTapOutside == null
+                  ? null
+                  : (event) {
+                      if (AdwTextSelectionControls
+                          ._isRecentToolbarPointerDown) {
+                        return;
+                      }
+                      widget.onTapOutside!(event);
+                    },
             ),
           ),
         ),
@@ -2428,8 +2465,8 @@ class _AdwSelectionGestureDetectorBuilder
   @override
   void onSingleLongTapMoveUpdate(LongPressMoveUpdateDetails details) {
     if (!delegate.selectionEnabled) return;
-    final origin = _longPressOrigin ??
-        (details.globalPosition - details.offsetFromOrigin);
+    final origin =
+        _longPressOrigin ?? (details.globalPosition - details.offsetFromOrigin);
     renderEditable.selectPositionAt(
       from: origin,
       to: details.globalPosition,

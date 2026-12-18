@@ -188,141 +188,141 @@ AdwPopoverHandle showAdwPopover({
         (AdwSubWindowManager.instance.isRootWindowRegistered ||
             parentController.rootView.viewId != 0)) {
       try {
-          // Leave transparent padding around the popover surface so its soft
-          // drop shadow renders cleanly without clipping at the popup edges.
-          const EdgeInsets shadowInsets = EdgeInsets.fromLTRB(14, 8, 14, 18);
-          final safeAnchorRect = Rect.fromLTWH(
-            anchorRect.left,
-            anchorRect.top,
-            math.max(1.0, anchorRect.width),
-            math.max(1.0, anchorRect.height),
-          );
-          final adjustedConstraints = BoxConstraints(
-            minWidth: constraints.minWidth + shadowInsets.horizontal,
-            maxWidth: constraints.maxWidth.isFinite
-                ? constraints.maxWidth + shadowInsets.horizontal
-                : double.infinity,
-            minHeight: constraints.minHeight + shadowInsets.vertical,
-            maxHeight: constraints.maxHeight.isFinite
-                ? constraints.maxHeight + shadowInsets.vertical
-                : double.infinity,
-          );
+        // Leave transparent padding around the popover surface so its soft
+        // drop shadow renders cleanly without clipping at the popup edges.
+        const EdgeInsets shadowInsets = EdgeInsets.fromLTRB(14, 8, 14, 18);
+        final safeAnchorRect = Rect.fromLTWH(
+          anchorRect.left,
+          anchorRect.top,
+          math.max(1.0, anchorRect.width),
+          math.max(1.0, anchorRect.height),
+        );
+        final adjustedConstraints = BoxConstraints(
+          minWidth: constraints.minWidth + shadowInsets.horizontal,
+          maxWidth: constraints.maxWidth.isFinite
+              ? constraints.maxWidth + shadowInsets.horizontal
+              : double.infinity,
+          minHeight: constraints.minHeight + shadowInsets.vertical,
+          maxHeight: constraints.maxHeight.isFinite
+              ? constraints.maxHeight + shadowInsets.vertical
+              : double.infinity,
+        );
 
-          final positioner = WindowPositioner(
-            parentAnchor: _toWindowPositionerAnchor(parentAnchor),
-            childAnchor: _toWindowPositionerAnchor(childAnchor),
-            offset: offset + _shadowAnchorOffset(childAnchor, shadowInsets),
-            constraintAdjustment: const WindowPositionerConstraintAdjustment(
-              flipX: true,
-              flipY: true,
-              slideX: true,
-              slideY: true,
-            ),
-          );
+        final positioner = WindowPositioner(
+          parentAnchor: _toWindowPositionerAnchor(parentAnchor),
+          childAnchor: _toWindowPositionerAnchor(childAnchor),
+          offset: offset + _shadowAnchorOffset(childAnchor, shadowInsets),
+          constraintAdjustment: const WindowPositionerConstraintAdjustment(
+            flipX: true,
+            flipY: true,
+            slideX: true,
+            slideY: true,
+          ),
+        );
 
-          final popupController = PopupWindowController(
-            parent: parentController,
-            anchorRect: safeAnchorRect,
-            positioner: positioner,
-            constraints: adjustedConstraints,
-            delegate: _AdwPopupWindowDelegate(
-              onDestroyedCallback: handle.dismiss,
-            ),
-          );
+        final popupController = PopupWindowController(
+          parent: parentController,
+          anchorRect: safeAnchorRect,
+          positioner: positioner,
+          constraints: adjustedConstraints,
+          delegate: _AdwPopupWindowDelegate(
+            onDestroyedCallback: handle.dismiss,
+          ),
+        );
 
-          sub_window_platform.configureLinuxPopupWindow(popupController);
+        sub_window_platform.configureLinuxPopupWindow(popupController);
 
-          final linuxPlacement = _AdwPopoverPlacement();
-          Offset parentViewOrigin = Offset.zero;
-          void syncLinuxPlacement() {
-            if (!handle.isOpen) return;
-            final Offset offsetFromParent = popupController.offsetFromParent;
-            if (offsetFromParent == Offset.zero &&
-                safeAnchorRect.topLeft != Offset.zero) {
-              return;
-            }
-            final double popupLeft =
-                (offsetFromParent.dx - parentViewOrigin.dx) + shadowInsets.left;
-            final double popupTop =
-                (offsetFromParent.dy - parentViewOrigin.dy) + shadowInsets.top;
-            final double nextArrowX = safeAnchorRect.center.dx - popupLeft;
-            if (linuxPlacement.arrowCenterX != nextArrowX) {
-              linuxPlacement.arrowCenterX = nextArrowX;
-              linuxPlacement.notifyArrowRepaint();
-            }
-
-            if (parentAnchor == AdwPopoverAnchor.bottom &&
-                popupTop + 2.0 < safeAnchorRect.top) {
-              linuxPlacement.updateArrowSide(AdwPopoverArrowSide.bottom);
-            } else if (parentAnchor == AdwPopoverAnchor.top &&
-                popupTop > safeAnchorRect.bottom - 2.0) {
-              linuxPlacement.updateArrowSide(AdwPopoverArrowSide.top);
-            } else {
-              linuxPlacement.updateArrowSide(null);
-            }
+        final linuxPlacement = _AdwPopoverPlacement();
+        Offset parentViewOrigin = Offset.zero;
+        void syncLinuxPlacement() {
+          if (!handle.isOpen) return;
+          final Offset offsetFromParent = popupController.offsetFromParent;
+          if (offsetFromParent == Offset.zero &&
+              safeAnchorRect.topLeft != Offset.zero) {
+            return;
+          }
+          final double popupLeft =
+              (offsetFromParent.dx - parentViewOrigin.dx) + shadowInsets.left;
+          final double popupTop =
+              (offsetFromParent.dy - parentViewOrigin.dy) + shadowInsets.top;
+          final double nextArrowX = safeAnchorRect.center.dx - popupLeft;
+          if (linuxPlacement.arrowCenterX != nextArrowX) {
+            linuxPlacement.arrowCenterX = nextArrowX;
+            linuxPlacement.notifyArrowRepaint();
           }
 
-          AdwNativeWindowController.getViewOrigin(
-            viewId: parentController.rootView.viewId,
-          ).then((origin) {
-            if (!handle.isOpen) return;
-            if (origin != parentViewOrigin) {
-              parentViewOrigin = origin;
-              syncLinuxPlacement();
-            }
-          });
-
-          popupController.addListener(syncLinuxPlacement);
-          handle._onDisposePlacement = () {
-            popupController.removeListener(syncLinuxPlacement);
-            linuxPlacement.dispose();
-          };
-
-          final entry = AdwPopupWindowEntry(
-            controller: popupController,
-            onDismiss: handle.dismiss,
-            child: _AdwPopoverPlacementScope(
-              placement: linuxPlacement,
-              child: Padding(
-                padding: shadowInsets,
-                child: ConstrainedBox(
-                  constraints: constraints,
-                  child: Builder(
-                    builder: (popupContext) => builder(popupContext, handle),
-                  ),
-                ),
-              ),
-            ),
-          );
-
-          handle._popupController = popupController;
-          handle._popupEntry = entry;
-          AdwSubWindowManager.instance.registerPopup(entry);
-
-          final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
-          if (rootOverlay != null) {
-            final barrier = OverlayEntry(
-              builder: (_) => Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) => handle.dismiss(),
-                onPointerSignal: (_) {},
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: handle.dismiss,
-                  onVerticalDragStart: (_) {},
-                  onHorizontalDragStart: (_) {},
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            );
-            handle._barrierEntry = barrier;
-            rootOverlay.insert(barrier);
+          if (parentAnchor == AdwPopoverAnchor.bottom &&
+              popupTop + 2.0 < safeAnchorRect.top) {
+            linuxPlacement.updateArrowSide(AdwPopoverArrowSide.bottom);
+          } else if (parentAnchor == AdwPopoverAnchor.top &&
+              popupTop > safeAnchorRect.bottom - 2.0) {
+            linuxPlacement.updateArrowSide(AdwPopoverArrowSide.top);
+          } else {
+            linuxPlacement.updateArrowSide(null);
           }
-
-          return handle;
-        } catch (_) {
-          // Fall through to in-window OverlayEntry fallback.
         }
+
+        AdwNativeWindowController.getViewOrigin(
+          viewId: parentController.rootView.viewId,
+        ).then((origin) {
+          if (!handle.isOpen) return;
+          if (origin != parentViewOrigin) {
+            parentViewOrigin = origin;
+            syncLinuxPlacement();
+          }
+        });
+
+        popupController.addListener(syncLinuxPlacement);
+        handle._onDisposePlacement = () {
+          popupController.removeListener(syncLinuxPlacement);
+          linuxPlacement.dispose();
+        };
+
+        final entry = AdwPopupWindowEntry(
+          controller: popupController,
+          onDismiss: handle.dismiss,
+          child: _AdwPopoverPlacementScope(
+            placement: linuxPlacement,
+            child: Padding(
+              padding: shadowInsets,
+              child: ConstrainedBox(
+                constraints: constraints,
+                child: Builder(
+                  builder: (popupContext) => builder(popupContext, handle),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        handle._popupController = popupController;
+        handle._popupEntry = entry;
+        AdwSubWindowManager.instance.registerPopup(entry);
+
+        final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
+        if (rootOverlay != null) {
+          final barrier = OverlayEntry(
+            builder: (_) => Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => handle.dismiss(),
+              onPointerSignal: (_) {},
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: handle.dismiss,
+                onVerticalDragStart: (_) {},
+                onHorizontalDragStart: (_) {},
+                child: const SizedBox.expand(),
+              ),
+            ),
+          );
+          handle._barrierEntry = barrier;
+          rootOverlay.insert(barrier);
+        }
+
+        return handle;
+      } catch (_) {
+        // Fall through to in-window OverlayEntry fallback.
+      }
     }
   }
 

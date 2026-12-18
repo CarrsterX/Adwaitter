@@ -193,8 +193,7 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
 
   @override
   bool canTransitionTo(TransitionRoute<dynamic> nextRoute) {
-    return nextRoute is AdwNavigationPageRoute ||
-        nextRoute is PageRoute;
+    return nextRoute is AdwNavigationPageRoute || nextRoute is PageRoute;
   }
 
   @override
@@ -490,8 +489,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     final double normalizedVelocity = viewportWidth > 0
         ? -(velocityPxPerSec / viewportWidth).clamp(-3.5, 3.5)
         : 0.0;
-    final bool shouldPop =
-        velocityPxPerSec > 420.0 ||
+    final bool shouldPop = velocityPxPerSec > 420.0 ||
         (velocityPxPerSec > -200.0 && controller.value < 0.50);
 
     if (shouldPop) {
@@ -688,8 +686,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     _trackpadActive = false;
     final double effectiveDistance =
         math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
-    final double velocityDx =
-        tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    final double velocityDx = tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
     _endGesture(velocityDx, effectiveDistance);
   }
 
@@ -738,8 +735,8 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
       }
     }
 
-    final double scaledDx =
-        (dx * _webScrollSensitivity).clamp(-_webScrollMaxStep, _webScrollMaxStep);
+    final double scaledDx = (dx * _webScrollSensitivity)
+        .clamp(-_webScrollMaxStep, _webScrollMaxStep);
     _webScrollTotalDx += scaledDx;
     _webScrollVelocityTracker?.addPosition(
       event.timeStamp,
@@ -766,8 +763,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     _webScrollActive = false;
     final double effectiveDistance =
         math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
-    final double velocityDx =
-        tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    final double velocityDx = tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
     _endGesture(velocityDx, effectiveDistance);
   }
 
@@ -795,8 +791,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
           allowTrackpadSwipe ? _handlePointerPanZoomStart : null,
       onPointerPanZoomUpdate:
           allowTrackpadSwipe ? _handlePointerPanZoomUpdate : null,
-      onPointerPanZoomEnd:
-          allowTrackpadSwipe ? _handlePointerPanZoomEnd : null,
+      onPointerPanZoomEnd: allowTrackpadSwipe ? _handlePointerPanZoomEnd : null,
       child: RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         gestures: !allowWindowSwipe
@@ -921,4 +916,3 @@ class _AdwSwipeBackGestureRecognizer extends HorizontalDragGestureRecognizer {
     super.didStopTrackingLastPointer(pointer);
   }
 }
-

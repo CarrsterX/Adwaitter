@@ -114,9 +114,8 @@ class AdwCarouselIndicatorLines extends StatelessWidget {
               onTap(index);
             },
       child: MouseRegion(
-        cursor: onTap != null
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
+        cursor:
+            onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
         child: CustomPaint(
           size: Size(width, height),
           painter: _LinesIndicatorPainter(

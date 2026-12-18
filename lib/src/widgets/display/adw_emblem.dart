@@ -40,9 +40,8 @@ class AdwEmblem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final effectiveColor = color ??
-        IconTheme.of(context).color ??
-        theme.colors.statusIconColor;
+    final effectiveColor =
+        color ?? IconTheme.of(context).color ?? theme.colors.statusIconColor;
 
     return SizedBox(
       width: size,
@@ -104,4 +103,3 @@ class _AdwEmblemPainter extends CustomPainter {
     return color != oldDelegate.color || strokeWidth != oldDelegate.strokeWidth;
   }
 }
-

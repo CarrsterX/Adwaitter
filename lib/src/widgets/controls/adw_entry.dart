@@ -174,87 +174,89 @@ class _AdwEntryState extends State<AdwEntry> {
 
     return AdwInputBounds(
       child: TextFieldTapRegion(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _focusNode.requestFocus(),
-        child: AnimatedContainer(
-        duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-        curve: AdwCurves.standard,
-        height: widget.height,
-        padding: const EdgeInsets.symmetric(horizontal: 9.0),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: widget.borderRadius ??
-              BorderRadius.circular(AdwMetrics.buttonRadius),
-          border: _focused
-              ? Border.all(
-                  color: theme.colors.isHighContrast
-                      ? theme.colors.focusBorderColor
-                      : focusColor.withValues(alpha: 0.50),
-                  width: 2.0,
-                )
-              : (theme.colors.isHighContrast
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _focusNode.requestFocus(),
+          child: AnimatedContainer(
+            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+            curve: AdwCurves.standard,
+            height: widget.height,
+            padding: const EdgeInsets.symmetric(horizontal: 9.0),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: widget.borderRadius ??
+                  BorderRadius.circular(AdwMetrics.buttonRadius),
+              border: _focused
                   ? Border.all(
-                      color: theme.colors.borderColor,
-                      width: 1.0,
+                      color: theme.colors.isHighContrast
+                          ? theme.colors.focusBorderColor
+                          : focusColor.withValues(alpha: 0.50),
+                      width: 2.0,
                     )
-                  : null),
-        ),
-        child: Row(
-          children: [
-            if (widget.prefix != null) ...[
-              IconTheme(
-                data: IconThemeData(
-                  color: currentColor.withValues(alpha: 0.70),
-                  size: 16.0,
-                ),
-                child: widget.prefix!,
-              ),
-              const SizedBox(width: 6.0),
-            ],
-            Expanded(
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  if (widget.placeholder != null && _controller.text.isEmpty)
-                    Text(
-                      widget.placeholder!,
-                      style: theme.typography.body.copyWith(
-                        color: currentColor.withValues(alpha: 0.55),
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  : (theme.colors.isHighContrast
+                      ? Border.all(
+                          color: theme.colors.borderColor,
+                          width: 1.0,
+                        )
+                      : null),
+            ),
+            child: Row(
+              children: [
+                if (widget.prefix != null) ...[
+                  IconTheme(
+                    data: IconThemeData(
+                      color: currentColor.withValues(alpha: 0.70),
+                      size: 16.0,
                     ),
-                  AdwEditableText(
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    style: theme.typography.body.copyWith(color: currentColor),
-                    cursorColor: currentColor,
-                    backgroundCursorColor: theme.colors.windowBackground,
-                    selectionColor:
-                        theme.colors.accentColor.withValues(alpha: 0.3),
-                    obscureText: widget.obscureText,
-                    readOnly: widget.readOnly,
-                    onTapOutside: (_) => _focusNode.unfocus(),
-                    onChanged: widget.onChanged,
-                    onSubmitted: widget.onSubmitted,
+                    child: widget.prefix!,
+                  ),
+                  const SizedBox(width: 6.0),
+                ],
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      if (widget.placeholder != null &&
+                          _controller.text.isEmpty)
+                        Text(
+                          widget.placeholder!,
+                          style: theme.typography.body.copyWith(
+                            color: currentColor.withValues(alpha: 0.55),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      AdwEditableText(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        style:
+                            theme.typography.body.copyWith(color: currentColor),
+                        cursorColor: currentColor,
+                        backgroundCursorColor: theme.colors.windowBackground,
+                        selectionColor:
+                            theme.colors.accentColor.withValues(alpha: 0.3),
+                        obscureText: widget.obscureText,
+                        readOnly: widget.readOnly,
+                        onTapOutside: (_) => _focusNode.unfocus(),
+                        onChanged: widget.onChanged,
+                        onSubmitted: widget.onSubmitted,
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.suffix != null) ...[
+                  const SizedBox(width: 6.0),
+                  IconTheme(
+                    data: IconThemeData(
+                      color: currentColor.withValues(alpha: 0.70),
+                      size: 16.0,
+                    ),
+                    child: widget.suffix!,
                   ),
                 ],
-              ),
+              ],
             ),
-            if (widget.suffix != null) ...[
-              const SizedBox(width: 6.0),
-              IconTheme(
-                data: IconThemeData(
-                  color: currentColor.withValues(alpha: 0.70),
-                  size: 16.0,
-                ),
-                child: widget.suffix!,
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
-      ),
       ),
     );
   }

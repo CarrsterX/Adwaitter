@@ -63,4 +63,3 @@ class AdwWindowTitle extends StatelessWidget {
     );
   }
 }
-

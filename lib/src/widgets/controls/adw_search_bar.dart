@@ -185,9 +185,7 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
     final hasText = _controller.text.isNotEmpty;
     final query = _controller.text.trim();
     final isShowingResults =
-        widget.child != null &&
-        widget.showResults &&
-        widget.revealed;
+        widget.child != null && widget.showResults && widget.revealed;
 
     final searchBar = ClipRect(
       child: AnimatedAlign(
@@ -205,112 +203,121 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
               excluding: !widget.revealed,
               child: IgnorePointer(
                 ignoring: !widget.revealed,
-            child: CallbackShortcuts(
-              bindings: {
-                if (widget.revealed && widget.onClose != null)
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      widget.onClose!,
-              },
-              child: Padding(
-                padding: widget.padding,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _focusNode.requestFocus(),
-                      child: AdwInputBounds(
-                        child: AnimatedContainer(
-                          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                        curve: AdwCurves.standard,
-                        height: 34.0,
-                        padding: const EdgeInsets.symmetric(horizontal: 10.0),
-                        decoration: BoxDecoration(
-                          color: theme.colors.windowForeground
-                              .withValues(alpha: 0.08),
-                          borderRadius:
-                              BorderRadius.circular(AdwMetrics.entryRadius),
-                          border: _focused
-                              ? Border.all(
-                                  color: theme.colors.accentColor
-                                      .withValues(alpha: 0.50),
-                                  width: 2.0,
-                                )
-                              : null,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            CustomPaint(
-                              size: const Size(14, 14),
-                              painter: _SearchBarLensPainter(
-                                color: theme.colors.secondaryForeground,
+                child: CallbackShortcuts(
+                  bindings: {
+                    if (widget.revealed && widget.onClose != null)
+                      const SingleActivator(LogicalKeyboardKey.escape):
+                          widget.onClose!,
+                  },
+                  child: Padding(
+                    padding: widget.padding,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: widget.maxWidth),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _focusNode.requestFocus(),
+                          child: AdwInputBounds(
+                            child: AnimatedContainer(
+                              duration: AdwCurves.resolve(
+                                  context, AdwCurves.shortDuration),
+                              curve: AdwCurves.standard,
+                              height: 34.0,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10.0),
+                              decoration: BoxDecoration(
+                                color: theme.colors.windowForeground
+                                    .withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(
+                                    AdwMetrics.entryRadius),
+                                border: _focused
+                                    ? Border.all(
+                                        color: theme.colors.accentColor
+                                            .withValues(alpha: 0.50),
+                                        width: 2.0,
+                                      )
+                                    : null,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Stack(
-                                alignment: Alignment.centerLeft,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  if (!hasText)
-                                    Text(
-                                      widget.placeholder,
-                                      style: theme.typography.body.copyWith(
-                                        color: theme.colors.secondaryForeground,
-                                        height: 1.0,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
+                                  CustomPaint(
+                                    size: const Size(14, 14),
+                                    painter: _SearchBarLensPainter(
+                                      color: theme.colors.secondaryForeground,
                                     ),
-                                  AdwEditableText(
-                                    controller: _controller,
-                                    focusNode: _focusNode,
-                                    onTapOutside: (_) => _focusNode.unfocus(),
-                                    style: theme.typography.body.copyWith(
-                                      height: 1.0,
-                                      leadingDistribution:
-                                          TextLeadingDistribution.even,
-                                    ),
-                                    cursorColor: theme.colors.accentColor,
-                                    backgroundCursorColor:
-                                        theme.colors.dividerColor,
-                                    selectionColor: theme.colors.accentColor
-                                        .withValues(alpha: 0.3),
-                                    onChanged: widget.onChanged,
                                   ),
-                                ],
-                              ),
-                            ),
-                            if (widget.trailing != null) ...[
-                              const SizedBox(width: 6),
-                              widget.trailing!,
-                            ],
-                            if (hasText) ...[
-                              const SizedBox(width: 6),
-                              MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    _controller.clear();
-                                    widget.onChanged?.call('');
-                                  },
-                                  child: SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: Center(
-                                      child: CustomPaint(
-                                        size: const Size(9, 9),
-                                        painter: _SearchBarClearPainter(
-                                          color:
-                                              theme.colors.secondaryForeground,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: [
+                                        if (!hasText)
+                                          Text(
+                                            widget.placeholder,
+                                            style:
+                                                theme.typography.body.copyWith(
+                                              color: theme
+                                                  .colors.secondaryForeground,
+                                              height: 1.0,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        AdwEditableText(
+                                          controller: _controller,
+                                          focusNode: _focusNode,
+                                          onTapOutside: (_) =>
+                                              _focusNode.unfocus(),
+                                          style: theme.typography.body.copyWith(
+                                            height: 1.0,
+                                            leadingDistribution:
+                                                TextLeadingDistribution.even,
+                                          ),
+                                          cursorColor: theme.colors.accentColor,
+                                          backgroundCursorColor:
+                                              theme.colors.dividerColor,
+                                          selectionColor: theme
+                                              .colors.accentColor
+                                              .withValues(alpha: 0.3),
+                                          onChanged: widget.onChanged,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (widget.trailing != null) ...[
+                                    const SizedBox(width: 6),
+                                    widget.trailing!,
+                                  ],
+                                  if (hasText) ...[
+                                    const SizedBox(width: 6),
+                                    MouseRegion(
+                                      cursor: SystemMouseCursors.click,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          _controller.clear();
+                                          widget.onChanged?.call('');
+                                        },
+                                        child: SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: Center(
+                                            child: CustomPaint(
+                                              size: const Size(9, 9),
+                                              painter: _SearchBarClearPainter(
+                                                color: theme
+                                                    .colors.secondaryForeground,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
+                                  ],
+                                ],
                               ),
-                            ],
-                          ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -321,10 +328,7 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
           ),
         ),
       ),
-    ),
-    ),
-    ),
-  );
+    );
 
     if (widget.child == null) {
       return searchBar;

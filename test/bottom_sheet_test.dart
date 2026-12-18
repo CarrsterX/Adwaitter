@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:adwaitter/adwaitter.dart';
 
 void main() {
-  testWidgets('AdwBottomSheet opens on bottomBar tap and closes via header close button',
+  testWidgets(
+      'AdwBottomSheet opens on bottomBar tap and closes via header close button',
       (tester) async {
     await tester.pumpWidget(
       AdwApplication(

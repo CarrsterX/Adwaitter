@@ -181,7 +181,8 @@ void main() {
                     anchorRect: rect,
                     parentAnchor: AdwPopoverAnchor.bottom,
                     childAnchor: AdwPopoverAnchor.top,
-                    constraints: const BoxConstraints(minWidth: 220, maxWidth: 220),
+                    constraints:
+                        const BoxConstraints(minWidth: 220, maxWidth: 220),
                     builder: (_, __) => const AdwPopoverSurface(
                       arrowSide: AdwPopoverArrowSide.top,
                       child: SizedBox(height: 60, child: Text('Menu')),
@@ -238,7 +239,8 @@ void main() {
                     anchorRect: rect,
                     parentAnchor: AdwPopoverAnchor.bottom,
                     childAnchor: AdwPopoverAnchor.top,
-                    constraints: const BoxConstraints(minWidth: 200, maxWidth: 200),
+                    constraints:
+                        const BoxConstraints(minWidth: 200, maxWidth: 200),
                     builder: (_, __) => const AdwPopoverSurface(
                       arrowSide: AdwPopoverArrowSide.top,
                       child: SizedBox(height: 120, child: Text('BottomMenu')),
@@ -279,9 +281,11 @@ void main() {
     );
   });
 
-  testWidgets('AdwTextSelectionControls renders Libadwaita 20x20 teardrop handle that scales on touch',
+  testWidgets(
+      'AdwTextSelectionControls renders Libadwaita 20x20 teardrop handle that scales on touch',
       (WidgetTester tester) async {
-    final controls = AdwTextSelectionControls(accentColor: AdwColors.accentBlue);
+    final controls =
+        AdwTextSelectionControls(accentColor: AdwColors.accentBlue);
     await tester.pumpWidget(
       AdwApplication(
         home: Center(
@@ -482,13 +486,15 @@ void main() {
 
     await tester.tap(find.byType(AdwEntryRow));
     await tester.pump();
-    final editableBefore = tester.state<EditableTextState>(find.byType(EditableText));
+    final editableBefore =
+        tester.state<EditableTextState>(find.byType(EditableText));
     expect(editableBefore.widget.focusNode.hasFocus, isTrue);
 
     // Simulate virtual keyboard opening without unmounting AdwEntryRow.
     tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     await tester.pump(const Duration(milliseconds: 300));
-    final editableAfter = tester.state<EditableTextState>(find.byType(EditableText));
+    final editableAfter =
+        tester.state<EditableTextState>(find.byType(EditableText));
     expect(identical(editableBefore, editableAfter), isTrue);
     expect(editableAfter.widget.focusNode.hasFocus, isTrue);
   });
@@ -574,7 +580,8 @@ void main() {
     expect(androidChannelCalls, isEmpty);
   });
 
-  testWidgets('AdwWindow removes top safe area in Android desktop/multi-window mode',
+  testWidgets(
+      'AdwWindow removes top safe area in Android desktop/multi-window mode',
       (WidgetTester tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

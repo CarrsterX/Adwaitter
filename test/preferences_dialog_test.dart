@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('AdwPreferencesDialog switches tabs, searches, shows toast, and opens subpage',
+  testWidgets(
+      'AdwPreferencesDialog switches tabs, searches, shows toast, and opens subpage',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -34,7 +35,8 @@ void main() {
                                       title: 'Subpage',
                                       child: AdwToolbarView(
                                         topBar: AdwHeaderBar(isFlat: true),
-                                        content: Center(child: Text('Subpage Body')),
+                                        content:
+                                            Center(child: Text('Subpage Body')),
                                       ),
                                     ),
                                   );

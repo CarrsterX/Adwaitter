@@ -147,15 +147,13 @@ class AdwDesktopSettings {
       ValueNotifier(const AdwWindowButtonLayout());
   static final ValueNotifier<double> textScalingFactor =
       ValueNotifier<double>(1.0);
-  static final ValueNotifier<bool> overlayScrolling =
-      ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> overlayScrolling = ValueNotifier<bool>(true);
   static final ValueNotifier<bool> showStatusShapes =
       ValueNotifier<bool>(false);
 
   /// Android 14+ contrast level (`0.0` = standard, `0.5` = medium, `1.0` = high).
   /// Remains `0.0` on Linux (which uses `AdwStyleManager.highContrast`).
-  static final ValueNotifier<double> contrastLevel =
-      ValueNotifier<double>(0.0);
+  static final ValueNotifier<double> contrastLevel = ValueNotifier<double>(0.0);
 
   /// Android accessibility "High contrast text" toggle.
   /// Remains `false` on Linux.
@@ -233,8 +231,8 @@ class AdwDesktopSettings {
   /// Android resume when Developer Options or Display settings changed in the background).
   static Future<void> refreshAnimationSettings() async {
     try {
-      final Map<dynamic, dynamic>? result =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getAnimationSettings');
+      final Map<dynamic, dynamic>? result = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('getAnimationSettings');
       if (result != null) {
         _updateFromMap(result);
       }
@@ -244,8 +242,8 @@ class AdwDesktopSettings {
 
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
-        final Map<dynamic, dynamic>? contrast =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('getContrastSettings');
+        final Map<dynamic, dynamic>? contrast = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getContrastSettings');
         if (contrast != null) {
           _updateContrastFromMap(contrast);
         }
@@ -333,4 +331,3 @@ class _AndroidSettingsLifecycleObserver with WidgetsBindingObserver {
     }
   }
 }
-

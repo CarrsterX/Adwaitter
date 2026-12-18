@@ -269,14 +269,12 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
       );
     }
 
-    final bool applyTopSafeArea =
-        widget.topSafeArea &&
+    final bool applyTopSafeArea = widget.topSafeArea &&
         (AdwWindowScope.maybeOf(context)?.applyTopSafeArea ?? true) &&
         AdwDialogScope.maybeOf(context) == null &&
         AdwBottomSheetScope.maybeOf(context) == null;
 
-    final bool inferredRaisedTop =
-        widget.topBarStyle == AdwToolbarStyle.flat &&
+    final bool inferredRaisedTop = widget.topBarStyle == AdwToolbarStyle.flat &&
         widget.topBar is AdwHeaderBar &&
         !(widget.topBar as AdwHeaderBar).isFlat;
 
@@ -296,8 +294,7 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
         );
       }
     }
-    if (resolvedTopBar != null &&
-        widget.topBarStyle != AdwToolbarStyle.flat) {
+    if (resolvedTopBar != null && widget.topBarStyle != AdwToolbarStyle.flat) {
       final raisedShade = shadeColor.withValues(alpha: shadeColor.a * 0.5);
       resolvedTopBar = Container(
         decoration: BoxDecoration(
@@ -393,9 +390,8 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                   builder: (bodyContext) {
                     final bool delegateBottomInsetToChild =
                         widget.content is AdwOverlaySplitView ||
-                        widget.content is AdwNavigationSplitView;
-                    Widget resolvedBody =
-                        (widget.bottomBar == null &&
+                            widget.content is AdwNavigationSplitView;
+                    Widget resolvedBody = (widget.bottomBar == null &&
                             widget.bottomSafeArea &&
                             !delegateBottomInsetToChild)
                         ? _BottomInsetPadding(child: body)
@@ -467,7 +463,6 @@ class _AdwToolbarLayoutDelegate extends MultiChildLayoutDelegate {
   @override
   bool shouldRelayout(covariant _AdwToolbarLayoutDelegate oldDelegate) => false;
 }
-
 
 /// Reserves the system navigation bar inset below [child] and marks it as
 /// consumed so nested widgets do not pad twice.

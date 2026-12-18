@@ -193,172 +193,172 @@ class _AdwSwitchState extends State<AdwSwitch> {
               }
             : const <Type, Action<Intent>>{},
         child: GestureDetector(
-        // Exclude PointerDeviceKind.trackpad: native GtkSwitch supports
-        // touch swipe and mouse click-and-hold drag, but never two-finger
-        // touchpad scroll gestures.
-        supportedDevices: const <PointerDeviceKind>{
-          PointerDeviceKind.mouse,
-          PointerDeviceKind.touch,
-          PointerDeviceKind.stylus,
-          PointerDeviceKind.invertedStylus,
-        },
-        onTapDown: (_) {
-          if (_isEnabled) setState(() => _isPressed = true);
-        },
-        onTapUp: (_) {
-          if (_isEnabled) setState(() => _isPressed = false);
-        },
-        onTapCancel: () {
-          if (_isEnabled && _dragProgress == null) {
-            setState(() => _isPressed = false);
-          }
-        },
-        onTap: _handleTap,
-        onHorizontalDragStart: (_) {
-          if (!_isEnabled) return;
-          _hapticTriggeredThisGesture = false;
-          setState(() {
-            _isPressed = true;
-            _dragProgress = widget.value ? 1.0 : 0.0;
-          });
-        },
-        onHorizontalDragUpdate: (details) {
-          if (!_isEnabled || _dragProgress == null) return;
-          final delta = details.primaryDelta ?? 0.0;
-          final double prev = _dragProgress!;
-          final double next = (prev + delta / travelDistance).clamp(0.0, 1.0);
-          if ((prev < 0.5 && next >= 0.5) || (prev >= 0.5 && next < 0.5)) {
-            _hapticTriggeredThisGesture = true;
-            _triggerHapticLock(next >= 0.5);
-          }
-          setState(() {
-            _dragProgress = next;
-          });
-        },
-        onHorizontalDragEnd: (details) {
-          if (!_isEnabled) return;
-          final velocity = details.primaryVelocity ?? 0.0;
-          final bool nextValue;
-          if (velocity.abs() > 50.0) {
-            nextValue = velocity > 0.0;
-          } else {
-            nextValue = (_dragProgress ?? (widget.value ? 1.0 : 0.0)) >= 0.5;
-          }
-          setState(() {
-            _isPressed = false;
-            _dragProgress = null;
-          });
-          if (nextValue != widget.value) {
-            if (!_hapticTriggeredThisGesture) {
-              _hapticTriggeredThisGesture = true;
-              _triggerHapticLock(nextValue);
+          // Exclude PointerDeviceKind.trackpad: native GtkSwitch supports
+          // touch swipe and mouse click-and-hold drag, but never two-finger
+          // touchpad scroll gestures.
+          supportedDevices: const <PointerDeviceKind>{
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.touch,
+            PointerDeviceKind.stylus,
+            PointerDeviceKind.invertedStylus,
+          },
+          onTapDown: (_) {
+            if (_isEnabled) setState(() => _isPressed = true);
+          },
+          onTapUp: (_) {
+            if (_isEnabled) setState(() => _isPressed = false);
+          },
+          onTapCancel: () {
+            if (_isEnabled && _dragProgress == null) {
+              setState(() => _isPressed = false);
             }
-            widget.onChanged!(nextValue);
-          } else {
+          },
+          onTap: _handleTap,
+          onHorizontalDragStart: (_) {
+            if (!_isEnabled) return;
             _hapticTriggeredThisGesture = false;
-          }
-        },
-        onHorizontalDragCancel: () {
-          if (!_isEnabled) return;
-          setState(() {
-            _isPressed = false;
-            _dragProgress = null;
-          });
-        },
-        child: AnimatedContainer(
-          duration: duration,
-          curve: AdwCurves.standard,
-          width: switchWidth,
-          height: switchHeight,
-          decoration: BoxDecoration(
-            color: trackColor,
-            borderRadius: BorderRadius.circular(switchHeight / 2),
-          ),
-          foregroundDecoration: _isFocused
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(switchHeight / 2),
-                  border: Border.all(
-                    color: theme.colors.focusBorderColor,
-                    width: 2.0,
-                  ),
-                )
-              : null,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: AdwDesktopSettings.showStatusShapes,
-            builder: (context, showShapes, sliderChild) {
-              return Stack(
-                children: [
-                  if (showShapes) ...[
-                    // ON indicator: centered vertical bar `|` in left half
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: switchWidth / 2,
-                      child: Center(
-                        child: AnimatedOpacity(
-                          duration: duration,
-                          opacity: effectiveChecked ? 1.0 : 0.0,
-                          child: Container(
-                            width: 2.5,
-                            height: 10.0,
-                            decoration: BoxDecoration(
-                              color: AdwColors.light1,
-                              borderRadius: BorderRadius.circular(1.25),
-                            ),
-                          ),
-                        ),
-                      ),
+            setState(() {
+              _isPressed = true;
+              _dragProgress = widget.value ? 1.0 : 0.0;
+            });
+          },
+          onHorizontalDragUpdate: (details) {
+            if (!_isEnabled || _dragProgress == null) return;
+            final delta = details.primaryDelta ?? 0.0;
+            final double prev = _dragProgress!;
+            final double next = (prev + delta / travelDistance).clamp(0.0, 1.0);
+            if ((prev < 0.5 && next >= 0.5) || (prev >= 0.5 && next < 0.5)) {
+              _hapticTriggeredThisGesture = true;
+              _triggerHapticLock(next >= 0.5);
+            }
+            setState(() {
+              _dragProgress = next;
+            });
+          },
+          onHorizontalDragEnd: (details) {
+            if (!_isEnabled) return;
+            final velocity = details.primaryVelocity ?? 0.0;
+            final bool nextValue;
+            if (velocity.abs() > 50.0) {
+              nextValue = velocity > 0.0;
+            } else {
+              nextValue = (_dragProgress ?? (widget.value ? 1.0 : 0.0)) >= 0.5;
+            }
+            setState(() {
+              _isPressed = false;
+              _dragProgress = null;
+            });
+            if (nextValue != widget.value) {
+              if (!_hapticTriggeredThisGesture) {
+                _hapticTriggeredThisGesture = true;
+                _triggerHapticLock(nextValue);
+              }
+              widget.onChanged!(nextValue);
+            } else {
+              _hapticTriggeredThisGesture = false;
+            }
+          },
+          onHorizontalDragCancel: () {
+            if (!_isEnabled) return;
+            setState(() {
+              _isPressed = false;
+              _dragProgress = null;
+            });
+          },
+          child: AnimatedContainer(
+            duration: duration,
+            curve: AdwCurves.standard,
+            width: switchWidth,
+            height: switchHeight,
+            decoration: BoxDecoration(
+              color: trackColor,
+              borderRadius: BorderRadius.circular(switchHeight / 2),
+            ),
+            foregroundDecoration: _isFocused
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(switchHeight / 2),
+                    border: Border.all(
+                      color: theme.colors.focusBorderColor,
+                      width: 2.0,
                     ),
-                    // OFF indicator: centered circle `○` in right half
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: switchWidth / 2,
-                      child: Center(
-                        child: AnimatedOpacity(
-                          duration: duration,
-                          opacity: effectiveChecked ? 0.0 : 1.0,
-                          child: Container(
-                            width: 10.0,
-                            height: 10.0,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: theme.colors.switchShapeOffColor,
-                                width: 2.2,
+                  )
+                : null,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: AdwDesktopSettings.showStatusShapes,
+              builder: (context, showShapes, sliderChild) {
+                return Stack(
+                  children: [
+                    if (showShapes) ...[
+                      // ON indicator: centered vertical bar `|` in left half
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: switchWidth / 2,
+                        child: Center(
+                          child: AnimatedOpacity(
+                            duration: duration,
+                            opacity: effectiveChecked ? 1.0 : 0.0,
+                            child: Container(
+                              width: 2.5,
+                              height: 10.0,
+                              decoration: BoxDecoration(
+                                color: AdwColors.light1,
+                                borderRadius: BorderRadius.circular(1.25),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      // OFF indicator: centered circle `○` in right half
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: switchWidth / 2,
+                        child: Center(
+                          child: AnimatedOpacity(
+                            duration: duration,
+                            opacity: effectiveChecked ? 0.0 : 1.0,
+                            child: Container(
+                              width: 10.0,
+                              height: 10.0,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: theme.colors.switchShapeOffColor,
+                                  width: 2.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    sliderChild!,
                   ],
-                  sliderChild!,
-                ],
-              );
-            },
-            child: AnimatedPositioned(
-              duration: _dragProgress != null ? Duration.zero : duration,
-              curve: AdwCurves.standard,
-              left: sliderLeft,
-              top: sliderPadding,
-              bottom: sliderPadding,
-              width: sliderSize,
-              child: Container(
+                );
+              },
+              child: AnimatedPositioned(
+                duration: _dragProgress != null ? Duration.zero : duration,
+                curve: AdwCurves.standard,
+                left: sliderLeft,
+                top: sliderPadding,
+                bottom: sliderPadding,
                 width: sliderSize,
-                height: sliderSize,
-                decoration: BoxDecoration(
-                  color: sliderColor,
-                  shape: BoxShape.circle,
-                  boxShadow: theme.colors.switchThumbShadows,
+                child: Container(
+                  width: sliderSize,
+                  height: sliderSize,
+                  decoration: BoxDecoration(
+                    color: sliderColor,
+                    shape: BoxShape.circle,
+                    boxShadow: theme.colors.switchThumbShadows,
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

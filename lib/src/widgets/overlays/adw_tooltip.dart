@@ -110,8 +110,8 @@ class _AdwTooltipState extends State<AdwTooltip> {
 
     const margin = 8.0;
     final double left = (pointerLocal.dx - tipWidth / 2)
-        .clamp(margin,
-            math.max(margin, overlayBox.size.width - tipWidth - margin))
+        .clamp(
+            margin, math.max(margin, overlayBox.size.width - tipWidth - margin))
         .toDouble();
 
     double top = pointerLocal.dy + 18.0;
@@ -125,7 +125,8 @@ class _AdwTooltipState extends State<AdwTooltip> {
         top: top,
         child: IgnorePointer(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
             decoration: BoxDecoration(
               color: theme.colors.tooltipBackground,
               borderRadius: BorderRadius.circular(8.0),

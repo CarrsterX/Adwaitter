@@ -47,4 +47,3 @@ List<Widget> buildAdwPageHeader({
     ],
   ];
 }
-

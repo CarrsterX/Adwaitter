@@ -466,10 +466,9 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
         out.add(
           _SearchMatch(
             title: rowTitle,
-            breadcrumb:
-                groupTitle != null && groupTitle.isNotEmpty
-                    ? '$pageTitle → $groupTitle'
-                    : pageTitle,
+            breadcrumb: groupTitle != null && groupTitle.isNotEmpty
+                ? '$pageTitle → $groupTitle'
+                : pageTitle,
             pageIndex: pageIndex,
             onActivated: onActivated,
           ),
@@ -505,8 +504,8 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
             control: true,
           ): () => _toggleSearch(true),
         if (_isSearching)
-          const SingleActivator(LogicalKeyboardKey.escape):
-              () => _toggleSearch(false),
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              _toggleSearch(false),
       },
       child: Focus(
         autofocus: true,
@@ -530,7 +529,8 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                     behavior: HitTestBehavior.opaque,
                     onTap: _searchFocusNode.requestFocus,
                     child: AnimatedContainer(
-                      duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+                      duration:
+                          AdwCurves.resolve(context, AdwCurves.shortDuration),
                       curve: AdwCurves.standard,
                       height: 34,
                       padding: EdgeInsets.symmetric(

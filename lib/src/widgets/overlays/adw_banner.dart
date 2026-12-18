@@ -103,144 +103,145 @@ class _AdwBannerState extends State<AdwBanner>
         excluding: !widget.revealed,
         child: SizeTransition(
           sizeFactor: _expandAnimation,
-      child: AnimatedContainer(
-        duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-        curve: AdwCurves.standard,
-        width: double.infinity,
-        color: isWindowActive
-            ? theme.colors.bannerBackground
-            : theme.colors.bannerBackdropBackground,
-        constraints: const BoxConstraints(minHeight: 46),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: AnimatedOpacity(
-          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-          opacity: isWindowActive ? 1.0 : 0.50,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final titleStyle = theme.typography.heading;
+          child: AnimatedContainer(
+            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+            curve: AdwCurves.standard,
+            width: double.infinity,
+            color: isWindowActive
+                ? theme.colors.bannerBackground
+                : theme.colors.bannerBackdropBackground,
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: AnimatedOpacity(
+              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+              opacity: isWindowActive ? 1.0 : 0.50,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final titleStyle = theme.typography.heading;
 
-              Widget buildButton() => widget.useSuggestedStyle
-                  ? AdwButton(
-                      style: AdwButtonStyle.suggested,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 5),
-                      onPressed: widget.onButtonPressed,
-                      child: Text(
-                        widget.buttonLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    )
-                  : _AdwBannerButton(
-                      label: widget.buttonLabel!,
-                      onPressed: widget.onButtonPressed,
-                    );
+                  Widget buildButton() => widget.useSuggestedStyle
+                      ? AdwButton(
+                          style: AdwButtonStyle.suggested,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 5),
+                          onPressed: widget.onButtonPressed,
+                          child: Text(
+                            widget.buttonLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : _AdwBannerButton(
+                          label: widget.buttonLabel!,
+                          onPressed: widget.onButtonPressed,
+                        );
 
-              if (widget.buttonLabel == null) {
-                return Center(
-                  child: DefaultTextStyle(
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
-                    child: widget.title,
-                  ),
-                );
-              }
-
-              // Estimate button width (label + padding + border + gap) to decide layout.
-              final textScaler = MediaQuery.textScalerOf(context);
-              final buttonPainter = TextPainter(
-                text: TextSpan(
-                  text: widget.buttonLabel!,
-                  style: theme.typography.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                maxLines: 1,
-                textScaler: textScaler,
-                textDirection: Directionality.of(context),
-              )..layout();
-              final buttonWidth = buttonPainter.width + 44;
-
-              final titleText =
-                  widget.title is Text ? (widget.title as Text).data ?? '' : '';
-              final titlePainter = TextPainter(
-                text: TextSpan(text: titleText, style: titleStyle),
-                maxLines: 1,
-                textScaler: textScaler,
-                textDirection: Directionality.of(context),
-              )..layout();
-              final titleWidth = titlePainter.width;
-
-              final maxW = constraints.maxWidth;
-              final canCenterTitle =
-                  titleWidth + (buttonWidth + 24) * 2 <= maxW;
-              final canSingleRow = titleWidth + buttonWidth + 16 <= maxW;
-
-              if (canCenterTitle) {
-                return Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: buttonWidth + 12),
+                  if (widget.buttonLabel == null) {
+                    return Center(
                       child: DefaultTextStyle(
                         textAlign: TextAlign.center,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: titleStyle,
                         child: widget.title,
                       ),
-                    ),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: buildButton(),
-                    ),
-                  ],
-                );
-              }
+                    );
+                  }
 
-              if (canSingleRow) {
-                return Row(
-                  children: [
-                    Expanded(
-                      child: DefaultTextStyle(
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
+                  // Estimate button width (label + padding + border + gap) to decide layout.
+                  final textScaler = MediaQuery.textScalerOf(context);
+                  final buttonPainter = TextPainter(
+                    text: TextSpan(
+                      text: widget.buttonLabel!,
+                      style: theme.typography.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    maxLines: 1,
+                    textScaler: textScaler,
+                    textDirection: Directionality.of(context),
+                  )..layout();
+                  final buttonWidth = buttonPainter.width + 44;
+
+                  final titleText = widget.title is Text
+                      ? (widget.title as Text).data ?? ''
+                      : '';
+                  final titlePainter = TextPainter(
+                    text: TextSpan(text: titleText, style: titleStyle),
+                    maxLines: 1,
+                    textScaler: textScaler,
+                    textDirection: Directionality.of(context),
+                  )..layout();
+                  final titleWidth = titlePainter.width;
+
+                  final maxW = constraints.maxWidth;
+                  final canCenterTitle =
+                      titleWidth + (buttonWidth + 24) * 2 <= maxW;
+                  final canSingleRow = titleWidth + buttonWidth + 16 <= maxW;
+
+                  if (canCenterTitle) {
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: buttonWidth + 12),
+                          child: DefaultTextStyle(
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
+                            child: widget.title,
+                          ),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: buildButton(),
+                        ),
+                      ],
+                    );
+                  }
+
+                  if (canSingleRow) {
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: DefaultTextStyle(
+                            textAlign: TextAlign.start,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
+                            child: widget.title,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        buildButton(),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DefaultTextStyle(
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: titleStyle,
                         child: widget.title,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    buildButton(),
-                  ],
-                );
-              }
-
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DefaultTextStyle(
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
-                    child: widget.title,
-                  ),
-                  const SizedBox(height: 6),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxW),
-                    child: buildButton(),
-                  ),
-                ],
-              );
-            },
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxW),
+                        child: buildButton(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
-        ),
-      ),
-      alignment: AlignmentDirectional(-1.0, 1.0),
+          alignment: AlignmentDirectional(-1.0, 1.0),
         ),
       ),
     );

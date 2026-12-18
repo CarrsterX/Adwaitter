@@ -501,7 +501,8 @@ class _AdwPathBarState extends State<AdwPathBar> {
       selection: TextSelection(baseOffset: 0, extentOffset: text.length),
     );
     setState(() => _isEditing = true);
-    widget.controller?._syncModeFromWidget(AdwPathBarActiveMode.locationEditing);
+    widget.controller
+        ?._syncModeFromWidget(AdwPathBarActiveMode.locationEditing);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _showingEntry) {
         _focusNode.requestFocus();
@@ -584,8 +585,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
         AdwColors.colorMixTransparent(theme.colors.windowForeground, 0.10);
     final radius = BorderRadius.circular(AdwMetrics.buttonRadius);
     final bool showFocusRing = _focused || _isEditing || _isSearching;
-    final double? clampedProgress =
-        widget.progress?.clamp(0.0, 1.0).toDouble();
+    final double? clampedProgress = widget.progress?.clamp(0.0, 1.0).toDouble();
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -599,8 +599,8 @@ class _AdwPathBarState extends State<AdwPathBar> {
               const SingleActivator(LogicalKeyboardKey.keyL, control: true):
                   () => _enterEditMode(),
             if (_isSearching)
-              const SingleActivator(LogicalKeyboardKey.escape):
-                  () => _exitSearchMode()
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  _exitSearchMode()
             else if (_isEditing && widget.mode == AdwPathBarMode.breadcrumbs)
               const SingleActivator(LogicalKeyboardKey.escape): _exitEditMode,
           },

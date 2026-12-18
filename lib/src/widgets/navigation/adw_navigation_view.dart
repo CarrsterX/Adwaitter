@@ -257,10 +257,10 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
       _controller = AdwNavigationViewController();
       _ownsController = true;
     }
-    final effectiveInitialPages = (widget.initialPages != null &&
-            widget.initialPages!.isNotEmpty)
-        ? widget.initialPages!
-        : <AdwNavigationPage>[widget.initialPage];
+    final effectiveInitialPages =
+        (widget.initialPages != null && widget.initialPages!.isNotEmpty)
+            ? widget.initialPages!
+            : <AdwNavigationPage>[widget.initialPage];
 
     _controller._attachViewConfig(
       initialPages: effectiveInitialPages,
@@ -273,7 +273,8 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
       onPop: _controller._handleRoutePopped,
       onPopCompleted: _dispatchNavigationNotification,
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _dispatchNavigationNotification());
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _dispatchNavigationNotification());
   }
 
   @override
@@ -293,7 +294,8 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
   void _onStackChanged() {
     if (mounted) {
       setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) => _dispatchNavigationNotification());
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _dispatchNavigationNotification());
     }
   }
 
@@ -318,10 +320,10 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveInitialPages = (widget.initialPages != null &&
-            widget.initialPages!.isNotEmpty)
-        ? widget.initialPages!
-        : <AdwNavigationPage>[widget.initialPage];
+    final effectiveInitialPages =
+        (widget.initialPages != null && widget.initialPages!.isNotEmpty)
+            ? widget.initialPages!
+            : <AdwNavigationPage>[widget.initialPage];
 
     return ClipRect(
       child: PopScope(

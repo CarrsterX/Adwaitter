@@ -440,7 +440,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: widget.version!));
                       AdwToastOverlay.of(btnContext).addToast(
-                        AdwToast(title: Text(widget.labels.copiedToClipboardLabel)),
+                        AdwToast(
+                            title: Text(widget.labels.copiedToClipboardLabel)),
                       );
                     },
                     child: Text(
@@ -475,7 +476,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                                   );
                                   AdwToastOverlay.of(rowContext).addToast(
                                     AdwToast(
-                                      title: Text(widget.labels.copiedToClipboardLabel),
+                                      title: Text(
+                                          widget.labels.copiedToClipboardLabel),
                                     ),
                                   );
                                 }
@@ -520,8 +522,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () =>
-                        _pushSubpage(widget.labels.whatsNewLabel, _buildWhatsNewPage),
+                    onPressed: () => _pushSubpage(
+                        widget.labels.whatsNewLabel, _buildWhatsNewPage),
                   ),
                 if (_hasDetails)
                   AdwActionRow(
@@ -529,7 +531,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage(widget.labels.detailsLabel, _buildDetailsPage),
+                    onPressed: () => _pushSubpage(
+                        widget.labels.detailsLabel, _buildDetailsPage),
                   ),
               ],
             ),
@@ -573,7 +576,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage(widget.labels.creditsLabel, _buildCreditsPage),
+                    onPressed: () => _pushSubpage(
+                        widget.labels.creditsLabel, _buildCreditsPage),
                   ),
                 if (_hasLegal)
                   AdwActionRow(
@@ -581,7 +585,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                     trailing: _ChevronRightIcon(
                       color: theme.colors.windowForeground,
                     ),
-                    onPressed: () => _pushSubpage(widget.labels.legalLabel, _buildLegalPage),
+                    onPressed: () =>
+                        _pushSubpage(widget.labels.legalLabel, _buildLegalPage),
                   ),
                 if (_hasAcknowledgements)
                   AdwActionRow(

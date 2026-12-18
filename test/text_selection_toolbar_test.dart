@@ -1,11 +1,13 @@
 import 'package:adwaitter/adwaitter.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('AdwEntry shows selection toolbar on Android long-press and Linux right-click',
+  testWidgets(
+      'AdwEntry shows selection toolbar on Android long-press and Linux right-click',
       (WidgetTester tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
@@ -64,7 +66,8 @@ void main() {
     }
   });
 
-  testWidgets('AdwEntry shows selection toolbar on Linux secondary tap (right-click)',
+  testWidgets(
+      'AdwEntry shows selection toolbar on Linux secondary tap (right-click)',
       (WidgetTester tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     try {
@@ -150,7 +153,8 @@ void main() {
     }
   });
 
-  testWidgets('AdwEntry shows Libadwaita OSD magnifier during touch long-press on Linux and Android',
+  testWidgets(
+      'AdwEntry shows Libadwaita OSD magnifier during touch long-press on Linux and Android',
       (WidgetTester tester) async {
     for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
       debugDefaultTargetPlatformOverride = platform;
@@ -177,7 +181,8 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 600));
 
-        expect(find.byKey(AdwTextSelectionControls.magnifierKey), findsOneWidget);
+        expect(
+            find.byKey(AdwTextSelectionControls.magnifierKey), findsOneWidget);
 
         await gesture.up();
         await tester.pumpAndSettle();

@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Controls', () {
-    testWidgets('AdwButton variants invoke onPressed and ignore taps when disabled',
+    testWidgets(
+        'AdwButton variants invoke onPressed and ignore taps when disabled',
         (WidgetTester tester) async {
       int regularTaps = 0;
       int suggestedTaps = 0;
@@ -159,7 +160,8 @@ void main() {
       expect(radioGroup, 'b');
     });
 
-    testWidgets('AdwSpinRow increments, decrements, clamps, and responds to arrows',
+    testWidgets(
+        'AdwSpinRow increments, decrements, clamps, and responds to arrows',
         (WidgetTester tester) async {
       double value = 5;
 

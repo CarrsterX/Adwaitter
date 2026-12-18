@@ -128,7 +128,8 @@ void main() {
       expect(find.byKey(const ValueKey('col-layout')), findsOneWidget);
     });
 
-    testWidgets('AdwWrapBox lays out all children', (WidgetTester tester) async {
+    testWidgets('AdwWrapBox lays out all children',
+        (WidgetTester tester) async {
       await tester.pumpWidget(
         const AdwApplication(
           home: AdwWindow(
@@ -214,8 +215,10 @@ void main() {
         (WidgetTester tester) async {
       final controller = AdwTabViewController(
         initialPages: [
-          AdwTabPage(title: 'Tab 1', child: const Center(child: Text('Body 1'))),
-          AdwTabPage(title: 'Tab 2', child: const Center(child: Text('Body 2'))),
+          AdwTabPage(
+              title: 'Tab 1', child: const Center(child: Text('Body 1'))),
+          AdwTabPage(
+              title: 'Tab 2', child: const Center(child: Text('Body 2'))),
         ],
       );
       addTearDown(controller.dispose);
@@ -951,7 +954,8 @@ void main() {
         expect(find.text('Slide 0'), findsOneWidget);
 
         // Move to Slide 1 first, then swipe left-to-right: should return to Slide 0 without popping.
-        await tester.fling(find.byType(AdwCarousel), const Offset(-260, 0), 800);
+        await tester.fling(
+            find.byType(AdwCarousel), const Offset(-260, 0), 800);
         await tester.pumpAndSettle();
         expect(carouselController.currentPage, 1);
 
@@ -998,7 +1002,8 @@ void main() {
                         showSidebar: sidebarOpen,
                         onShowSidebarChanged: (v) =>
                             setState(() => sidebarOpen = v),
-                        sidebar: const Center(child: Text('Inner Bottom Sidebar')),
+                        sidebar:
+                            const Center(child: Text('Inner Bottom Sidebar')),
                         content: const Center(child: Text('Sheet Body')),
                       ),
                     );

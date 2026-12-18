@@ -285,7 +285,8 @@ class _AdwOverscrollPainter extends CustomPainter {
     required this.trailingController,
     required this.leadingIntensity,
     required this.trailingIntensity,
-  }) : super(repaint: Listenable.merge([leadingController, trailingController]));
+  }) : super(
+            repaint: Listenable.merge([leadingController, trailingController]));
 
   @override
   void paint(Canvas canvas, Size size) {

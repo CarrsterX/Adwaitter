@@ -75,4 +75,3 @@ class AdwSwitchRow extends StatelessWidget {
     );
   }
 }
-

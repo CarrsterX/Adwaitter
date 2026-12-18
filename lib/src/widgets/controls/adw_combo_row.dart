@@ -240,7 +240,8 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
           child: AnimatedContainer(
             duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
             curve: AdwCurves.standard,
-            constraints: const BoxConstraints(minHeight: AdwMetrics.rowMinHeight),
+            constraints:
+                const BoxConstraints(minHeight: AdwMetrics.rowMinHeight),
             color: rowBg,
             foregroundDecoration: _isFocused
                 ? BoxDecoration(
@@ -251,67 +252,67 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                     ),
                   )
                 : null,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            children: [
-              if (widget.prefix != null) ...[
-                IconTheme(
-                  data: IconThemeData(
-                    color: theme.colors.windowForeground,
-                    size: AdwMetrics.iconSizeMedium,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                if (widget.prefix != null) ...[
+                  IconTheme(
+                    data: IconThemeData(
+                      color: theme.colors.windowForeground,
+                      size: AdwMetrics.iconSizeMedium,
+                    ),
+                    child: widget.prefix!,
                   ),
-                  child: widget.prefix!,
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DefaultTextStyle(
+                        style: theme.typography.body,
+                        child: widget.title,
+                      ),
+                      if (widget.subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        DefaultTextStyle(
+                          style: theme.typography.subtitle,
+                          child: widget.subtitle!,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    DefaultTextStyle(
-                      style: theme.typography.body,
-                      child: widget.title,
-                    ),
-                    if (widget.subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      DefaultTextStyle(
-                        style: theme.typography.subtitle,
-                        child: widget.subtitle!,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 110),
+                      child: Text(
+                        _formatItem(widget.selectedItem),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.body.copyWith(
+                          color: theme.colors.windowForeground,
+                        ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 110),
-                    child: Text(
-                      _formatItem(widget.selectedItem),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.body.copyWith(
+                    ),
+                    const SizedBox(width: 6),
+                    CustomPaint(
+                      key: _chevronKey,
+                      size: const Size(16, 16),
+                      painter: _ChevronDownPainter(
                         color: theme.colors.windowForeground,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  CustomPaint(
-                    key: _chevronKey,
-                    size: const Size(16, 16),
-                    painter: _ChevronDownPainter(
-                      color: theme.colors.windowForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -439,10 +440,10 @@ class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
                               color: theme.colors.popoverForeground,
                             ),
                             cursorColor: theme.colors.windowForeground,
-                            backgroundCursorColor:
-                                theme.colors.windowForeground.withValues(alpha: 0.14),
-                            selectionColor:
-                                theme.colors.accentColor.withValues(alpha: 0.35),
+                            backgroundCursorColor: theme.colors.windowForeground
+                                .withValues(alpha: 0.14),
+                            selectionColor: theme.colors.accentColor
+                                .withValues(alpha: 0.35),
                             onChanged: (val) => setState(() => _query = val),
                           ),
                         ],

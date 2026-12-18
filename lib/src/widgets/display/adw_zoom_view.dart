@@ -27,12 +27,12 @@ class AdwZoomController extends ChangeNotifier {
     double initialZoom = 1.0,
     Offset initialOffset = Offset.zero,
     int initialQuarterTurns = 0,
-  }) : _minZoom = minZoom,
-       _maxZoom = maxZoom,
-       _zoomStepFactor = zoomStepFactor,
-       _zoom = initialZoom.clamp(minZoom, maxZoom),
-       _offset = initialOffset,
-       _quarterTurns = initialQuarterTurns;
+  })  : _minZoom = minZoom,
+        _maxZoom = maxZoom,
+        _zoomStepFactor = zoomStepFactor,
+        _zoom = initialZoom.clamp(minZoom, maxZoom),
+        _offset = initialOffset,
+        _quarterTurns = initialQuarterTurns;
 
   double get minZoom => _minZoom;
   double get maxZoom => _maxZoom;
@@ -259,9 +259,8 @@ class _AdwZoomViewState extends State<AdwZoomView> {
         _viewportSize,
       ).destination;
       final isRotated90 = _controller.quarterTurns.abs() % 2 != 0;
-      final visualBaseSize = isRotated90
-          ? Size(baseSize.height, baseSize.width)
-          : baseSize;
+      final visualBaseSize =
+          isRotated90 ? Size(baseSize.height, baseSize.width) : baseSize;
 
       final maxPanX = math.max(
         0.0,
@@ -356,11 +355,9 @@ class _AdwZoomViewState extends State<AdwZoomView> {
 
     if (_gestureLockedToImagePan) return;
 
-    final pushingAllowedEdge =
-        (overflowX > 0.5 && _gestureStartedAtLeftEdge) ||
+    final pushingAllowedEdge = (overflowX > 0.5 && _gestureStartedAtLeftEdge) ||
         (overflowX < -0.5 && _gestureStartedAtRightEdge);
-    final canHandoff =
-        pushingAllowedEdge &&
+    final canHandoff = pushingAllowedEdge &&
         (maxPanY <= 0.5 || overflowX.abs() >= delta.dy.abs());
     if (canHandoff && carousel != null && carousel.itemCount > 1) {
       _activeCarouselDrag = carousel.startDrag(
@@ -449,8 +446,8 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       final isCtrlZoom = HardwareKeyboard.instance.isControlPressed && dy != 0;
       final isPureVerticalMouseWheel =
           scrollEvent.kind == PointerDeviceKind.mouse &&
-          dy != 0 &&
-          dx.abs() < dy.abs() * 0.25;
+              dy != 0 &&
+              dx.abs() < dy.abs() * 0.25;
       if (isCtrlZoom || isPureVerticalMouseWheel) {
         if (widget.enableWheelZoom) {
           if (dy < 0) {
@@ -509,7 +506,7 @@ class _AdwZoomViewState extends State<AdwZoomView> {
 
       final pushingAllowedEdge =
           (overflowX > 0.5 && _scrollStartedAtLeftEdge) ||
-          (overflowX < -0.5 && _scrollStartedAtRightEdge);
+              (overflowX < -0.5 && _scrollStartedAtRightEdge);
       if (!_scrollLockedToImagePan &&
           dx.abs() > dy.abs() &&
           pushingAllowedEdge &&
@@ -679,9 +676,8 @@ class _AdwZoomViewState extends State<AdwZoomView> {
               },
             ),
           if (widget.enableDoubleTapZoom)
-            DoubleTapGestureRecognizer:
-                GestureRecognizerFactoryWithHandlers<
-                    DoubleTapGestureRecognizer>(
+            DoubleTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+                DoubleTapGestureRecognizer>(
               () => DoubleTapGestureRecognizer(),
               (DoubleTapGestureRecognizer instance) {
                 instance.onDoubleTap = () {
@@ -693,9 +689,8 @@ class _AdwZoomViewState extends State<AdwZoomView> {
                 };
               },
             ),
-          _AdwZoomScaleGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                  _AdwZoomScaleGestureRecognizer>(
+          _AdwZoomScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+              _AdwZoomScaleGestureRecognizer>(
             () => _AdwZoomScaleGestureRecognizer(),
             (_AdwZoomScaleGestureRecognizer instance) {
               instance

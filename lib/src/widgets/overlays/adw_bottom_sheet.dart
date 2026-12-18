@@ -393,415 +393,439 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
         }
       },
       child: CallbackShortcuts(
-      bindings: {
-        if (_isOpen && widget.canClose)
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              _setOpen(false),
-      },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final height = constraints.maxHeight;
+        bindings: {
+          if (_isOpen && widget.canClose)
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                _setOpen(false),
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
 
-          final topPadding = _topPaddingMinValue +
-              (_topPaddingTargetValue - _topPaddingMinValue) *
-                  ((height - _topPaddingMinHeight) /
-                          (_topPaddingTargetHeight - _topPaddingMinHeight))
-                      .clamp(0.0, 1.0);
+            final topPadding = _topPaddingMinValue +
+                (_topPaddingTargetValue - _topPaddingMinValue) *
+                    ((height - _topPaddingMinHeight) /
+                            (_topPaddingTargetHeight - _topPaddingMinHeight))
+                        .clamp(0.0, 1.0);
 
-          final maxSheetHeight = math.max(120.0, height - topPadding);
-          final sheetHeight = widget.sheetHeight != null
-              ? widget.sheetHeight!.clamp(120.0, maxSheetHeight).toDouble()
-              : maxSheetHeight;
-          final sheetWidth = widget.fullWidth
-              ? width
-              : math.min(width, widget.maxWidth ?? width);
-          final sheetX = ((width - sheetWidth) * widget.align)
-              .clamp(0.0, math.max(0.0, width - sheetWidth))
-              .toDouble();
-          final flushLeft = sheetX <= 0.5;
-          final flushRight = (sheetX + sheetWidth) >= width - 0.5;
+            final maxSheetHeight = math.max(120.0, height - topPadding);
+            final sheetHeight = widget.sheetHeight != null
+                ? widget.sheetHeight!.clamp(120.0, maxSheetHeight).toDouble()
+                : maxSheetHeight;
+            final sheetWidth = widget.fullWidth
+                ? width
+                : math.min(width, widget.maxWidth ?? width);
+            final sheetX = ((width - sheetWidth) * widget.align)
+                .clamp(0.0, math.max(0.0, width - sheetWidth))
+                .toDouble();
+            final flushLeft = sheetX <= 0.5;
+            final flushRight = (sheetX + sheetWidth) >= width - 0.5;
 
-          _lastTravelDistance = math.max(1.0, sheetHeight - effectiveBottomBarHeight);
+            _lastTravelDistance =
+                math.max(1.0, sheetHeight - effectiveBottomBarHeight);
 
-          final sheetChild = AdwDialogScope(
-            close: () {
-              if (widget.canClose) _setOpen(false);
-            },
-            isBottomSheet: true,
-            child: AdwBottomSheetScope(
-              hideTitle: widget.showDragHandle,
-              canClose: widget.canClose,
+            final sheetChild = AdwDialogScope(
               close: () {
                 if (widget.canClose) _setOpen(false);
               },
-              child: Stack(
-                children: [
-                  Positioned.fill(child: widget.sheet),
-                  if (widget.showDragHandle)
-                    Positioned(
-                      top: 15.0,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: AnimatedPadding(
-                          duration: AdwCurves.resolve(
-                            context,
-                            AdwCurves.normalDuration,
-                          ),
-                          curve: AdwCurves.standard,
-                          padding: widget.dragHandleInsets,
-                          child: Center(
-                            child: Container(
-                              width: 54.0,
-                              height: 6.0,
-                              decoration: BoxDecoration(
-                                color: theme.colors.foreground
-                                    .withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(99.0),
+              isBottomSheet: true,
+              child: AdwBottomSheetScope(
+                hideTitle: widget.showDragHandle,
+                canClose: widget.canClose,
+                close: () {
+                  if (widget.canClose) _setOpen(false);
+                },
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: widget.sheet),
+                    if (widget.showDragHandle)
+                      Positioned(
+                        top: 15.0,
+                        left: 0,
+                        right: 0,
+                        child: IgnorePointer(
+                          child: AnimatedPadding(
+                            duration: AdwCurves.resolve(
+                              context,
+                              AdwCurves.normalDuration,
+                            ),
+                            curve: AdwCurves.standard,
+                            padding: widget.dragHandleInsets,
+                            child: Center(
+                              child: Container(
+                                width: 54.0,
+                                height: 6.0,
+                                decoration: BoxDecoration(
+                                  color: theme.colors.foreground
+                                      .withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(99.0),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
+            );
 
-          final bottomBarChild = widget.bottomBar == null
-              ? const SizedBox.shrink()
-              : MouseRegion(
-                  cursor: widget.canOpen
-                      ? SystemMouseCursors.click
-                      : SystemMouseCursors.basic,
-                  onEnter: (_) => setState(() => _isBottomBarHovered = true),
-                  onExit: (_) => setState(() {
-                    _isBottomBarHovered = false;
-                    _isBottomBarPressed = false;
-                  }),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: widget.canOpen
-                        ? (_) => setState(() => _isBottomBarPressed = true)
-                        : null,
-                    onTapUp: widget.canOpen
-                        ? (_) => setState(() => _isBottomBarPressed = false)
-                        : null,
-                    onTapCancel: () =>
-                        setState(() => _isBottomBarPressed = false),
-                    onTap: widget.canOpen ? () => _setOpen(true) : null,
-                    child: AnimatedContainer(
-                      duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                      height: effectiveBottomBarHeight,
-                      color: _isBottomBarPressed
-                          ? theme.colors.foreground.withValues(alpha: 0.16)
-                          : _isBottomBarHovered
-                              ? theme.colors.foreground.withValues(alpha: 0.07)
-                              : const Color(0x00000000),
-                      child: widget.bottomBar,
-                    ),
-                  ),
-                );
-
-          return Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned.fill(
-                bottom: widget.padContentForBottomBar
-                    ? effectiveBottomBarHeight
-                    : 0.0,
-                child: widget.padContentForBottomBar &&
-                        effectiveBottomBarHeight > 0.0
-                    ? AdwBottomInsetConsumer(child: widget.content)
-                    : widget.content,
-              ),
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final progress = _controller.value;
-                  final dimmingAlpha = widget.modal
-                      ? theme.colors.dimmingAlpha * progress.clamp(0.0, 1.0)
-                      : 0.0;
-                  final blockContent =
-                      widget.modal && (_isOpen || progress > 0.01);
-
-                  return Positioned.fill(
-                    child: IgnorePointer(
-                      ignoring: !blockContent,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.canClose ? () => _setOpen(false) : null,
-                        child: ColoredBox(
-                          color: Color.fromRGBO(0, 0, 6, dimmingAlpha),
-                        ),
+            final bottomBarChild = widget.bottomBar == null
+                ? const SizedBox.shrink()
+                : MouseRegion(
+                    cursor: widget.canOpen
+                        ? SystemMouseCursors.click
+                        : SystemMouseCursors.basic,
+                    onEnter: (_) => setState(() => _isBottomBarHovered = true),
+                    onExit: (_) => setState(() {
+                      _isBottomBarHovered = false;
+                      _isBottomBarPressed = false;
+                    }),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: widget.canOpen
+                          ? (_) => setState(() => _isBottomBarPressed = true)
+                          : null,
+                      onTapUp: widget.canOpen
+                          ? (_) => setState(() => _isBottomBarPressed = false)
+                          : null,
+                      onTapCancel: () =>
+                          setState(() => _isBottomBarPressed = false),
+                      onTap: widget.canOpen ? () => _setOpen(true) : null,
+                      child: AnimatedContainer(
+                        duration:
+                            AdwCurves.resolve(context, AdwCurves.shortDuration),
+                        height: effectiveBottomBarHeight,
+                        color: _isBottomBarPressed
+                            ? theme.colors.foreground.withValues(alpha: 0.16)
+                            : _isBottomBarHovered
+                                ? theme.colors.foreground
+                                    .withValues(alpha: 0.07)
+                                : const Color(0x00000000),
+                        child: widget.bottomBar,
                       ),
                     ),
                   );
-                },
-              ),
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final progress = _controller.value;
-                  final visibleHeight = lerpDouble(
-                    effectiveBottomBarHeight,
-                    sheetHeight,
-                    progress,
-                  )!
-                      .clamp(0.0, height)
-                      .toDouble();
 
-                  if (visibleHeight <= 0.5) {
-                    return const SizedBox.shrink();
-                  }
+            return Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned.fill(
+                  bottom: widget.padContentForBottomBar
+                      ? effectiveBottomBarHeight
+                      : 0.0,
+                  child: widget.padContentForBottomBar &&
+                          effectiveBottomBarHeight > 0.0
+                      ? AdwBottomInsetConsumer(child: widget.content)
+                      : widget.content,
+                ),
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    final progress = _controller.value;
+                    final dimmingAlpha = widget.modal
+                        ? theme.colors.dimmingAlpha * progress.clamp(0.0, 1.0)
+                        : 0.0;
+                    final blockContent =
+                        widget.modal && (_isOpen || progress > 0.01);
 
-                  final showSheet = progress >= _childSwitchThreshold;
-                  final sheetRadius = BorderRadius.only(
-                    topLeft: (!showSheet && flushLeft)
-                        ? Radius.zero
-                        : const Radius.circular(AdwMetrics.windowRadius),
-                    topRight: (!showSheet && flushRight)
-                        ? Radius.zero
-                        : const Radius.circular(AdwMetrics.windowRadius),
-                  );
+                    return Positioned.fill(
+                      child: IgnorePointer(
+                        ignoring: !blockContent,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.canClose ? () => _setOpen(false) : null,
+                          child: ColoredBox(
+                            color: Color.fromRGBO(0, 0, 6, dimmingAlpha),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    final progress = _controller.value;
+                    final visibleHeight = lerpDouble(
+                      effectiveBottomBarHeight,
+                      sheetHeight,
+                      progress,
+                    )!
+                        .clamp(0.0, height)
+                        .toDouble();
 
-                  final bool canDrag =
-                      (widget.showDragHandle || widget.bottomBar != null) &&
-                          ((_isOpen && widget.canClose) ||
-                              (!_isOpen && widget.canOpen));
+                    if (visibleHeight <= 0.5) {
+                      return const SizedBox.shrink();
+                    }
 
-                  final topShadeColor = theme.colors.bottomSheetTopShadeColor;
-                  final topBorderColor = theme.colors.bottomSheetTopBorderColor;
+                    final showSheet = progress >= _childSwitchThreshold;
+                    final sheetRadius = BorderRadius.only(
+                      topLeft: (!showSheet && flushLeft)
+                          ? Radius.zero
+                          : const Radius.circular(AdwMetrics.windowRadius),
+                      topRight: (!showSheet && flushRight)
+                          ? Radius.zero
+                          : const Radius.circular(AdwMetrics.windowRadius),
+                    );
 
-                  final double topGradientHeight = showSheet ? 22.0 : 14.0;
-                  final Color topGradientStart = showSheet
-                      ? theme.colors.bottomSheetOpenGradientColor
-                      : theme.colors.bottomSheetClosedGradientColor;
+                    final bool canDrag =
+                        (widget.showDragHandle || widget.bottomBar != null) &&
+                            ((_isOpen && widget.canClose) ||
+                                (!_isOpen && widget.canOpen));
 
-                  return Positioned(
-                    left: sheetX,
-                    bottom: 0,
-                    width: sheetWidth,
-                    height: visibleHeight,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        if (flushLeft && flushRight)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: -topGradientHeight,
-                            height: topGradientHeight,
-                            child: IgnorePointer(
+                    final topShadeColor = theme.colors.bottomSheetTopShadeColor;
+                    final topBorderColor =
+                        theme.colors.bottomSheetTopBorderColor;
+
+                    final double topGradientHeight = showSheet ? 22.0 : 14.0;
+                    final Color topGradientStart = showSheet
+                        ? theme.colors.bottomSheetOpenGradientColor
+                        : theme.colors.bottomSheetClosedGradientColor;
+
+                    return Positioned(
+                      left: sheetX,
+                      bottom: 0,
+                      width: sheetWidth,
+                      height: visibleHeight,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          if (flushLeft && flushRight)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: -topGradientHeight,
+                              height: topGradientHeight,
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.bottomCenter,
+                                      end: Alignment.topCenter,
+                                      colors: [
+                                        topGradientStart,
+                                        topGradientStart.withValues(alpha: 0.0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned.fill(
+                            child: RawGestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              gestures: canDrag
+                                  ? <Type, GestureRecognizerFactory>{
+                                      VerticalDragGestureRecognizer:
+                                          GestureRecognizerFactoryWithHandlers<
+                                              VerticalDragGestureRecognizer>(
+                                        () => VerticalDragGestureRecognizer(
+                                          supportedDevices: const <PointerDeviceKind>{
+                                            PointerDeviceKind.mouse,
+                                            PointerDeviceKind.touch,
+                                            PointerDeviceKind.stylus,
+                                          },
+                                        ),
+                                        (VerticalDragGestureRecognizer
+                                            instance) {
+                                          instance.onStart = _handleDragStart;
+                                          instance.onUpdate = _handleDragUpdate;
+                                          instance.onEnd = _handleDragEnd;
+                                          instance.onCancel = () {
+                                            if (_isDragging) {
+                                              _handleDragEnd(DragEndDetails());
+                                            }
+                                          };
+                                        },
+                                      ),
+                                    }
+                                  : const <Type, GestureRecognizerFactory>{},
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: [
-                                      topGradientStart,
-                                      topGradientStart.withValues(alpha: 0.0),
+                                  color: theme.colors.windowBackground,
+                                  borderRadius: sheetRadius,
+                                  boxShadow: (flushLeft && flushRight)
+                                      ? [
+                                          BoxShadow(
+                                            color: topShadeColor,
+                                            blurRadius: 0.0,
+                                            spreadRadius: 0.0,
+                                            offset: const Offset(0, -1),
+                                          ),
+                                        ]
+                                      : (showSheet
+                                          ? [
+                                              BoxShadow(
+                                                color: topShadeColor,
+                                                blurRadius: 0.0,
+                                                spreadRadius: 0.0,
+                                                offset: const Offset(0, -1),
+                                              ),
+                                              ...theme.colors
+                                                  .bottomSheetOpenShadows,
+                                            ]
+                                          : [
+                                              BoxShadow(
+                                                color: topShadeColor,
+                                                blurRadius: 0.0,
+                                                spreadRadius: 0.0,
+                                                offset: const Offset(0, -1),
+                                              ),
+                                              ...theme
+                                                  .colors.bottomSheetBarShadows,
+                                            ]),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: sheetRadius,
+                                  child: Stack(
+                                    children: [
+                                      Positioned(
+                                        top: 0,
+                                        left: 0,
+                                        right: 0,
+                                        height: showSheet
+                                            ? math.max(
+                                                sheetHeight, visibleHeight)
+                                            : effectiveBottomBarHeight,
+                                        child: AnimatedSwitcher(
+                                          duration:
+                                              const Duration(milliseconds: 100),
+                                          child: showSheet
+                                              ? KeyedSubtree(
+                                                  key: const ValueKey('sheet'),
+                                                  child: NotificationListener<
+                                                      ScrollNotification>(
+                                                    onNotification:
+                                                        (notification) {
+                                                      if (!_isOpen ||
+                                                          !widget.canClose ||
+                                                          notification.metrics
+                                                                  .axis !=
+                                                              Axis.vertical) {
+                                                        return false;
+                                                      }
+                                                      if (notification
+                                                              is OverscrollNotification &&
+                                                          notification
+                                                                  .overscroll <
+                                                              0 &&
+                                                          notification
+                                                                  .dragDetails !=
+                                                              null &&
+                                                          !_hasBlockingDescendantOverlay()) {
+                                                        if (!_isOverscrollDragging) {
+                                                          _isOverscrollDragging =
+                                                              true;
+                                                          _handleDragStart(
+                                                            DragStartDetails(
+                                                              globalPosition:
+                                                                  notification
+                                                                      .dragDetails!
+                                                                      .globalPosition,
+                                                              localPosition:
+                                                                  notification
+                                                                      .dragDetails!
+                                                                      .localPosition,
+                                                            ),
+                                                          );
+                                                        }
+                                                        _handleDragUpdate(
+                                                          notification
+                                                              .dragDetails!,
+                                                        );
+                                                        return true;
+                                                      }
+                                                      if (_isOverscrollDragging &&
+                                                          notification
+                                                              is ScrollUpdateNotification &&
+                                                          notification
+                                                                  .dragDetails !=
+                                                              null) {
+                                                        _handleDragUpdate(
+                                                          notification
+                                                              .dragDetails!,
+                                                        );
+                                                        return true;
+                                                      }
+                                                      if (_isOverscrollDragging &&
+                                                          notification
+                                                              is ScrollEndNotification) {
+                                                        _isOverscrollDragging =
+                                                            false;
+                                                        _handleDragEnd(
+                                                          notification
+                                                                  .dragDetails ??
+                                                              DragEndDetails(),
+                                                        );
+                                                        return true;
+                                                      }
+                                                      return false;
+                                                    },
+                                                    child: sheetChild,
+                                                  ),
+                                                )
+                                              : KeyedSubtree(
+                                                  key: const ValueKey(
+                                                      'bottomBar'),
+                                                  child: Padding(
+                                                    padding: EdgeInsets.only(
+                                                      bottom: navBottomInset,
+                                                    ),
+                                                    child:
+                                                        AdwBottomInsetConsumer(
+                                                      child: bottomBarChild,
+                                                    ),
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                      if (theme.colors.isDark)
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                borderRadius: sheetRadius,
+                                                border: Border(
+                                                  top: BorderSide(
+                                                    color: topBorderColor,
+                                                    width: 1.0,
+                                                  ),
+                                                  left: flushLeft
+                                                      ? BorderSide.none
+                                                      : BorderSide(
+                                                          color: theme.colors
+                                                              .windowOutline,
+                                                          width: 1.0,
+                                                        ),
+                                                  right: flushRight
+                                                      ? BorderSide.none
+                                                      : BorderSide(
+                                                          color: theme.colors
+                                                              .windowOutline,
+                                                          width: 1.0,
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        Positioned.fill(
-                          child: RawGestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      gestures: canDrag
-                          ? <Type, GestureRecognizerFactory>{
-                              VerticalDragGestureRecognizer:
-                                  GestureRecognizerFactoryWithHandlers<
-                                      VerticalDragGestureRecognizer>(
-                                () => VerticalDragGestureRecognizer(
-                                  supportedDevices: const <PointerDeviceKind>{
-                                    PointerDeviceKind.mouse,
-                                    PointerDeviceKind.touch,
-                                    PointerDeviceKind.stylus,
-                                  },
-                                ),
-                                (VerticalDragGestureRecognizer instance) {
-                                  instance.onStart = _handleDragStart;
-                                  instance.onUpdate = _handleDragUpdate;
-                                  instance.onEnd = _handleDragEnd;
-                                  instance.onCancel = () {
-                                    if (_isDragging) {
-                                      _handleDragEnd(DragEndDetails());
-                                    }
-                                  };
-                                },
-                              ),
-                            }
-                          : const <Type, GestureRecognizerFactory>{},
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: theme.colors.windowBackground,
-                          borderRadius: sheetRadius,
-                          boxShadow: (flushLeft && flushRight)
-                              ? [
-                                  BoxShadow(
-                                    color: topShadeColor,
-                                    blurRadius: 0.0,
-                                    spreadRadius: 0.0,
-                                    offset: const Offset(0, -1),
-                                  ),
-                                ]
-                              : (showSheet
-                                  ? [
-                                      BoxShadow(
-                                        color: topShadeColor,
-                                        blurRadius: 0.0,
-                                        spreadRadius: 0.0,
-                                        offset: const Offset(0, -1),
-                                      ),
-                                      ...theme.colors.bottomSheetOpenShadows,
-                                    ]
-                                  : [
-                                      BoxShadow(
-                                        color: topShadeColor,
-                                        blurRadius: 0.0,
-                                        spreadRadius: 0.0,
-                                        offset: const Offset(0, -1),
-                                      ),
-                                      ...theme.colors.bottomSheetBarShadows,
-                                    ]),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: sheetRadius,
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                height: showSheet
-                                    ? math.max(sheetHeight, visibleHeight)
-                                    : effectiveBottomBarHeight,
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 100),
-                                  child: showSheet
-                                      ? KeyedSubtree(
-                                          key: const ValueKey('sheet'),
-                                          child: NotificationListener<
-                                              ScrollNotification>(
-                                            onNotification: (notification) {
-                                              if (!_isOpen ||
-                                                  !widget.canClose ||
-                                                  notification.metrics.axis !=
-                                                      Axis.vertical) {
-                                                return false;
-                                              }
-                                              if (notification
-                                                      is OverscrollNotification &&
-                                                  notification.overscroll < 0 &&
-                                                  notification.dragDetails !=
-                                                      null &&
-                                                  !_hasBlockingDescendantOverlay()) {
-                                                if (!_isOverscrollDragging) {
-                                                  _isOverscrollDragging = true;
-                                                  _handleDragStart(
-                                                    DragStartDetails(
-                                                      globalPosition: notification
-                                                          .dragDetails!
-                                                          .globalPosition,
-                                                      localPosition: notification
-                                                          .dragDetails!
-                                                          .localPosition,
-                                                    ),
-                                                  );
-                                                }
-                                                _handleDragUpdate(
-                                                  notification.dragDetails!,
-                                                );
-                                                return true;
-                                              }
-                                              if (_isOverscrollDragging &&
-                                                  notification
-                                                      is ScrollUpdateNotification &&
-                                                  notification.dragDetails !=
-                                                      null) {
-                                                _handleDragUpdate(
-                                                  notification.dragDetails!,
-                                                );
-                                                return true;
-                                              }
-                                              if (_isOverscrollDragging &&
-                                                  notification
-                                                      is ScrollEndNotification) {
-                                                _isOverscrollDragging = false;
-                                                _handleDragEnd(
-                                                  notification.dragDetails ??
-                                                      DragEndDetails(),
-                                                );
-                                                return true;
-                                              }
-                                              return false;
-                                            },
-                                            child: sheetChild,
-                                          ),
-                                        )
-                                      : KeyedSubtree(
-                                          key: const ValueKey('bottomBar'),
-                                          child: Padding(
-                                            padding: EdgeInsets.only(
-                                              bottom: navBottomInset,
-                                            ),
-                                            child: AdwBottomInsetConsumer(
- child: bottomBarChild,
-                                            ),
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              if (theme.colors.isDark)
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        borderRadius: sheetRadius,
-                                        border: Border(
-                                          top: BorderSide(
-                                            color: topBorderColor,
-                                            width: 1.0,
-                                          ),
-                                          left: flushLeft
-                                              ? BorderSide.none
-                                              : BorderSide(
-                                                  color: theme
-                                                      .colors.windowOutline,
-                                                  width: 1.0,
-                                                ),
-                                          right: flushRight
-                                              ? BorderSide.none
-                                              : BorderSide(
-                                                  color: theme
-                                                      .colors.windowOutline,
-                                                  width: 1.0,
-                                                ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                        ],
                       ),
-                    ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
-          );
-        },
-      ),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

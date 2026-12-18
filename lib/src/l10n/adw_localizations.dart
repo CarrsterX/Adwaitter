@@ -12,12 +12,14 @@ class AdwLocalizations {
   /// Creates a localization bundle for [locale].
   const AdwLocalizations(this.locale);
 
-  static const AdwLocalizations _defaultInstance = AdwLocalizations(Locale('en'));
+  static const AdwLocalizations _defaultInstance =
+      AdwLocalizations(Locale('en'));
 
   /// Returns the nearest [AdwLocalizations] from [context], falling back to
   /// English defaults when no [Localizations] ancestor is present.
   static AdwLocalizations of(BuildContext context) {
-    return Localizations.of<AdwLocalizations>(context, AdwLocalizations) ?? _defaultInstance;
+    return Localizations.of<AdwLocalizations>(context, AdwLocalizations) ??
+        _defaultInstance;
   }
 
   /// Tooltip for the window close button.
@@ -82,6 +84,6 @@ class AdwLocalizationsDelegate extends LocalizationsDelegate<AdwLocalizations> {
   }
 
   @override
-  bool shouldReload(covariant LocalizationsDelegate<AdwLocalizations> old) => false;
+  bool shouldReload(covariant LocalizationsDelegate<AdwLocalizations> old) =>
+      false;
 }
-

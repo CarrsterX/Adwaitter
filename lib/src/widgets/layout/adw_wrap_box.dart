@@ -197,7 +197,8 @@ class _AdwWrapRenderObjectWidget extends MultiChildRenderObjectWidget {
   }
 
   @override
-  void updateRenderObject(BuildContext context, _RenderAdwWrapBox renderObject) {
+  void updateRenderObject(
+      BuildContext context, _RenderAdwWrapBox renderObject) {
     renderObject
       ..orientation = orientation
       ..childSpacing = childSpacing
@@ -329,9 +330,10 @@ class _RenderAdwWrapBox extends RenderBox
   double _crossSize(Size size) =>
       _orientation == Axis.horizontal ? size.height : size.width;
 
-  Offset _makeOffset(double main, double cross) => _orientation == Axis.horizontal
-      ? Offset(main, cross)
-      : Offset(cross, main);
+  Offset _makeOffset(double main, double cross) =>
+      _orientation == Axis.horizontal
+          ? Offset(main, cross)
+          : Offset(cross, main);
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {

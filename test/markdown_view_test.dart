@@ -10,7 +10,8 @@ Widget _wrapApp(Widget child) {
 }
 
 void main() {
-  test('parseAdwMarkdownHeadings extracts unique slugs and skips code blocks', () {
+  test('parseAdwMarkdownHeadings extracts unique slugs and skips code blocks',
+      () {
     const md = '''
 # Intro
 Some text
@@ -31,7 +32,9 @@ Some text
     expect(headings[3].level, 3);
   });
 
-  testWidgets('AdwMarkdownView renders blocks, links, code copy, and search highlights', (
+  testWidgets(
+      'AdwMarkdownView renders blocks, links, code copy, and search highlights',
+      (
     tester,
   ) async {
     String? tappedHref;
@@ -75,8 +78,11 @@ void main() {}
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Welcome Guide', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Useful tip for developers.', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Welcome Guide', findRichText: true),
+        findsOneWidget);
+    expect(
+        find.textContaining('Useful tip for developers.', findRichText: true),
+        findsOneWidget);
     expect(find.text('Done task', findRichText: true), findsOneWidget);
     expect(find.text('Adwaitter', findRichText: true), findsOneWidget);
     expect(find.text('dart'), findsOneWidget);

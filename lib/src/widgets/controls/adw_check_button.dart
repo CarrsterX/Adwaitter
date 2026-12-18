@@ -102,46 +102,46 @@ class _AdwRadioState<T> extends State<AdwRadio<T>> {
               }
             : const <Type, Action<Intent>>{},
         child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: isEnabled ? () => widget.onChanged!(widget.value) : null,
-        child: AnimatedContainer(
-          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-          curve: AdwCurves.standard,
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: fillColor,
-            border: isSelected
-                ? null
-                : Border.all(
-                    color: unselectedBorder,
-                    width: 1.5,
-                  ),
-          ),
-          foregroundDecoration: _isFocused
-              ? BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: theme.colors.focusBorderColor,
-                    width: 2.0,
-                  ),
-                )
-              : null,
-          child: isSelected
-              ? Center(
-                  child: Container(
-                    width: widget.size * 0.35,
-                    height: widget.size * 0.35,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.colors.accentForeground,
+          behavior: HitTestBehavior.opaque,
+          onTap: isEnabled ? () => widget.onChanged!(widget.value) : null,
+          child: AnimatedContainer(
+            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+            curve: AdwCurves.standard,
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fillColor,
+              border: isSelected
+                  ? null
+                  : Border.all(
+                      color: unselectedBorder,
+                      width: 1.5,
                     ),
-                  ),
-                )
-              : null,
+            ),
+            foregroundDecoration: _isFocused
+                ? BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.colors.focusBorderColor,
+                      width: 2.0,
+                    ),
+                  )
+                : null,
+            child: isSelected
+                ? Center(
+                    child: Container(
+                      width: widget.size * 0.35,
+                      height: widget.size * 0.35,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.colors.accentForeground,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
         ),
-      ),
       ),
     );
   }
@@ -254,62 +254,67 @@ class _AdwCheckboxState extends State<AdwCheckbox> {
               }
             : const <Type, Action<Intent>>{},
         child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: isEnabled ? () => widget.onChanged!(!isChecked) : null,
-        child: AnimatedContainer(
-          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-          curve: AdwCurves.standard,
-          width: effectiveSize,
-          height: effectiveSize,
-          decoration: BoxDecoration(
-            shape: widget.selectionMode ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius:
-                widget.selectionMode ? null : BorderRadius.circular(5.0),
-            color: fillColor,
-            border: isChecked
-                ? null
-                : Border.all(
-                    color: unselectedBorder,
-                    width: widget.selectionMode ? 2.0 : 1.5,
-                  ),
-          ),
-          foregroundDecoration: _isFocused
-              ? BoxDecoration(
-                  shape:
-                      widget.selectionMode ? BoxShape.circle : BoxShape.rectangle,
-                  borderRadius:
-                      widget.selectionMode ? null : BorderRadius.circular(5.0),
-                  border: Border.all(
-                    color: theme.colors.focusBorderColor,
-                    width: 2.0,
-                  ),
-                )
-              : null,
-          child: widget.selectionMode
-              ? AnimatedScale(
-                  scale: isChecked ? 1.0 : 0.6,
-                  duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                  curve: AdwCurves.standard,
-                  child: AnimatedOpacity(
-                    opacity: isChecked ? 1.0 : 0.0,
-                    duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+          behavior: HitTestBehavior.opaque,
+          onTap: isEnabled ? () => widget.onChanged!(!isChecked) : null,
+          child: AnimatedContainer(
+            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+            curve: AdwCurves.standard,
+            width: effectiveSize,
+            height: effectiveSize,
+            decoration: BoxDecoration(
+              shape:
+                  widget.selectionMode ? BoxShape.circle : BoxShape.rectangle,
+              borderRadius:
+                  widget.selectionMode ? null : BorderRadius.circular(5.0),
+              color: fillColor,
+              border: isChecked
+                  ? null
+                  : Border.all(
+                      color: unselectedBorder,
+                      width: widget.selectionMode ? 2.0 : 1.5,
+                    ),
+            ),
+            foregroundDecoration: _isFocused
+                ? BoxDecoration(
+                    shape: widget.selectionMode
+                        ? BoxShape.circle
+                        : BoxShape.rectangle,
+                    borderRadius: widget.selectionMode
+                        ? null
+                        : BorderRadius.circular(5.0),
+                    border: Border.all(
+                      color: theme.colors.focusBorderColor,
+                      width: 2.0,
+                    ),
+                  )
+                : null,
+            child: widget.selectionMode
+                ? AnimatedScale(
+                    scale: isChecked ? 1.0 : 0.6,
+                    duration:
+                        AdwCurves.resolve(context, AdwCurves.shortDuration),
                     curve: AdwCurves.standard,
-                    child: CustomPaint(
-                      painter: _CheckmarkPainter(
-                        color: theme.colors.accentForeground,
+                    child: AnimatedOpacity(
+                      opacity: isChecked ? 1.0 : 0.0,
+                      duration:
+                          AdwCurves.resolve(context, AdwCurves.shortDuration),
+                      curve: AdwCurves.standard,
+                      child: CustomPaint(
+                        painter: _CheckmarkPainter(
+                          color: theme.colors.accentForeground,
+                        ),
                       ),
                     ),
-                  ),
-                )
-              : (isChecked
-                  ? CustomPaint(
-                      painter: _CheckmarkPainter(
-                        color: theme.colors.accentForeground,
-                      ),
-                    )
-                  : null),
+                  )
+                : (isChecked
+                    ? CustomPaint(
+                        painter: _CheckmarkPainter(
+                          color: theme.colors.accentForeground,
+                        ),
+                      )
+                    : null),
+          ),
         ),
-      ),
       ),
     );
   }
@@ -341,4 +346,3 @@ class _CheckmarkPainter extends CustomPainter {
   bool shouldRepaint(covariant _CheckmarkPainter oldDelegate) =>
       oldDelegate.color != color;
 }
-

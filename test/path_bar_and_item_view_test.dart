@@ -166,7 +166,8 @@ void main() {
       await tester.tap(find.text('Documents'));
       await tester.pumpAndSettle();
       expect(controller.isEditing, isTrue);
-      var editable = tester.widget<AdwEditableText>(find.byType(AdwEditableText));
+      var editable =
+          tester.widget<AdwEditableText>(find.byType(AdwEditableText));
       expect(editable.controller.selection.baseOffset, 0);
       expect(
         editable.controller.selection.extentOffset,
@@ -966,25 +967,25 @@ void main() {
               width: 800,
               height: 600,
               child: AdwItemView<String>(
-              items: items,
-              itemKey: (s) => s,
-              titleBuilder: (s) => s,
-              iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
-              selectedKeys: selected,
-              onSelectionChanged: (next) => setState(() => selected = next),
-              itemContextMenuBuilder: (context, item, handle) => [
-                AdwPopoverMenuItem(
-                  label: 'Item Action ($item)',
-                  onTap: handle.dismiss,
-                ),
-              ],
-              backgroundContextMenuBuilder: (context, handle) => [
-                AdwPopoverMenuItem(
-                  label: 'Background Action',
-                  onTap: handle.dismiss,
-                ),
-              ],
-            ),
+                items: items,
+                itemKey: (s) => s,
+                titleBuilder: (s) => s,
+                iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
+                selectedKeys: selected,
+                onSelectionChanged: (next) => setState(() => selected = next),
+                itemContextMenuBuilder: (context, item, handle) => [
+                  AdwPopoverMenuItem(
+                    label: 'Item Action ($item)',
+                    onTap: handle.dismiss,
+                  ),
+                ],
+                backgroundContextMenuBuilder: (context, handle) => [
+                  AdwPopoverMenuItem(
+                    label: 'Background Action',
+                    onTap: handle.dismiss,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1362,7 +1363,8 @@ void main() {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(height: 120, child: Center(child: Text('Body'))),
+                        SizedBox(
+                            height: 120, child: Center(child: Text('Body'))),
                       ],
                     ),
                   ),
@@ -1395,7 +1397,8 @@ void main() {
       controller.addPage(
         AdwTabPage(
           title: 'Home',
-          icon: const SizedBox(key: ValueKey('tab-icon'), width: 14, height: 14),
+          icon:
+              const SizedBox(key: ValueKey('tab-icon'), width: 14, height: 14),
           child: const Center(child: Text('Body')),
         ),
       );
@@ -1501,11 +1504,14 @@ void main() {
       await tester.pumpAndSettle();
 
       final onlyRect = tester.getRect(find.text('OnlyTab'));
-      final viewportCenterX = tester.getSize(find.byType(AdwTabOverview)).width / 2;
+      final viewportCenterX =
+          tester.getSize(find.byType(AdwTabOverview)).width / 2;
       expect((onlyRect.center.dx - viewportCenterX).abs(), lessThan(4.0));
 
-      controller.addPage(AdwTabPage(title: 'Tab 2', child: const SizedBox.shrink()));
-      controller.addPage(AdwTabPage(title: 'Tab 3', child: const SizedBox.shrink()));
+      controller
+          .addPage(AdwTabPage(title: 'Tab 2', child: const SizedBox.shrink()));
+      controller
+          .addPage(AdwTabPage(title: 'Tab 3', child: const SizedBox.shrink()));
       await tester.pumpAndSettle();
 
       final r1 = tester.getRect(find.text('OnlyTab'));
@@ -1786,14 +1792,16 @@ void main() {
                 children: [
                   AdwPathBar(
                     segments: [
-                      AdwPathSegment(label: 'Home', value: '/home', isRoot: true),
+                      AdwPathSegment(
+                          label: 'Home', value: '/home', isRoot: true),
                     ],
                   ),
                   SizedBox(height: 8),
                   AdwPathBar(
                     maxWidth: 420.0,
                     segments: [
-                      AdwPathSegment(label: 'Home', value: '/home', isRoot: true),
+                      AdwPathSegment(
+                          label: 'Home', value: '/home', isRoot: true),
                     ],
                   ),
                 ],
@@ -1852,7 +1860,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -400));
       await tester.pumpAndSettle();
       expect(controller.scrollOffset, greaterThan(0.0));
 
@@ -1861,7 +1870,8 @@ void main() {
 
       expect(controller.scrollOffset, 0.0);
       expect(find.text('Item 0'), findsOneWidget);
-      final itemViewTop = tester.getTopLeft(find.byType(AdwItemView<String>)).dy;
+      final itemViewTop =
+          tester.getTopLeft(find.byType(AdwItemView<String>)).dy;
       final item0Top = tester.getTopLeft(find.text('Item 0')).dy;
       expect(item0Top - itemViewTop, lessThan(40.0));
     });
@@ -1900,7 +1910,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -250));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -250));
       await tester.pumpAndSettle();
       final savedOffset = controller.scrollOffset;
       expect(savedOffset, greaterThan(100.0));
@@ -2072,7 +2083,8 @@ void main() {
                   items: const ['Alpha', 'Beta', 'Gamma'],
                   itemKey: (s) => s,
                   titleBuilder: (s) => s,
-                  iconBuilder: (_, __, size) => SizedBox.square(dimension: size),
+                  iconBuilder: (_, __, size) =>
+                      SizedBox.square(dimension: size),
                   mode: mode,
                   selectedKeys: selected,
                   onSelectionChanged: (next) => setState(() => selected = next),
@@ -2245,7 +2257,8 @@ void main() {
 
       final binding = TestWidgetsFlutterBinding.instance;
       const StandardMethodCodec codec = StandardMethodCodec();
-      Future<void> sendBackGesture(String method, [Map<String, dynamic>? args]) {
+      Future<void> sendBackGesture(String method,
+          [Map<String, dynamic>? args]) {
         return binding.defaultBinaryMessenger.handlePlatformMessage(
           'flutter/backgesture',
           codec.encodeMethodCall(MethodCall(method, args)),
@@ -2414,8 +2427,7 @@ void main() {
       expect(highlightedCount(), 0);
     });
 
-    testWidgets(
-        'Marquee selection ignores empty vertical gap below grid card',
+    testWidgets('Marquee selection ignores empty vertical gap below grid card',
         (tester) async {
       Set<Object> selected = const {};
       await tester.pumpWidget(
@@ -2510,7 +2522,8 @@ void main() {
                 controller: pathController,
                 location: '/home/user',
                 segments: const [
-                  AdwPathSegment(label: 'Home', value: '/home/user', isRoot: true),
+                  AdwPathSegment(
+                      label: 'Home', value: '/home/user', isRoot: true),
                 ],
               ),
               Expanded(

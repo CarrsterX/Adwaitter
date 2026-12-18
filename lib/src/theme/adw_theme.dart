@@ -933,7 +933,8 @@ class AdwColorScheme {
       headerBarForeground:
           highTextContrast ? effectivePrimaryFg : headerBarForeground,
       dialogBackground: dialogBackground,
-      dialogForeground: highTextContrast ? effectivePrimaryFg : dialogForeground,
+      dialogForeground:
+          highTextContrast ? effectivePrimaryFg : dialogForeground,
       popoverBackground: popoverBackground,
       popoverForeground:
           highTextContrast ? effectivePrimaryFg : popoverForeground,
@@ -1082,4 +1083,3 @@ class AdwTheme extends InheritedTheme {
     return AdwTheme(data: data, child: child);
   }
 }
-
