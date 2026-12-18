@@ -560,88 +560,91 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _searchFocusNode.requestFocus,
-              child: AnimatedContainer(
-                duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                curve: AdwCurves.standard,
-                height: 34,
-                padding: EdgeInsets.symmetric(
-                  horizontal: _searchFocused ? 9.0 : 10.0,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colors.dialogSearchBackground,
-                  borderRadius: BorderRadius.circular(AdwMetrics.buttonRadius),
-                  border: Border.all(
-                    color: _searchFocused
-                        ? theme.colors.accentColor.withValues(alpha: 0.75)
-                        : theme.colors.borderColor,
-                    width: _searchFocused ? 2.0 : 1.0,
+                child: AnimatedContainer(
+                  duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+                  curve: AdwCurves.standard,
+                  height: 34,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _searchFocused ? 9.0 : 10.0,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    CustomPaint(
-                      size: const Size(15, 15),
-                      painter: _SearchIconPainter(
-                        color: theme.colors.secondaryForeground,
-                      ),
+                  decoration: BoxDecoration(
+                    color: theme.colors.dialogSearchBackground,
+                    borderRadius:
+                        BorderRadius.circular(AdwMetrics.buttonRadius),
+                    border: Border.all(
+                      color: _searchFocused
+                          ? theme.colors.accentColor.withValues(alpha: 0.75)
+                          : theme.colors.borderColor,
+                      width: _searchFocused ? 2.0 : 1.0,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          if (_searchController.text.isEmpty)
-                            IgnorePointer(
-                              child: Text(
-                                widget.searchPlaceholder,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.typography.body.copyWith(
-                                  height: 1,
-                                  leadingDistribution:
-                                      TextLeadingDistribution.even,
-                                  color: theme.colors.secondaryForeground
-                                      .withValues(alpha: 0.75),
+                  ),
+                  child: Row(
+                    children: [
+                      CustomPaint(
+                        size: const Size(15, 15),
+                        painter: _SearchIconPainter(
+                          color: theme.colors.secondaryForeground,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            if (_searchController.text.isEmpty)
+                              IgnorePointer(
+                                child: Text(
+                                  widget.searchPlaceholder,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.typography.body.copyWith(
+                                    height: 1,
+                                    leadingDistribution:
+                                        TextLeadingDistribution.even,
+                                    color: theme.colors.secondaryForeground
+                                        .withValues(alpha: 0.75),
+                                  ),
                                 ),
                               ),
+                            AdwEditableText(
+                              controller: _searchController,
+                              focusNode: _searchFocusNode,
+                              onTapOutside: (_) => _searchFocusNode.unfocus(),
+                              style: theme.typography.body.copyWith(
+                                height: 1,
+                                leadingDistribution:
+                                    TextLeadingDistribution.even,
+                                color: theme.colors.windowForeground,
+                              ),
+                              cursorColor: theme.colors.windowForeground,
+                              backgroundCursorColor: theme.colors.borderColor,
+                              selectionColor:
+                                  theme.colors.accentColor.withValues(
+                                alpha: 0.35,
+                              ),
                             ),
-                          AdwEditableText(
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            onTapOutside: (_) => _searchFocusNode.unfocus(),
-                            style: theme.typography.body.copyWith(
-                              height: 1,
-                              leadingDistribution: TextLeadingDistribution.even,
-                              color: theme.colors.windowForeground,
-                            ),
-                            cursorColor: theme.colors.windowForeground,
-                            backgroundCursorColor: theme.colors.borderColor,
-                            selectionColor: theme.colors.accentColor.withValues(
-                              alpha: 0.35,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (_searchController.text.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: _searchController.clear,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: CustomPaint(
-                            size: const Size(15, 15),
-                            painter: _ClearIconPainter(
-                              color: theme.colors.secondaryForeground,
+                      if (_searchController.text.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: _searchController.clear,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: CustomPaint(
+                              size: const Size(15, 15),
+                              painter: _ClearIconPainter(
+                                color: theme.colors.secondaryForeground,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
             ),
           ),
         ),
@@ -677,7 +680,8 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
     final hasSubtitle = item.subtitle != null && item.subtitle!.isNotEmpty;
 
     return Semantics(
-      label: '${item.title}, ${AdwShortcutLabel.searchableText(item.accelerator)}',
+      label:
+          '${item.title}, ${AdwShortcutLabel.searchableText(item.accelerator)}',
       child: FocusableActionDetector(
         focusNode: _focusNode,
         onShowFocusHighlight: (focused) {

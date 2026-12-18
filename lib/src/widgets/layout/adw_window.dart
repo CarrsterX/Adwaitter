@@ -155,7 +155,10 @@ class AdwNativeWindowController implements AdwWindowController {
       final windowHandle = result['windowHandle'] as int?;
       final viewHandle = result['viewHandle'] as int?;
       final resolvedViewId = (result['viewId'] as int?) ?? viewId;
-      if (windowHandle == null || viewHandle == null || windowHandle == 0 || viewHandle == 0) {
+      if (windowHandle == null ||
+          viewHandle == null ||
+          windowHandle == 0 ||
+          viewHandle == 0) {
         return null;
       }
       return (
@@ -179,6 +182,27 @@ class AdwNativeWindowController implements AdwWindowController {
         'acceptFocus': acceptFocus,
       });
     } catch (_) {}
+  }
+
+  /// Returns the `(x, y)` origin of the `FlView` inside its host `GtkWindow`
+  /// (i.e. the GTK3 CSD decoration/shadow margin on floating Linux windows,
+  /// or `Offset.zero` when maximized/tiled or on other platforms).
+  static Future<Offset> getViewOrigin({int? viewId}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
+      return Offset.zero;
+    }
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getViewOrigin',
+        viewId != null ? <String, Object>{'viewId': viewId} : null,
+      );
+      if (result == null) return Offset.zero;
+      final x = (result['x'] as num?)?.toDouble() ?? 0.0;
+      final y = (result['y'] as num?)?.toDouble() ?? 0.0;
+      return Offset(x, y);
+    } catch (_) {
+      return Offset.zero;
+    }
   }
 
   static void _ensureChannelHandler() {
@@ -273,7 +297,8 @@ class AdwNativeWindowController implements AdwWindowController {
     if (kIsWeb) return;
     final args = <String, Object>{'viewId': viewId};
     try {
-      final bool? isMax = await _channel.invokeMethod<bool>('isMaximized', args);
+      final bool? isMax =
+          await _channel.invokeMethod<bool>('isMaximized', args);
       if (isMax != null) {
         _maximizedNotifier.value = isMax;
       }
@@ -370,20 +395,23 @@ class AdwNativeWindowController implements AdwWindowController {
       return;
     }
     if (kIsWeb) return;
-    _channel.invokeMethod('close', <String, Object>{'viewId': viewId}).catchError((_) {});
+    _channel.invokeMethod(
+        'close', <String, Object>{'viewId': viewId}).catchError((_) {});
   }
 
   @override
   void minimize() {
     if (kIsWeb) return;
-    _channel.invokeMethod('minimize', <String, Object>{'viewId': viewId}).catchError((_) {});
+    _channel.invokeMethod(
+        'minimize', <String, Object>{'viewId': viewId}).catchError((_) {});
   }
 
   @override
   void maximize() {
     if (kIsWeb) return;
     _maximizedNotifier.value = !_maximizedNotifier.value;
-    _channel.invokeMethod('maximize', <String, Object>{'viewId': viewId}).catchError((_) {});
+    _channel.invokeMethod(
+        'maximize', <String, Object>{'viewId': viewId}).catchError((_) {});
   }
 
   @override
@@ -417,7 +445,8 @@ class AdwNativeWindowController implements AdwWindowController {
   @override
   void startDragging() {
     if (kIsWeb) return;
-    _channel.invokeMethod('startDragging', <String, Object>{'viewId': viewId}).catchError((_) {});
+    _channel.invokeMethod(
+        'startDragging', <String, Object>{'viewId': viewId}).catchError((_) {});
   }
 
   @override
@@ -558,7 +587,8 @@ class AdwWindow extends StatefulWidget {
 }
 
 class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
-  static const MethodChannel _styleChannel = MethodChannel('libadwaitter/style');
+  static const MethodChannel _styleChannel =
+      MethodChannel('libadwaitter/style');
   late final AdwWindowController _effectiveController;
   bool _isActive = true;
   bool _isAppHidden = false;
@@ -581,7 +611,9 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
     try {
       final bool? inMultiWindow =
           await _styleChannel.invokeMethod<bool>('isInMultiWindowMode');
-      if (mounted && inMultiWindow != null && inMultiWindow != _isAndroidDesktopWindow) {
+      if (mounted &&
+          inMultiWindow != null &&
+          inMultiWindow != _isAndroidDesktopWindow) {
         setState(() => _isAndroidDesktopWindow = inMultiWindow);
       }
     } catch (_) {}
@@ -640,15 +672,14 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final bool isMobile =
-        !kIsWeb &&
+    final bool isMobile = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool isWindows =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final bool isFullViewport = kIsWeb || isMobile;
-    final effectiveIsMaximized =
-        widget.isMaximized ?? (isFullViewport ? true : _effectiveController.isMaximized);
+    final effectiveIsMaximized = widget.isMaximized ??
+        (isFullViewport ? true : _effectiveController.isMaximized);
     final effectiveIsFullscreen = _effectiveController.isFullscreen;
     final isSquareCorners = isFullViewport ||
         isWindows ||
@@ -661,7 +692,8 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
         : BorderRadius.circular(AdwMetrics.windowRadius);
 
     final shapeScope = AdwWindowShapeScope.maybeOf(context);
-    if (shapeScope != null && shapeScope.borderRadiusNotifier.value != borderRadius) {
+    if (shapeScope != null &&
+        shapeScope.borderRadiusNotifier.value != borderRadius) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           shapeScope.borderRadiusNotifier.value = borderRadius;
@@ -683,10 +715,10 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
     // _AdwWindowShadowFrame paints the unclipped CSD shadow outside ClipRRect.
     final List<BoxShadow> shadows =
         (shapeScope == null && !isSquareCorners && widget.showShadow)
-        ? (effectiveIsActive
-            ? theme.colors.windowActiveShadows
-            : theme.colors.windowBackdropShadows)
-        : const [];
+            ? (effectiveIsActive
+                ? theme.colors.windowActiveShadows
+                : theme.colors.windowBackdropShadows)
+            : const [];
 
     final bool delegateSafeAreaToSplitView = isMobile &&
         widget.headerBar == null &&
@@ -824,32 +856,32 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
       enabled: !_effectiveController.isHidden && !_isAppHidden,
       child: AdwWindowScope(
         controller: _effectiveController,
-      isMaximized: effectiveIsMaximized,
-      isActive: effectiveIsActive,
-      isDevel: widget.isDevel,
-      applyTopSafeArea: !_isAndroidDesktopWindow,
-      bottomSafeInset: effectiveBottom,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colors.windowBackground,
-          borderRadius: borderRadius,
-          border: widget.showBorder && !isSquareCorners && theme.colors.isDark
-              ? Border.all(
-                  color: theme.colors.windowOutline,
-                  width: 1,
+        isMaximized: effectiveIsMaximized,
+        isActive: effectiveIsActive,
+        isDevel: widget.isDevel,
+        applyTopSafeArea: !_isAndroidDesktopWindow,
+        bottomSafeInset: effectiveBottom,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colors.windowBackground,
+            borderRadius: borderRadius,
+            border: widget.showBorder && !isSquareCorners && theme.colors.isDark
+                ? Border.all(
+                    color: theme.colors.windowOutline,
+                    width: 1,
+                  )
+                : null,
+            boxShadow: shadows,
+          ),
+          child: needsInnerClip
+              ? ClipRRect(
+                  borderRadius: borderRadius,
+                  clipBehavior: Clip.antiAlias,
+                  child: windowBodyStack,
                 )
-              : null,
-          boxShadow: shadows,
+              : windowBodyStack,
         ),
-        child: needsInnerClip
-            ? ClipRRect(
-                borderRadius: borderRadius,
-                clipBehavior: Clip.antiAlias,
-                child: windowBodyStack,
-              )
-            : windowBodyStack,
       ),
-    ),
     );
   }
 }

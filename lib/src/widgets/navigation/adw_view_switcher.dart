@@ -174,7 +174,7 @@ class AdwViewSwitcherBar extends StatelessWidget {
                 ),
           padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + bottomSafeInset),
           child: AdwBottomInsetConsumer(
- child: Row(
+            child: Row(
               children: [
                 for (int i = 0; i < items.length; i++) ...[
                   if (i > 0) const SizedBox(width: 3),
@@ -349,53 +349,53 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
                     ),
                   )
                 : null,
-          padding: isWide
-              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 2)
-              : const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          child: isWide
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (iconWithBadge != null) ...[
-                      iconWithBadge,
-                      const SizedBox(width: 6),
+            padding: isWide
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 2)
+                : const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: isWide
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (iconWithBadge != null) ...[
+                        iconWithBadge,
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          widget.item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.heading.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: contentColor,
+                          ),
+                        ),
+                      ),
                     ],
-                    Flexible(
-                      child: Text(
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (iconWithBadge != null) iconWithBadge,
+                      const SizedBox(height: 1),
+                      Text(
                         widget.item.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.typography.heading.copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                        style: theme.typography.caption.copyWith(
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
                           color: contentColor,
                         ),
                       ),
-                    ),
-                  ],
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (iconWithBadge != null) iconWithBadge,
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.caption.copyWith(
-                        fontSize: 11.0,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                        color: contentColor,
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
-      ),
       ),
     );
   }

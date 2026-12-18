@@ -80,8 +80,7 @@ class AdwPreferencesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final double bottomSafeInset =
-        adwBottomSystemInset(context);
+    final double bottomSafeInset = adwBottomSystemInset(context);
     final basePadding = padding ??
         ((icon != null || title != null)
             ? const EdgeInsets.only(top: 38.0, bottom: 35.0)
@@ -112,7 +111,8 @@ class AdwPreferencesPage extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 2.0, right: 2.0),
                 child: DefaultTextStyle(
                   style: theme.typography.body.copyWith(
-                    color: theme.colors.windowForeground.withValues(alpha: 0.55),
+                    color:
+                        theme.colors.windowForeground.withValues(alpha: 0.55),
                   ),
                   textAlign: TextAlign.start,
                   child: description!,
@@ -144,4 +144,3 @@ class AdwPreferencesPage extends StatelessWidget {
     return scrollView;
   }
 }
-

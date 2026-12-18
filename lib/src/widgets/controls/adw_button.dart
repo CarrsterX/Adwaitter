@@ -216,8 +216,7 @@ class _AdwButtonState extends State<AdwButton> {
         backgroundColor = theme.colors.accentColor;
         foregroundColor = theme.colors.accentForeground;
         if (_isPressed) {
-          backgroundColor =
-              Color.lerp(backgroundColor, AdwColors.dark5, 0.15)!;
+          backgroundColor = Color.lerp(backgroundColor, AdwColors.dark5, 0.15)!;
         } else if (isHighlighted) {
           backgroundColor =
               Color.lerp(backgroundColor, AdwColors.light1, 0.12)!;
@@ -415,82 +414,81 @@ class _AdwButtonState extends State<AdwButton> {
     Widget buttonContent,
   ) {
     return Stack(
-          fit: StackFit.passthrough,
-          clipBehavior: Clip.none,
-          children: [
-            AnimatedContainer(
-              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-              curve: AdwCurves.standard,
-              constraints: BoxConstraints(
-                minWidth: widget.width ?? 0.0,
-                maxWidth: widget.width ?? double.infinity,
-                minHeight: widget.height ??
-                    (widget.isCircular ? 0.0 : AdwMetrics.buttonMinHeight),
-                maxHeight: widget.height ?? double.infinity,
-              ),
-              padding: widget.padding ?? defaultPadding,
-              decoration: BoxDecoration(
-                color: backgroundColor,
-                borderRadius: widget.borderRadius ?? borderRadius,
-                border: Border.all(
-                  color: (theme.colors.isHighContrast &&
-                          borderColor == const Color(0x00000000) &&
-                          (widget.style != AdwButtonStyle.flat ||
-                              _isHovered ||
-                              _isPressed))
-                      ? (widget.style == AdwButtonStyle.destructive
-                          ? theme.colors.destructiveBorderColor
-                          : theme.colors.borderColor)
-                      : borderColor,
-                  width: 1,
-                ),
-              ),
-              foregroundDecoration:
-                  (_isFocused && widget.style != AdwButtonStyle.suggested)
-                      ? BoxDecoration(
-                          borderRadius: widget.borderRadius ?? borderRadius,
-                          border: Border.all(
-                            color: widget.style == AdwButtonStyle.destructive
-                                ? theme.colors.standaloneErrorColor
-                                    .withValues(alpha: 0.70)
-                                : (widget.style == AdwButtonStyle.osd ||
-                                        widget.style == AdwButtonStyle.osdFlat)
-                                    ? theme.colors.osdFocusBorderColor
-                                    : theme.colors.focusBorderColor,
-                            width: 2.0,
-                          ),
-                        )
-                      : null,
-              child: buttonContent,
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedContainer(
+          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+          curve: AdwCurves.standard,
+          constraints: BoxConstraints(
+            minWidth: widget.width ?? 0.0,
+            maxWidth: widget.width ?? double.infinity,
+            minHeight: widget.height ??
+                (widget.isCircular ? 0.0 : AdwMetrics.buttonMinHeight),
+            maxHeight: widget.height ?? double.infinity,
+          ),
+          padding: widget.padding ?? defaultPadding,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: widget.borderRadius ?? borderRadius,
+            border: Border.all(
+              color: (theme.colors.isHighContrast &&
+                      borderColor == const Color(0x00000000) &&
+                      (widget.style != AdwButtonStyle.flat ||
+                          _isHovered ||
+                          _isPressed))
+                  ? (widget.style == AdwButtonStyle.destructive
+                      ? theme.colors.destructiveBorderColor
+                      : theme.colors.borderColor)
+                  : borderColor,
+              width: 1,
             ),
-            if (_isFocused && widget.style == AdwButtonStyle.suggested)
-              Positioned(
-                left: -3.5,
-                right: -3.5,
-                top: -3.5,
-                bottom: -3.5,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: () {
-                        final r = widget.borderRadius ?? borderRadius;
-                        return BorderRadius.only(
-                          topLeft: r.topLeft + const Radius.circular(3.5),
-                          topRight: r.topRight + const Radius.circular(3.5),
-                          bottomLeft: r.bottomLeft + const Radius.circular(3.5),
-                          bottomRight:
-                              r.bottomRight + const Radius.circular(3.5),
-                        );
-                      }(),
+          ),
+          foregroundDecoration:
+              (_isFocused && widget.style != AdwButtonStyle.suggested)
+                  ? BoxDecoration(
+                      borderRadius: widget.borderRadius ?? borderRadius,
                       border: Border.all(
-                        color: theme.colors.focusBorderColor,
+                        color: widget.style == AdwButtonStyle.destructive
+                            ? theme.colors.standaloneErrorColor
+                                .withValues(alpha: 0.70)
+                            : (widget.style == AdwButtonStyle.osd ||
+                                    widget.style == AdwButtonStyle.osdFlat)
+                                ? theme.colors.osdFocusBorderColor
+                                : theme.colors.focusBorderColor,
                         width: 2.0,
                       ),
-                    ),
+                    )
+                  : null,
+          child: buttonContent,
+        ),
+        if (_isFocused && widget.style == AdwButtonStyle.suggested)
+          Positioned(
+            left: -3.5,
+            right: -3.5,
+            top: -3.5,
+            bottom: -3.5,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: () {
+                    final r = widget.borderRadius ?? borderRadius;
+                    return BorderRadius.only(
+                      topLeft: r.topLeft + const Radius.circular(3.5),
+                      topRight: r.topRight + const Radius.circular(3.5),
+                      bottomLeft: r.bottomLeft + const Radius.circular(3.5),
+                      bottomRight: r.bottomRight + const Radius.circular(3.5),
+                    );
+                  }(),
+                  border: Border.all(
+                    color: theme.colors.focusBorderColor,
+                    width: 2.0,
                   ),
                 ),
               ),
-          ],
-        );
+            ),
+          ),
+      ],
+    );
   }
 }

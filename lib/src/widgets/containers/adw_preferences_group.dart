@@ -242,9 +242,8 @@ class AdwPreferencesGroup extends StatelessWidget {
                           ),
                         )
                       : null,
-                  clipBehavior: children[i] is AdwButtonRow
-                      ? Clip.none
-                      : Clip.antiAlias,
+                  clipBehavior:
+                      children[i] is AdwButtonRow ? Clip.none : Clip.antiAlias,
                   child: children[i],
                 ),
               ),

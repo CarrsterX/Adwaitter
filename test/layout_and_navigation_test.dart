@@ -128,7 +128,8 @@ void main() {
       expect(find.byKey(const ValueKey('col-layout')), findsOneWidget);
     });
 
-    testWidgets('AdwWrapBox lays out all children', (WidgetTester tester) async {
+    testWidgets('AdwWrapBox lays out all children',
+        (WidgetTester tester) async {
       await tester.pumpWidget(
         const AdwApplication(
           home: AdwWindow(
@@ -214,8 +215,10 @@ void main() {
         (WidgetTester tester) async {
       final controller = AdwTabViewController(
         initialPages: [
-          AdwTabPage(title: 'Tab 1', child: const Center(child: Text('Body 1'))),
-          AdwTabPage(title: 'Tab 2', child: const Center(child: Text('Body 2'))),
+          AdwTabPage(
+              title: 'Tab 1', child: const Center(child: Text('Body 1'))),
+          AdwTabPage(
+              title: 'Tab 2', child: const Center(child: Text('Body 2'))),
         ],
       );
       addTearDown(controller.dispose);
@@ -951,7 +954,8 @@ void main() {
         expect(find.text('Slide 0'), findsOneWidget);
 
         // Move to Slide 1 first, then swipe left-to-right: should return to Slide 0 without popping.
-        await tester.fling(find.byType(AdwCarousel), const Offset(-260, 0), 800);
+        await tester.fling(
+            find.byType(AdwCarousel), const Offset(-260, 0), 800);
         await tester.pumpAndSettle();
         expect(carouselController.currentPage, 1);
 
@@ -998,7 +1002,8 @@ void main() {
                         showSidebar: sidebarOpen,
                         onShowSidebarChanged: (v) =>
                             setState(() => sidebarOpen = v),
-                        sidebar: const Center(child: Text('Inner Bottom Sidebar')),
+                        sidebar:
+                            const Center(child: Text('Inner Bottom Sidebar')),
                         content: const Center(child: Text('Sheet Body')),
                       ),
                     );
@@ -1029,6 +1034,85 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(sheetOpen, isFalse);
+      },
+    );
+
+    testWidgets(
+      'AdwNavigationSplitView rapid pop and push does not duplicate content GlobalKey',
+      (tester) async {
+        final selected = ValueNotifier<String>('Page A');
+        addTearDown(selected.dispose);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(400, 800)),
+            child: AdwApplication(
+              home: AdwWindow(
+                child: AdwNavigationSplitView(
+                  collapsed: true,
+                  showContent: false,
+                  sidebar: Builder(
+                    builder: (context) => Column(
+                      children: [
+                        AdwButton(
+                          onPressed: () {
+                            selected.value = 'Page A';
+                            AdwNavigationSplitViewScope.maybeOf(context)
+                                ?.showContentPage();
+                          },
+                          child: const Text('Open A'),
+                        ),
+                        AdwButton(
+                          onPressed: () {
+                            selected.value = 'Page B';
+                            AdwNavigationSplitViewScope.maybeOf(context)
+                                ?.showContentPage();
+                          },
+                          child: const Text('Open B'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  content: Builder(
+                    builder: (context) => ValueListenableBuilder<String>(
+                      valueListenable: selected,
+                      builder: (context, page, _) => Column(
+                        children: [
+                          Text(page),
+                          AdwButton(
+                            onPressed: () =>
+                                AdwNavigationSplitViewScope.maybeOf(context)
+                                    ?.showSidebarPage(),
+                            child: const Text('Back'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open Page A
+        await tester.tap(find.text('Open A'));
+        await tester.pumpAndSettle();
+        expect(find.text('Page A'), findsOneWidget);
+
+        // Start popping Page A, and before the exit transition completes, push Page B
+        await tester.tap(find.text('Back'));
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Programmatically push Page B while Page A route is still animating out
+        final sidebarContext = tester.element(find.text('Open B'));
+        selected.value = 'Page B';
+        AdwNavigationSplitViewScope.maybeOf(sidebarContext)?.showContentPage();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Page B'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

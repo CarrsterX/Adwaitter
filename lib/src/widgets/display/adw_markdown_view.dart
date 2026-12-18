@@ -318,8 +318,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
   Widget build(BuildContext context) {
     _disposeRecognizers();
     final theme = AdwTheme.of(context);
-    final style =
-        widget.style ??
+    final style = widget.style ??
         AdwMarkdownStyle.fromTheme(theme, textScale: widget.textScale);
     final blocks = _parseMarkdownBlocks(widget.data);
     final query = widget.searchQuery?.trim();
@@ -826,7 +825,7 @@ class _AdwMarkdownCodeBlockState extends State<_AdwMarkdownCodeBlock> {
     final style = widget.style;
     final hasHeader =
         (widget.language != null && widget.language!.isNotEmpty) ||
-        widget.showCopyButton;
+            widget.showCopyButton;
 
     return Container(
       decoration: BoxDecoration(
@@ -843,7 +842,8 @@ class _AdwMarkdownCodeBlockState extends State<_AdwMarkdownCodeBlock> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 34),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(color: style.codeBorderColor),
@@ -988,7 +988,8 @@ final RegExp _fenceRe = RegExp(r'^```(.*)$');
 final RegExp _ulRe = RegExp(r'^(\s*)[-*+]\s+(.*)$');
 final RegExp _olRe = RegExp(r'^(\s*)(\d+)\.\s+(.*)$');
 final RegExp _taskRe = RegExp(r'^\[( |x|X)\]\s+(.*)$');
-final RegExp _tableSepRe = RegExp(r'^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$');
+final RegExp _tableSepRe =
+    RegExp(r'^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$');
 
 String _slugifyHeading(String text, Map<String, int> seen) {
   final stripped = text

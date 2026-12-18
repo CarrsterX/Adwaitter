@@ -136,8 +136,7 @@ class _RootWindowController extends WindowController {
   void activate() {}
 
   @override
-  Size get contentSize =>
-      rootView.physicalSize / rootView.devicePixelRatio;
+  Size get contentSize => rootView.physicalSize / rootView.devicePixelRatio;
 
   @override
   void destroy() {}
@@ -307,7 +306,8 @@ class AdwSubWindowManager extends ChangeNotifier {
   }
 
   void _ensureRootController() {
-    final implicitView = WidgetsBinding.instance.platformDispatcher.implicitView;
+    final implicitView =
+        WidgetsBinding.instance.platformDispatcher.implicitView;
     if (implicitView != null && _rootWindowController == null) {
       _rootWindowController = _RootWindowController(implicitView);
     }
@@ -322,7 +322,8 @@ class AdwSubWindowManager extends ChangeNotifier {
       return _rootRegistrationFuture!;
     }
     _rootRegistrationFuture = () async {
-      final handles = await AdwNativeWindowController.getWindowHandles(viewId: 0);
+      final handles =
+          await AdwNativeWindowController.getWindowHandles(viewId: 0);
       if (handles == null) return false;
       final registered = sub_window_platform.registerLinuxRootWindowHandles(
         WidgetsBinding.instance,
@@ -363,7 +364,7 @@ class AdwSubWindowManager extends ChangeNotifier {
     AdwWindowPosition initialPosition = AdwWindowPosition.centerOnParent,
     Offset? position,
     BuildContext? context,
-    bool delegateSafeAreaToChild = false,
+    bool delegateSafeAreaToChild = true,
     required AdwSubWindowBuilder builder,
     VoidCallback? onClosed,
   }) {
@@ -442,7 +443,9 @@ class AdwSubWindowManager extends ChangeNotifier {
     );
 
     final nav = navigatorKey.currentState ??
-        (context != null ? Navigator.maybeOf(context, rootNavigator: true) : null);
+        (context != null
+            ? Navigator.maybeOf(context, rootNavigator: true)
+            : null);
     if (nav != null) {
       final route = AdwNavigationPageRoute<void>(
         builder: (routeContext) => AdwWindow(
@@ -565,4 +568,3 @@ class AdwSubWindowManager extends ChangeNotifier {
     );
   }
 }
-

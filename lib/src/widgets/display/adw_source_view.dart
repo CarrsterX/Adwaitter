@@ -45,9 +45,8 @@ class AdwTextCursorPosition {
     String text,
     TextSelection selection,
   ) {
-    final offset = selection.isValid
-        ? selection.extentOffset.clamp(0, text.length)
-        : 0;
+    final offset =
+        selection.isValid ? selection.extentOffset.clamp(0, text.length) : 0;
     int line = 1;
     int lastNewline = -1;
     for (int i = 0; i < offset; i++) {
@@ -230,7 +229,8 @@ class _AdwSourceViewState extends State<AdwSourceView> {
       const AdwTextCursorPosition(line: 1, column: 1);
 
   AdwSourceEditingController get _controller =>
-      widget.controller ?? (_internalController ??= AdwSourceEditingController());
+      widget.controller ??
+      (_internalController ??= AdwSourceEditingController());
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_internalFocusNode ??= FocusNode());
@@ -240,7 +240,8 @@ class _AdwSourceViewState extends State<AdwSourceView> {
       (_internalUndoController ??= UndoHistoryController());
 
   ScrollController get _scrollController =>
-      widget.scrollController ?? (_internalScrollController ??= ScrollController());
+      widget.scrollController ??
+      (_internalScrollController ??= ScrollController());
 
   @override
   void initState() {
@@ -309,7 +310,8 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     final text = value.text;
 
     if (isShift) {
-      final lineStart = text.lastIndexOf('\n', math.max(0, selection.start - 1)) + 1;
+      final lineStart =
+          text.lastIndexOf('\n', math.max(0, selection.start - 1)) + 1;
       int removeCount = 0;
       if (lineStart < text.length && text[lineStart] == '\t') {
         removeCount = 1;
@@ -321,12 +323,14 @@ class _AdwSourceViewState extends State<AdwSourceView> {
         }
       }
       if (removeCount > 0) {
-        final nextText = text.replaceRange(lineStart, lineStart + removeCount, '');
+        final nextText =
+            text.replaceRange(lineStart, lineStart + removeCount, '');
         final nextStart = math.max(lineStart, selection.start - removeCount);
         final nextEnd = math.max(lineStart, selection.end - removeCount);
         _controller.value = TextEditingValue(
           text: nextText,
-          selection: TextSelection(baseOffset: nextStart, extentOffset: nextEnd),
+          selection:
+              TextSelection(baseOffset: nextStart, extentOffset: nextEnd),
         );
         widget.onChanged?.call(nextText);
       }
@@ -335,8 +339,7 @@ class _AdwSourceViewState extends State<AdwSourceView> {
 
     final indent =
         widget.insertSpacesInsteadOfTabs ? ' ' * widget.tabWidth : '\t';
-    final nextText =
-        text.replaceRange(selection.start, selection.end, indent);
+    final nextText = text.replaceRange(selection.start, selection.end, indent);
     final nextOffset = selection.start + indent.length;
     _controller.value = TextEditingValue(
       text: nextText,
@@ -360,7 +363,8 @@ class _AdwSourceViewState extends State<AdwSourceView> {
 
     final lineCount = math.max(1, _controller.text.split('\n').length);
     final lineDigits = lineCount.toString().length;
-    final gutterWidth = math.max(36.0, lineDigits * (widget.fontSize * 0.65) + 20.0);
+    final gutterWidth =
+        math.max(36.0, lineDigits * (widget.fontSize * 0.65) + 20.0);
     final resolvedPadding = widget.padding.resolve(Directionality.of(context));
 
     final editorCore = Stack(

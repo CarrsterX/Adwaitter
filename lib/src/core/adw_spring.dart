@@ -77,8 +77,7 @@ class AdwSpringParams {
 
   /// Converts these parameters into a Flutter [SpringDescription].
   SpringDescription toSpringDescription() {
-    final damping =
-        2.0 * dampingRatio * math.sqrt(mass * stiffness);
+    final damping = 2.0 * dampingRatio * math.sqrt(mass * stiffness);
     return SpringDescription(
       mass: mass,
       stiffness: stiffness,
@@ -265,8 +264,7 @@ class AdwSpringParams {
     final sinhVal = 0.5 * (math.exp(omega2 * t) - math.exp(-omega2 * t));
     return end +
         envelope *
-            (x0 * coshVal +
-                ((beta * x0 + initialVelocity) / omega2) * sinhVal);
+            (x0 * coshVal + ((beta * x0 + initialVelocity) / omega2) * sinhVal);
   }
 }
 
@@ -299,4 +297,3 @@ class _ScaledSpringSimulation extends Simulation {
     return base.isDone(time / durationFactor);
   }
 }
-

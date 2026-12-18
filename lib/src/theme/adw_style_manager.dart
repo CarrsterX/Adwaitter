@@ -233,7 +233,8 @@ class AdwStyleManager extends ChangeNotifier {
     try {
       String? fontPath;
       try {
-        fontPath = await _channel.invokeMethod<String>('getSystemEmojiFontPath');
+        fontPath =
+            await _channel.invokeMethod<String>('getSystemEmojiFontPath');
       } catch (_) {
         // Fall back to direct fc-match query if runner does not implement method
       }
@@ -254,8 +255,8 @@ class AdwStyleManager extends ChangeNotifier {
 
   void _fetchInitialAppearance() async {
     try {
-      final Map<dynamic, dynamic>? result =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getSystemAppearance');
+      final Map<dynamic, dynamic>? result = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('getSystemAppearance');
       if (result != null) {
         _updateFromMap(result);
       }

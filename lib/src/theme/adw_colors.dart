@@ -157,8 +157,7 @@ abstract final class AdwColors {
     final double okB =
         0.0259040371 * lCbrt + 0.7827717662 * mCbrt - 0.8086757660 * sCbrt;
 
-    final double clampedL =
-        isDark ? math.max(okL, 0.85) : math.min(okL, 0.50);
+    final double clampedL = isDark ? math.max(okL, 0.85) : math.min(okL, 0.50);
 
     final double l2 = clampedL + 0.3963377774 * okA + 0.2158037573 * okB;
     final double m2 = clampedL - 0.1055613458 * okA - 0.0638541728 * okB;
@@ -183,7 +182,9 @@ abstract final class AdwColors {
   }
 
   static double _srgbToLinear(double c) {
-    return c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+    return c <= 0.04045
+        ? c / 12.92
+        : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
   }
 
   static double _linearToSrgbUnclamped(double c) {
@@ -258,4 +259,3 @@ enum AdwAccentColor {
 
   const AdwAccentColor(this.color, this.label);
 }
-

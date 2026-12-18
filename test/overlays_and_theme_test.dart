@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Overlays', () {
-    testWidgets('showAdwAlertDialog displays heading, body, and resolves action',
+    testWidgets(
+        'showAdwAlertDialog displays heading, body, and resolves action',
         (WidgetTester tester) async {
       String? result;
 

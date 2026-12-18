@@ -139,7 +139,8 @@ class _AdwSidebarFocusGroupState extends State<AdwSidebarFocusGroup> {
 
   void _moveFocusBy(int delta) {
     final nodes = _sidebarFocusNode.traversalDescendants
-        .where((n) => n is! FocusScopeNode && n.canRequestFocus && !n.skipTraversal)
+        .where((n) =>
+            n is! FocusScopeNode && n.canRequestFocus && !n.skipTraversal)
         .toList(growable: false);
     if (nodes.isEmpty) return;
     final currentIndex = nodes.indexWhere((n) => n.hasPrimaryFocus);

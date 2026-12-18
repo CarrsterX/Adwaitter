@@ -62,4 +62,3 @@ abstract final class AdwMetrics {
   /// Standard large symbolic icon size (24px).
   static const double iconSizeLarge = 24.0;
 }
-

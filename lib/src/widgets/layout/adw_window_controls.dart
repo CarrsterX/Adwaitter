@@ -582,9 +582,7 @@ class AdwWindowControls extends StatelessWidget {
       valueListenable: AdwDesktopSettings.windowButtonLayout,
       builder: (context, layout, _) {
         final List<String> tokens;
-        if (showMinimize == null &&
-            showMaximize == null &&
-            showClose == null) {
+        if (showMinimize == null && showMaximize == null && showClose == null) {
           tokens = switch (side) {
             AdwWindowControlsSide.start => layout.startButtons,
             AdwWindowControlsSide.end => layout.endButtons,

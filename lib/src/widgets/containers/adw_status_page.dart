@@ -68,8 +68,7 @@ class AdwStatusPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final double bottomSafeInset =
-        adwBottomSystemInset(context);
+    final double bottomSafeInset = adwBottomSystemInset(context);
     final EdgeInsetsGeometry basePadding = padding ??
         (compact
             ? const EdgeInsets.symmetric(vertical: 24.0)

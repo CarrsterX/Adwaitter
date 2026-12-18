@@ -23,8 +23,7 @@ void main() {
                         title: const Text('Orientation'),
                         items: const ['Horizontal', 'Vertical'],
                         selectedItem: selected,
-                        onSelected: (value) =>
-                            setState(() => selected = value),
+                        onSelected: (value) => setState(() => selected = value),
                       ),
                     ],
                   ),

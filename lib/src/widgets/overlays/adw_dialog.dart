@@ -266,31 +266,31 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
                 ? theme.colors.dialogActiveShadows
                 : theme.colors.dialogBackdropShadows,
           ),
-          foregroundDecoration: (theme.colors.isDark ||
-                  theme.colors.isHighContrast)
-              ? BoxDecoration(
-                  borderRadius: radius,
-                  border: isBottomSheet
-                      ? Border(
-                          top: BorderSide(
-                            color: theme.colors.dialogBorderColor,
-                            width: 1.0,
-                          ),
-                          left: BorderSide(
-                            color: theme.colors.dialogBorderColor,
-                            width: 1.0,
-                          ),
-                          right: BorderSide(
-                            color: theme.colors.dialogBorderColor,
-                            width: 1.0,
-                          ),
-                        )
-                      : Border.all(
-                          color: theme.colors.dialogBorderColor,
-                          width: 1.0,
-                        ),
-                )
-              : null,
+          foregroundDecoration:
+              (theme.colors.isDark || theme.colors.isHighContrast)
+                  ? BoxDecoration(
+                      borderRadius: radius,
+                      border: isBottomSheet
+                          ? Border(
+                              top: BorderSide(
+                                color: theme.colors.dialogBorderColor,
+                                width: 1.0,
+                              ),
+                              left: BorderSide(
+                                color: theme.colors.dialogBorderColor,
+                                width: 1.0,
+                              ),
+                              right: BorderSide(
+                                color: theme.colors.dialogBorderColor,
+                                width: 1.0,
+                              ),
+                            )
+                          : Border.all(
+                              color: theme.colors.dialogBorderColor,
+                              width: 1.0,
+                            ),
+                    )
+                  : null,
           child: ClipRRect(
             borderRadius: radius,
             child: AdwDialogScope(
@@ -452,7 +452,8 @@ class _AdwDialogAnimationScope extends InheritedWidget {
   });
 
   static _AdwDialogAnimationScope? maybeOf(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<_AdwDialogAnimationScope>();
+    return context
+        .dependOnInheritedWidgetOfExactType<_AdwDialogAnimationScope>();
   }
 
   @override

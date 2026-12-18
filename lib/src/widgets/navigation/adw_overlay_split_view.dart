@@ -196,7 +196,9 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
     required double effectiveWidth,
     required bool isStart,
   }) {
-    final vx = isStart ? details.velocity.pixelsPerSecond.dx : -details.velocity.pixelsPerSecond.dx;
+    final vx = isStart
+        ? details.velocity.pixelsPerSecond.dx
+        : -details.velocity.pixelsPerSecond.dx;
     final normVelocity = effectiveWidth > 0 ? vx / effectiveWidth : 0.0;
     final bool shouldShow;
     if (normVelocity.abs() > 0.6) {
@@ -216,9 +218,8 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
   }) {
     if (effectiveHeight <= 0) return;
     _animationEpoch++;
-    _controller.value =
-        (_controller.value - details.delta.dy / effectiveHeight)
-            .clamp(0.0, 1.0);
+    _controller.value = (_controller.value - details.delta.dy / effectiveHeight)
+        .clamp(0.0, 1.0);
   }
 
   void _handleBottomDragEnd(
@@ -336,11 +337,11 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
     final bool applyTop = windowScope?.applyTopSafeArea ?? true;
-    final bool inOverlay =
-        AdwDialogScope.maybeOf(context) != null ||
+    final bool inOverlay = AdwDialogScope.maybeOf(context) != null ||
         AdwBottomSheetScope.maybeOf(context) != null;
     final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
-    final double navBottomInset = isMobile ? adwBottomSystemInset(context) : 0.0;
+    final double navBottomInset =
+        isMobile ? adwBottomSystemInset(context) : 0.0;
     final effectiveSidebarBg = widget.sidebarBackgroundColor ??
         (widget.matchContentBackground
             ? theme.colors.windowBackground
@@ -373,8 +374,8 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCollapsed =
-            widget.collapsed ?? (constraints.maxWidth < widget.collapseBreakpoint);
+        final isCollapsed = widget.collapsed ??
+            (constraints.maxWidth < widget.collapseBreakpoint);
         _isCollapsed = isCollapsed;
         if (_lastCollapsed != isCollapsed) {
           final isInitial = _lastCollapsed == null;
@@ -450,7 +451,15 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           );
         }
 
-        final wrappedContent = wrapPaneSafeArea(widget.content);
+        final bool sidebarDockedStart =
+            !_isCollapsed && widget.showSidebar && isStart;
+        final bool sidebarDockedEnd =
+            !_isCollapsed && widget.showSidebar && !isStart;
+        final wrappedContent = wrapPaneSafeArea(
+          widget.content,
+          left: !sidebarDockedStart,
+          right: !sidebarDockedEnd,
+        );
 
         return PopScope(
           canPop: !(_isCollapsed &&
@@ -610,88 +619,87 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
               return Stack(
                 children: [
                   Positioned.fill(child: wrappedContent),
-                if (widget.enableShowGesture && progress == 0.0)
-                  PositionedDirectional(
-                    top: 0,
-                    bottom: 0,
-                    start: isStart ? 0 : null,
-                    end: !isStart ? 0 : null,
-                    width: 20.0,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onHorizontalDragUpdate: (d) => _handleDragUpdate(
-                        d,
-                        effectiveWidth: effectiveWidth,
-                        isStart: isStart,
-                      ),
-                      onHorizontalDragEnd: (d) => _handleDragEnd(
-                        d,
-                        effectiveWidth: effectiveWidth,
-                        isStart: isStart,
-                      ),
-                    ),
-                  ),
-                if (showOverlay)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      ignoring: !widget.showSidebar,
+                  if (widget.enableShowGesture && progress == 0.0)
+                    PositionedDirectional(
+                      top: 0,
+                      bottom: 0,
+                      start: isStart ? 0 : null,
+                      end: !isStart ? 0 : null,
+                      width: 20.0,
                       child: GestureDetector(
-                        onTap: () => widget.onShowSidebarChanged?.call(false),
-                        onHorizontalDragUpdate: widget.enableHideGesture
-                            ? (d) => _handleDragUpdate(
-                                  d,
-                                  effectiveWidth: effectiveWidth,
-                                  isStart: isStart,
-                                )
-                            : null,
-                        onHorizontalDragEnd: widget.enableHideGesture
-                            ? (d) => _handleDragEnd(
-                                  d,
-                                  effectiveWidth: effectiveWidth,
-                                  isStart: isStart,
-                                )
-                            : null,
-                        child: ColoredBox(
-                          color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragUpdate: (d) => _handleDragUpdate(
+                          d,
+                          effectiveWidth: effectiveWidth,
+                          isStart: isStart,
+                        ),
+                        onHorizontalDragEnd: (d) => _handleDragEnd(
+                          d,
+                          effectiveWidth: effectiveWidth,
+                          isStart: isStart,
                         ),
                       ),
                     ),
-                  ),
-                if (showOverlay)
-                  PositionedDirectional(
-                    top: 0,
-                    bottom: 0,
-                    start: isStart ? offset : null,
-                    end: !isStart ? offset : null,
-                    width: effectiveWidth,
-                    child: IgnorePointer(
-                      ignoring: !widget.showSidebar,
-                      child: GestureDetector(
-                        onHorizontalDragUpdate: widget.enableHideGesture
-                            ? (d) => _handleDragUpdate(
-                                  d,
-                                  effectiveWidth: effectiveWidth,
-                                  isStart: isStart,
-                                )
-                            : null,
-                        onHorizontalDragEnd: widget.enableHideGesture
-                            ? (d) => _handleDragEnd(
-                                  d,
-                                  effectiveWidth: effectiveWidth,
-                                  isStart: isStart,
-                                )
-                            : null,
-                        child: buildSidebarPane(shadowProgress: progress),
+                  if (showOverlay)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        ignoring: !widget.showSidebar,
+                        child: GestureDetector(
+                          onTap: () => widget.onShowSidebarChanged?.call(false),
+                          onHorizontalDragUpdate: widget.enableHideGesture
+                              ? (d) => _handleDragUpdate(
+                                    d,
+                                    effectiveWidth: effectiveWidth,
+                                    isStart: isStart,
+                                  )
+                              : null,
+                          onHorizontalDragEnd: widget.enableHideGesture
+                              ? (d) => _handleDragEnd(
+                                    d,
+                                    effectiveWidth: effectiveWidth,
+                                    isStart: isStart,
+                                  )
+                              : null,
+                          child: ColoredBox(
+                            color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
-        ),
+                  if (showOverlay)
+                    PositionedDirectional(
+                      top: 0,
+                      bottom: 0,
+                      start: isStart ? offset : null,
+                      end: !isStart ? offset : null,
+                      width: effectiveWidth,
+                      child: IgnorePointer(
+                        ignoring: !widget.showSidebar,
+                        child: GestureDetector(
+                          onHorizontalDragUpdate: widget.enableHideGesture
+                              ? (d) => _handleDragUpdate(
+                                    d,
+                                    effectiveWidth: effectiveWidth,
+                                    isStart: isStart,
+                                  )
+                              : null,
+                          onHorizontalDragEnd: widget.enableHideGesture
+                              ? (d) => _handleDragEnd(
+                                    d,
+                                    effectiveWidth: effectiveWidth,
+                                    isStart: isStart,
+                                  )
+                              : null,
+                          child: buildSidebarPane(shadowProgress: progress),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
   }
 }
-

@@ -133,7 +133,8 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    tester.view.systemGestureInsets = const FakeViewPadding(left: 24, right: 24);
+    tester.view.systemGestureInsets =
+        const FakeViewPadding(left: 24, right: 24);
     addTearDown(tester.view.resetSystemGestureInsets);
 
     await tester.pumpWidget(
@@ -159,7 +160,8 @@ void main() {
     const StandardMethodCodec codec = StandardMethodCodec();
     await binding.defaultBinaryMessenger.handlePlatformMessage(
       'flutter/backgesture',
-      codec.encodeMethodCall(const MethodCall('startBackGesture', <String, dynamic>{
+      codec.encodeMethodCall(
+          const MethodCall('startBackGesture', <String, dynamic>{
         'touchOffset': <double>[0.0, 300.0],
         'progress': 0.0,
         'swipeEdge': 0,
@@ -169,7 +171,8 @@ void main() {
     await tester.pump();
     await binding.defaultBinaryMessenger.handlePlatformMessage(
       'flutter/backgesture',
-      codec.encodeMethodCall(const MethodCall('updateBackGestureProgress', <String, dynamic>{
+      codec.encodeMethodCall(
+          const MethodCall('updateBackGestureProgress', <String, dynamic>{
         'touchOffset': <double>[180.0, 300.0],
         'progress': 0.45,
         'swipeEdge': 0,
@@ -309,7 +312,8 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    tester.view.systemGestureInsets = const FakeViewPadding(left: 24, right: 24);
+    tester.view.systemGestureInsets =
+        const FakeViewPadding(left: 24, right: 24);
     addTearDown(tester.view.resetSystemGestureInsets);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 

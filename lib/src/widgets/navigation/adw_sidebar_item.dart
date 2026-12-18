@@ -78,7 +78,8 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
       } else if (_isHovered || _isFocused) {
         bg = theme.colors.sidebarSelectedHoverBackground; // 13%
       } else {
-        bg = theme.colors.sidebarSelectedBackground; // 10% -> exact #424246 over #2e2e32
+        bg = theme.colors
+            .sidebarSelectedBackground; // 10% -> exact #424246 over #2e2e32
       }
     } else if (_isPressed) {
       bg = theme.colors.sidebarActiveBackground; // 16%
@@ -138,7 +139,8 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
             child: AnimatedContainer(
               duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
               constraints: const BoxConstraints(minHeight: 40.0),
-              padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 3.0),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14.0, vertical: 3.0),
               decoration: BoxDecoration(
                 color: bg,
                 borderRadius: BorderRadius.circular(9.0),
@@ -161,45 +163,44 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
                           ),
                         )
                       : null,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (widget.icon != null) ...[
-                  SizedBox(
-                    width: AdwMetrics.iconSizeSmall,
-                    height: AdwMetrics.iconSizeSmall,
-                    child: Center(
-                      child: IconTheme(
-                        data: IconThemeData(
-                          color: effectiveFg,
-                          size: AdwMetrics.iconSizeSmall,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (widget.icon != null) ...[
+                    SizedBox(
+                      width: AdwMetrics.iconSizeSmall,
+                      height: AdwMetrics.iconSizeSmall,
+                      child: Center(
+                        child: IconTheme(
+                          data: IconThemeData(
+                            color: effectiveFg,
+                            size: AdwMetrics.iconSizeSmall,
+                          ),
+                          child: widget.icon!,
                         ),
-                        child: widget.icon!,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: AdwMetrics.spacingMedium),
-                ],
-                Expanded(
-                  child: DefaultTextStyle(
-                    style: theme.typography.body.copyWith(
-                      color: effectiveFg,
-                      height: 1.0,
-                      fontWeight: FontWeight.normal,
+                    const SizedBox(width: AdwMetrics.spacingMedium),
+                  ],
+                  Expanded(
+                    child: DefaultTextStyle(
+                      style: theme.typography.body.copyWith(
+                        color: effectiveFg,
+                        height: 1.0,
+                        fontWeight: FontWeight.normal,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: widget.title,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    child: widget.title,
                   ),
-                ),
-                if (widget.trailing != null) widget.trailing!,
-              ],
+                  if (widget.trailing != null) widget.trailing!,
+                ],
+              ),
             ),
           ),
         ),
       ),
-      ),
     );
   }
 }
-

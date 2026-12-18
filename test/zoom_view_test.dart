@@ -56,7 +56,9 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('AdwZoomView inside AdwCarousel.builder respects allowLongSwipes: false', (
+  testWidgets(
+      'AdwZoomView inside AdwCarousel.builder respects allowLongSwipes: false',
+      (
     tester,
   ) async {
     final carouselController = AdwCarouselController();
@@ -172,7 +174,8 @@ void main() {
     await tester.pumpAndSettle();
     zoomControllers[0].resetZoom();
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 160)));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 160)));
     for (var i = 0; i < 4; i++) {
       tester.binding.handlePointerEvent(
         PointerScrollEvent(

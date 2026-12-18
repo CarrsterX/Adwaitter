@@ -283,9 +283,7 @@ class _AdwSpinRowState extends State<AdwSpinRow> {
                           ],
                           style: theme.typography.body.copyWith(
                             color: theme.colors.windowForeground,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                           cursorColor: theme.colors.accentColor,
                           backgroundCursorColor: theme.colors.borderColor,

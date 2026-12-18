@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('showAdwDialog animates floating and bottomSheet modes without NaN',
+  testWidgets(
+      'showAdwDialog animates floating and bottomSheet modes without NaN',
       (WidgetTester tester) async {
     Future<void> openAndClose(Size windowSize) async {
       await tester.pumpWidget(

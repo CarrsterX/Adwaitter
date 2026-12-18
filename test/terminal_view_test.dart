@@ -29,7 +29,8 @@ void main() {
       expect(line0[6].fgIndex, isNull);
 
       controller.write('\rOverwrite');
-      expect(controller.lineAt(0).take(9).map((c) => c.char).join(), 'Overwrite');
+      expect(
+          controller.lineAt(0).take(9).map((c) => c.char).join(), 'Overwrite');
 
       controller.setSelection(
         const AdwTerminalPosition(0, 0),
@@ -39,7 +40,9 @@ void main() {
       controller.dispose();
     });
 
-    test('CSI 2J clears screen and scrollback on main screen, preserves on alt screen', () {
+    test(
+        'CSI 2J clears screen and scrollback on main screen, preserves on alt screen',
+        () {
       final controller = AdwTerminalController(cols: 40, rows: 3);
       controller.write('l1\r\nl2\r\nl3\r\nl4\r\nl5');
       expect(controller.scrollbackLength, 2);
@@ -147,7 +150,8 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Windows Ctrl+C copies when selection exists, else sends SIGINT',
+    testWidgets(
+        'Windows Ctrl+C copies when selection exists, else sends SIGINT',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       String? copiedText;
@@ -239,7 +243,9 @@ void main() {
       controller.dispose();
     });
 
-    test('AdwTerminalController handles UTF-16 surrogate pairs and invalid code units safely', () {
+    test(
+        'AdwTerminalController handles UTF-16 surrogate pairs and invalid code units safely',
+        () {
       final controller = AdwTerminalController(cols: 20, rows: 4);
       controller.write('🚀 Hello');
       expect(controller.lineAt(0)[0].char, '🚀');
@@ -279,8 +285,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets(
-        'cursor blink does not rebuild inline AdwTerminalBlock widgets',
+    testWidgets('cursor blink does not rebuild inline AdwTerminalBlock widgets',
         (tester) async {
       int buildCount = 0;
       final controller = AdwTerminalController(cols: 40, rows: 10);
@@ -335,7 +340,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final focusNode = tester.widget<Focus>(find.byType(Focus).first).focusNode;
+      final focusNode =
+          tester.widget<Focus>(find.byType(Focus).first).focusNode;
       expect(focusNode?.hasFocus, isTrue);
 
       final rightClick = await tester.createGesture(
@@ -358,7 +364,8 @@ void main() {
       controller.dispose();
     });
 
-    test('CSI 2J and CSI 3J (clear) remove inline AdwTerminalBlock widgets', () {
+    test('CSI 2J and CSI 3J (clear) remove inline AdwTerminalBlock widgets',
+        () {
       final controller = AdwTerminalController(cols: 40, rows: 10);
       controller.writeWidget(const Text('Block1'), rowSpan: 3);
       expect(controller.blocks, hasLength(1));
@@ -375,10 +382,13 @@ void main() {
       controller.dispose();
     });
 
-    test('OSC 7 parses file URIs with authority, Windows drives, and malformed escapes safely', () {
+    test(
+        'OSC 7 parses file URIs with authority, Windows drives, and malformed escapes safely',
+        () {
       final controller = AdwTerminalController(cols: 40, rows: 10);
 
-      controller.write('\x1b]7;file://my-linux-host/home/user/My%20Projects\x07');
+      controller
+          .write('\x1b]7;file://my-linux-host/home/user/My%20Projects\x07');
       expect(controller.currentDirectory, '/home/user/My Projects');
 
       controller.write('\x1b]7;file:///tmp/demo\x07');
@@ -393,7 +403,8 @@ void main() {
       controller.dispose();
     });
 
-    test('resize trims blank bottom rows before pushing prompt into scrollback', () {
+    test('resize trims blank bottom rows before pushing prompt into scrollback',
+        () {
       final controller = AdwTerminalController(cols: 40, rows: 24);
       controller.write('prompt% ');
       controller.resize(40, 22);
@@ -408,7 +419,8 @@ void main() {
       controller.dispose();
     });
 
-    test('resize pushes top rows into scrollback when cursor is on bottom row', () {
+    test('resize pushes top rows into scrollback when cursor is on bottom row',
+        () {
       final controller = AdwTerminalController(cols: 40, rows: 5);
       controller.write('line0\r\nline1\r\nline2\r\nline3\r\nline4');
       expect(controller.cursorRow, 4);
@@ -422,7 +434,8 @@ void main() {
       controller.dispose();
     });
 
-    test('ESC ( B is consumed cleanly and CSI 6 n replies with cursor position', () {
+    test('ESC ( B is consumed cleanly and CSI 6 n replies with cursor position',
+        () {
       final responses = <String>[];
       final controller = AdwTerminalController(
         cols: 40,
@@ -437,7 +450,9 @@ void main() {
       controller.dispose();
     });
 
-    test('terminal selection colors invert for high contrast in light and dark mode', () {
+    test(
+        'terminal selection colors invert for high contrast in light and dark mode',
+        () {
       final dark = AdwThemeData.dark().colors;
       expect(dark.terminalSelectionBackground, dark.terminalForeground);
       expect(dark.terminalSelectionForeground, dark.terminalBackground);
@@ -493,7 +508,9 @@ void main() {
       controller.dispose();
     });
 
-    test('writeWidget with triggerPrompt emits carriage return via onTerminalResponse', () {
+    test(
+        'writeWidget with triggerPrompt emits carriage return via onTerminalResponse',
+        () {
       final responses = <String>[];
       final controller = AdwTerminalController(
         cols: 40,
@@ -513,8 +530,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets(
-        'touch swipe without long-press does not select text',
+    testWidgets('touch swipe without long-press does not select text',
         (tester) async {
       final controller = AdwTerminalController(cols: 40, rows: 10);
       controller.writeln('hello terminal world');

@@ -36,7 +36,8 @@ class AdwTerminalPosition {
 
   bool operator <=(AdwTerminalPosition other) => this == other || this < other;
 
-  bool operator >=(AdwTerminalPosition other) => this == other || !(this < other);
+  bool operator >=(AdwTerminalPosition other) =>
+      this == other || !(this < other);
 }
 
 /// Immutable styled character cell in an [AdwTerminalController] grid.
@@ -1260,8 +1261,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final nextHasSel = widget.controller.hasSelection;
     final bool grew = nextTotal > _lastTotalLines;
     final bool shrunk = nextTotal < _lastTotalLines;
-    final bool structuralChanged =
-        nextTotal != _lastTotalLines ||
+    final bool structuralChanged = nextTotal != _lastTotalLines ||
         nextBlocks != _lastBlockCount ||
         nextHasSel != _lastHasSelection;
     _lastTotalLines = nextTotal;
@@ -1464,10 +1464,10 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
   AdwTerminalPosition _hitTestCell(Offset localPosition) {
     final double scrollY =
         _scrollController.hasClients ? _scrollController.offset : 0.0;
-    final int row = ((localPosition.dy + scrollY - widget.padding.top) /
-            _cellHeight)
-        .floor()
-        .clamp(0, math.max(0, widget.controller.totalLines - 1));
+    final int row =
+        ((localPosition.dy + scrollY - widget.padding.top) / _cellHeight)
+            .floor()
+            .clamp(0, math.max(0, widget.controller.totalLines - 1));
     final int col = ((localPosition.dx - widget.padding.left) / _cellWidth)
         .floor()
         .clamp(0, widget.controller.cols);
@@ -1492,8 +1492,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     );
     final fieldTopLeft = box.localToGlobal(Offset.zero);
     final fieldBounds = fieldTopLeft & box.size;
-    final lineGlobalY =
-        box.localToGlobal(Offset(0, localTopLeft.dy)).dy;
+    final lineGlobalY = box.localToGlobal(Offset(0, localTopLeft.dy)).dy;
     final currentLineBoundaries = Rect.fromLTWH(
       fieldBounds.left,
       lineGlobalY,
@@ -2300,8 +2299,8 @@ class _AdwTerminalPainter extends CustomPainter {
           r <= normEnd.row) {
         final int selStartCol =
             (r == normStart.row ? normStart.col : 0).clamp(0, line.length);
-        final int selEndCol =
-            (r == normEnd.row ? normEnd.col : line.length).clamp(0, line.length);
+        final int selEndCol = (r == normEnd.row ? normEnd.col : line.length)
+            .clamp(0, line.length);
         if (selEndCol > selStartCol) {
           bgPaint.color = selectionColor;
           canvas.drawRect(

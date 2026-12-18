@@ -135,8 +135,8 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
         if (!isEnabled) {
           bgColor = idleCardBg;
         } else if (_isPressed) {
-          bgColor = Color.alphaBlend(
-              fgColor.withValues(alpha: 0.16), idleCardBg);
+          bgColor =
+              Color.alphaBlend(fgColor.withValues(alpha: 0.16), idleCardBg);
         } else if (isHighlighted) {
           bgColor = theme.colors.destructiveRowHoverBackground;
         } else {
@@ -158,8 +158,7 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
         break;
     }
 
-    final resolvedFg =
-        isEnabled ? fgColor : fgColor.withValues(alpha: 0.45);
+    final resolvedFg = isEnabled ? fgColor : fgColor.withValues(alpha: 0.45);
     final rowRadius = AdwGroupRowShape.borderRadiusOf(context);
     final Color focusColor = switch (widget.style) {
       AdwButtonRowStyle.destructive =>
@@ -282,13 +281,14 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.only(
-                          topLeft: rowRadius.topLeft + const Radius.circular(3.5),
+                          topLeft:
+                              rowRadius.topLeft + const Radius.circular(3.5),
                           topRight:
                               rowRadius.topRight + const Radius.circular(3.5),
                           bottomLeft:
                               rowRadius.bottomLeft + const Radius.circular(3.5),
-                          bottomRight:
-                              rowRadius.bottomRight + const Radius.circular(3.5),
+                          bottomRight: rowRadius.bottomRight +
+                              const Radius.circular(3.5),
                         ),
                         border: Border.all(
                           color: focusColor,
@@ -305,4 +305,3 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
     );
   }
 }
-

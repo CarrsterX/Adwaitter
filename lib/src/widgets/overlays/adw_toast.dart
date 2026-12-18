@@ -253,149 +253,151 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
               child: IgnorePointer(
                 ignoring: _isDismissing,
                 child: FocusTraversalOrder(
-                order: const NumericFocusOrder(2.0),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Focus(
-                    skipTraversal: true,
-                    onFocusChange: (hasFocus) {
-                      _isToastFocused = hasFocus;
-                      if (hasFocus) {
-                        _timer?.cancel();
-                      } else if (!_isToastHovered &&
-                          _currentToast != null &&
-                          !_isDismissing) {
-                        _timer?.cancel();
-                        _timer = Timer(_currentToast!.timeout, () {
-                          _dismissCurrentToast();
-                        });
-                      }
-                    },
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: FadeTransition(
-                        opacity: _isDismissing
-                            ? _fadeAnimation
-                            : const AlwaysStoppedAnimation(1.0),
-                        child: ScaleTransition(
-                          scale: _isDismissing
-                              ? _scaleAnimation
+                  order: const NumericFocusOrder(2.0),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Focus(
+                      skipTraversal: true,
+                      onFocusChange: (hasFocus) {
+                        _isToastFocused = hasFocus;
+                        if (hasFocus) {
+                          _timer?.cancel();
+                        } else if (!_isToastHovered &&
+                            _currentToast != null &&
+                            !_isDismissing) {
+                          _timer?.cancel();
+                          _timer = Timer(_currentToast!.timeout, () {
+                            _dismissCurrentToast();
+                          });
+                        }
+                      },
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FadeTransition(
+                          opacity: _isDismissing
+                              ? _fadeAnimation
                               : const AlwaysStoppedAnimation(1.0),
-                          child: SlideTransition(
-                            position: _isDismissing
-                                ? const AlwaysStoppedAnimation(Offset.zero)
-                                : _slideAnimation,
-                            child: MouseRegion(
-                              onEnter: (_) {
-                                _isToastHovered = true;
-                                _timer?.cancel();
-                              },
-                              onExit: (_) {
-                                _isToastHovered = false;
-                                if (!_isToastFocused &&
-                                    _currentToast != null &&
-                                    !_isDismissing) {
+                          child: ScaleTransition(
+                            scale: _isDismissing
+                                ? _scaleAnimation
+                                : const AlwaysStoppedAnimation(1.0),
+                            child: SlideTransition(
+                              position: _isDismissing
+                                  ? const AlwaysStoppedAnimation(Offset.zero)
+                                  : _slideAnimation,
+                              child: MouseRegion(
+                                onEnter: (_) {
+                                  _isToastHovered = true;
                                   _timer?.cancel();
-                                  _timer = Timer(_currentToast!.timeout, () {
-                                    _dismissCurrentToast();
-                                  });
-                                }
-                              },
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.fromLTRB(18, 7, 8, 7),
-                                decoration: BoxDecoration(
-                                  color: theme.colors.toastBackground,
-                                  borderRadius: BorderRadius.circular(
-                                      AdwMetrics.pillRadius),
-                                  boxShadow: theme.colors.toastShadows,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: DefaultTextStyle(
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.typography.body.copyWith(
-                                          color: theme.colors.toastForeground,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.0,
-                                        ),
-                                        child: _currentToast!.title,
-                                      ),
-                                    ),
-                                    if (_currentToast!.action != null) ...[
-                                      const SizedBox(width: 64),
-                                      _currentToast!.action!,
-                                    ],
-                                    SizedBox(
-                                      width:
-                                          _currentToast!.action != null ? 6 : 12,
-                                    ),
-                                    Semantics(
-                                      button: true,
-                                      label: 'Close',
-                                      onTap: _dismissCurrentToast,
-                                      child: FocusableActionDetector(
-                                        mouseCursor: SystemMouseCursors.click,
-                                        onShowHoverHighlight: (hovered) {
-                                          if (_isCloseHovered != hovered) {
-                                            setState(
-                                                () => _isCloseHovered = hovered);
-                                          }
-                                        },
-                                        onShowFocusHighlight: (focused) {
-                                          if (_isCloseFocused != focused) {
-                                            setState(
-                                                () => _isCloseFocused = focused);
-                                          }
-                                        },
-                                        actions: <Type, Action<Intent>>{
-                                          ActivateIntent:
-                                              CallbackAction<ActivateIntent>(
-                                            onInvoke: (_) {
-                                              _dismissCurrentToast();
-                                              return null;
-                                            },
+                                },
+                                onExit: (_) {
+                                  _isToastHovered = false;
+                                  if (!_isToastFocused &&
+                                      _currentToast != null &&
+                                      !_isDismissing) {
+                                    _timer?.cancel();
+                                    _timer = Timer(_currentToast!.timeout, () {
+                                      _dismissCurrentToast();
+                                    });
+                                  }
+                                },
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(18, 7, 8, 7),
+                                  decoration: BoxDecoration(
+                                    color: theme.colors.toastBackground,
+                                    borderRadius: BorderRadius.circular(
+                                        AdwMetrics.pillRadius),
+                                    boxShadow: theme.colors.toastShadows,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: DefaultTextStyle(
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.typography.body.copyWith(
+                                            color: theme.colors.toastForeground,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.0,
                                           ),
-                                        },
-                                        child: GestureDetector(
-                                          onTap: _dismissCurrentToast,
-                                          behavior: HitTestBehavior.opaque,
-                                          child: Container(
-                                            width: 32,
-                                            height: 32,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: (_isCloseHovered ||
-                                                      _isCloseFocused)
-                                                  ? theme.colors
-                                                      .toastCloseHoverBackground
-                                                  : const Color(0x00000000),
-                                              border: _isCloseFocused
-                                                  ? Border.all(
-                                                      color: theme.colors
-                                                          .focusBorderColor,
-                                                      width: 2.0,
-                                                    )
-                                                  : null,
+                                          child: _currentToast!.title,
+                                        ),
+                                      ),
+                                      if (_currentToast!.action != null) ...[
+                                        const SizedBox(width: 64),
+                                        _currentToast!.action!,
+                                      ],
+                                      SizedBox(
+                                        width: _currentToast!.action != null
+                                            ? 6
+                                            : 12,
+                                      ),
+                                      Semantics(
+                                        button: true,
+                                        label: 'Close',
+                                        onTap: _dismissCurrentToast,
+                                        child: FocusableActionDetector(
+                                          mouseCursor: SystemMouseCursors.click,
+                                          onShowHoverHighlight: (hovered) {
+                                            if (_isCloseHovered != hovered) {
+                                              setState(() =>
+                                                  _isCloseHovered = hovered);
+                                            }
+                                          },
+                                          onShowFocusHighlight: (focused) {
+                                            if (_isCloseFocused != focused) {
+                                              setState(() =>
+                                                  _isCloseFocused = focused);
+                                            }
+                                          },
+                                          actions: <Type, Action<Intent>>{
+                                            ActivateIntent:
+                                                CallbackAction<ActivateIntent>(
+                                              onInvoke: (_) {
+                                                _dismissCurrentToast();
+                                                return null;
+                                              },
                                             ),
-                                            child: Center(
-                                              child: CustomPaint(
-                                                size: const Size(8, 8),
-                                                painter:
-                                                    _ToastCloseIconPainter(
-                                                  color: theme
-                                                      .colors.toastForeground,
+                                          },
+                                          child: GestureDetector(
+                                            onTap: _dismissCurrentToast,
+                                            behavior: HitTestBehavior.opaque,
+                                            child: Container(
+                                              width: 32,
+                                              height: 32,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: (_isCloseHovered ||
+                                                        _isCloseFocused)
+                                                    ? theme.colors
+                                                        .toastCloseHoverBackground
+                                                    : const Color(0x00000000),
+                                                border: _isCloseFocused
+                                                    ? Border.all(
+                                                        color: theme.colors
+                                                            .focusBorderColor,
+                                                        width: 2.0,
+                                                      )
+                                                    : null,
+                                              ),
+                                              child: Center(
+                                                child: CustomPaint(
+                                                  size: const Size(8, 8),
+                                                  painter:
+                                                      _ToastCloseIconPainter(
+                                                    color: theme
+                                                        .colors.toastForeground,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -406,7 +408,6 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                   ),
                 ),
               ),
-            ),
             ),
         ],
       ),

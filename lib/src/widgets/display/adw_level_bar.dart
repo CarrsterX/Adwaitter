@@ -76,8 +76,8 @@ class AdwLevelBar extends StatelessWidget {
     final fraction =
         range <= 0 ? 0.0 : ((value - minValue) / range).clamp(0.0, 1.0);
     final fillColor = _resolveFillColor(theme, fraction);
-    final emptyColor = trackColor ??
-        theme.colors.windowForeground.withValues(alpha: 0.12);
+    final emptyColor =
+        trackColor ?? theme.colors.windowForeground.withValues(alpha: 0.12);
 
     if (segments != null && segments! > 1) {
       final count = segments!;

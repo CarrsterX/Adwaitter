@@ -154,4 +154,3 @@ class AdwClamp extends StatelessWidget {
     );
   }
 }
-

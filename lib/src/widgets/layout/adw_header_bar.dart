@@ -46,7 +46,8 @@ import 'adw_window_title.dart';
 /// {@category Layout}
 class AdwHeaderBar extends StatelessWidget {
   /// Default internal padding matching upstream Libadwaita (`6px 7px`).
-  static const EdgeInsets defaultPadding = EdgeInsets.fromLTRB(7.0, 6.0, 7.0, 6.0);
+  static const EdgeInsets defaultPadding =
+      EdgeInsets.fromLTRB(7.0, 6.0, 7.0, 6.0);
 
   /// Optional title widget when [titleWidget] is not provided.
   final Widget? title;
@@ -186,8 +187,7 @@ class AdwHeaderBar extends StatelessWidget {
         Widget? startControls;
         Widget? endControls;
 
-        final bool hideWindowControls =
-            kIsWeb ||
+        final bool hideWindowControls = kIsWeb ||
             defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -295,7 +295,8 @@ class AdwHeaderBar extends StatelessWidget {
               child: CustomMultiChildLayout(
                 delegate: _AdwHeaderBarLayoutDelegate(
                   padding: resolvedPadding,
-                  textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+                  textDirection:
+                      Directionality.maybeOf(context) ?? TextDirection.ltr,
                 ),
                 children: [
                   if (startGroup != null)
@@ -422,9 +423,7 @@ class _AdwHeaderBarDragAreaState extends State<_AdwHeaderBarDragArea> {
             ? const Duration(milliseconds: 350)
             : const Duration(milliseconds: 280);
         _holdTimer = Timer(holdDelay, () {
-          if (!mounted ||
-              _activePointer != event.pointer ||
-              _dragStarted) {
+          if (!mounted || _activePointer != event.pointer || _dragStarted) {
             return;
           }
           _triggerWindowDrag(event.pointer);
@@ -516,9 +515,8 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         ),
       );
       startWidth = startSize.width;
-      final double startX = isRtl
-          ? size.width - padding.right - startWidth
-          : padding.left;
+      final double startX =
+          isRtl ? size.width - padding.right - startWidth : padding.left;
       positionChild(
         startId,
         Offset(startX, (size.height - startSize.height) / 2),
@@ -535,9 +533,8 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         ),
       );
       endWidth = endSize.width;
-      final double endX = isRtl
-          ? padding.left
-          : size.width - padding.right - endWidth;
+      final double endX =
+          isRtl ? padding.left : size.width - padding.right - endWidth;
       positionChild(
         endId,
         Offset(endX, (size.height - endSize.height) / 2),
@@ -550,10 +547,13 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
 
       final double leftGroupWidth = isRtl ? endWidth : startWidth;
       final double rightGroupWidth = isRtl ? startWidth : endWidth;
-      final double leftBound =
-          padding.left + leftGroupWidth + (leftGroupWidth > 0 ? titleSideMargin : 0.0);
-      final double rightBound =
-          size.width - padding.right - rightGroupWidth - (rightGroupWidth > 0 ? titleSideMargin : 0.0);
+      final double leftBound = padding.left +
+          leftGroupWidth +
+          (leftGroupWidth > 0 ? titleSideMargin : 0.0);
+      final double rightBound = size.width -
+          padding.right -
+          rightGroupWidth -
+          (rightGroupWidth > 0 ? titleSideMargin : 0.0);
       final double availableWidth = math.max(0.0, rightBound - leftBound);
 
       final titleSize = layoutChild(
@@ -611,5 +611,3 @@ class _BackChevronPainter extends CustomPainter {
   bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
       oldDelegate.color != color;
 }
-
-

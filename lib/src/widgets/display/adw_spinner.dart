@@ -19,10 +19,8 @@ const double _kMaxRadius = 32;
 /// How many full cycles it takes for the spinner to loop seamlessly.
 const int _kNCycles = 53;
 
-const double _kCycleLength = _kIdleDistance +
-    _kExtendDistance +
-    _kContractDistance -
-    _kOverlapDistance;
+const double _kCycleLength =
+    _kIdleDistance + _kExtendDistance + _kContractDistance - _kOverlapDistance;
 
 double _easeInOutSine(double t) => -(math.cos(math.pi * t) - 1) / 2;
 
@@ -154,7 +152,8 @@ class _AdwSpinnerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = math.min((math.min(size.width, size.height) / 2).floorToDouble(), _kMaxRadius);
+    final radius = math.min(
+        (math.min(size.width, size.height) / 2).floorToDouble(), _kMaxRadius);
     final lineWidth = (radius * 2) / 10.0;
     if (radius < lineWidth / 2) return;
 

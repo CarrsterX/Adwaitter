@@ -193,7 +193,8 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
             constraints: const BoxConstraints(
               minHeight: AdwMetrics.buttonMinHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(AdwMetrics.buttonRadius),
@@ -218,7 +219,8 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
                     widget.itemLabelBuilder(widget.value),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.typography.heading.copyWith(color: effectiveFg),
+                    style:
+                        theme.typography.heading.copyWith(color: effectiveFg),
                   ),
                 ),
                 const SizedBox(width: 8.0),

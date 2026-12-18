@@ -248,208 +248,214 @@ class _AdwEntryRowState extends State<AdwEntryRow>
 
     return AdwInputBounds(
       child: TextFieldTapRegion(
-      onTapOutside: (_) {
-        if (_focusNode.hasFocus) {
-          _focusNode.unfocus();
-        }
-      },
-      child: MouseRegion(
-        cursor: hasTitle ? SystemMouseCursors.text : MouseCursor.defer,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            _focusNode.requestFocus();
-            _editableKey.currentState?.requestKeyboard();
-          },
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: hasTitle ? AdwMetrics.rowMinHeight : 0.0,
-          ),
-          child: AnimatedContainer(
-            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-            curve: AdwCurves.standard,
-            decoration: BoxDecoration(
-              color: _isFocused
-                  ? theme.colors.cardBackground
-                  : (_isHovered
-                      ? theme.colors.hoverColor
-                      : const Color(0x00000000)),
-              borderRadius:
-                  hasTitle ? AdwGroupRowShape.borderRadiusOf(context) : null,
-            ),
-            foregroundDecoration: hasTitle
-                ? BoxDecoration(
-                    borderRadius: AdwGroupRowShape.borderRadiusOf(context),
-                    border: _isFocused
-                        ? Border.all(
-                            color: theme.colors.accentColor
-                                .withValues(alpha: 0.75),
-                            width: 2.0,
-                          )
-                        : null,
-                  )
-                : null,
-            padding: EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: hasTitle ? 8 : 4,
-            ),
-            child: Row(
-              children: [
-                if (widget.prefix != null) ...[
-                  widget.prefix!,
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: hasTitle
-                      ? SizedBox(
-                          height: 38,
-                          child: Stack(
-                            alignment: Alignment.centerLeft,
-                            children: [
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: AnimatedBuilder(
-                                    animation: _labelAnimation,
-                                    builder: (context, child) {
-                                      final t = _labelAnimation.value;
-                                      final scale =
-                                          1.0 - (1.0 - 11.0 / 14.0) * t;
-                                      return Align(
-                                        alignment: Alignment.lerp(
-                                          Alignment.centerLeft,
-                                          Alignment.topLeft,
-                                          t,
-                                        )!,
-                                        child: Transform.scale(
-                                          scale: scale,
-                                          alignment: Alignment.topLeft,
-                                          child: child,
+        onTapOutside: (_) {
+          if (_focusNode.hasFocus) {
+            _focusNode.unfocus();
+          }
+        },
+        child: MouseRegion(
+          cursor: hasTitle ? SystemMouseCursors.text : MouseCursor.defer,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _focusNode.requestFocus();
+              _editableKey.currentState?.requestKeyboard();
+            },
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: hasTitle ? AdwMetrics.rowMinHeight : 0.0,
+              ),
+              child: AnimatedContainer(
+                duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+                curve: AdwCurves.standard,
+                decoration: BoxDecoration(
+                  color: _isFocused
+                      ? theme.colors.cardBackground
+                      : (_isHovered
+                          ? theme.colors.hoverColor
+                          : const Color(0x00000000)),
+                  borderRadius: hasTitle
+                      ? AdwGroupRowShape.borderRadiusOf(context)
+                      : null,
+                ),
+                foregroundDecoration: hasTitle
+                    ? BoxDecoration(
+                        borderRadius: AdwGroupRowShape.borderRadiusOf(context),
+                        border: _isFocused
+                            ? Border.all(
+                                color: theme.colors.accentColor
+                                    .withValues(alpha: 0.75),
+                                width: 2.0,
+                              )
+                            : null,
+                      )
+                    : null,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: hasTitle ? 8 : 4,
+                ),
+                child: Row(
+                  children: [
+                    if (widget.prefix != null) ...[
+                      widget.prefix!,
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: hasTitle
+                          ? SizedBox(
+                              height: 38,
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: AnimatedBuilder(
+                                        animation: _labelAnimation,
+                                        builder: (context, child) {
+                                          final t = _labelAnimation.value;
+                                          final scale =
+                                              1.0 - (1.0 - 11.0 / 14.0) * t;
+                                          return Align(
+                                            alignment: Alignment.lerp(
+                                              Alignment.centerLeft,
+                                              Alignment.topLeft,
+                                              t,
+                                            )!,
+                                            child: Transform.scale(
+                                              scale: scale,
+                                              alignment: Alignment.topLeft,
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                        child: DefaultTextStyle(
+                                          style: theme.typography.body.copyWith(
+                                            fontSize: 14.0,
+                                            color: theme
+                                                .colors.secondaryForeground,
+                                          ),
+                                          child: widget.title!,
                                         ),
-                                      );
-                                    },
-                                    child: DefaultTextStyle(
-                                      style: theme.typography.body.copyWith(
-                                        fontSize: 14.0,
-                                        color: theme.colors.secondaryForeground,
                                       ),
-                                      child: widget.title!,
                                     ),
                                   ),
-                                ),
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: _AdwPureEditableText(
-                                  editableKey: _editableKey,
-                                  controller: _controller,
-                                  focusNode: _focusNode,
-                                  obscureText: widget.obscureText,
-                                  placeholder:
-                                      isFloating ? widget.placeholder : null,
-                                  keyboardType: widget.keyboardType,
-                                  inputFormatters: widget.inputFormatters,
-                                  style: theme.typography.body.copyWith(
-                                    fontSize: 14.0,
-                                    color: theme.colors.foreground,
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: _AdwPureEditableText(
+                                      editableKey: _editableKey,
+                                      controller: _controller,
+                                      focusNode: _focusNode,
+                                      obscureText: widget.obscureText,
+                                      placeholder: isFloating
+                                          ? widget.placeholder
+                                          : null,
+                                      keyboardType: widget.keyboardType,
+                                      inputFormatters: widget.inputFormatters,
+                                      style: theme.typography.body.copyWith(
+                                        fontSize: 14.0,
+                                        color: theme.colors.foreground,
+                                      ),
+                                      placeholderStyle:
+                                          theme.typography.body.copyWith(
+                                        fontSize: 14.0,
+                                        color: theme.colors.secondaryForeground
+                                            .withValues(alpha: 0.5),
+                                      ),
+                                      cursorColor:
+                                          theme.colors.windowForeground,
+                                      cursorOpacity: _cursorOpacity,
+                                      selectionColor: theme.colors.accentColor,
+                                      onChanged: widget.onChanged,
+                                      onSubmitted: (val) {
+                                        widget.onSubmitted?.call(val);
+                                        if (widget.showApplyButton) {
+                                          widget.onApply?.call(val);
+                                        }
+                                      },
+                                    ),
                                   ),
-                                  placeholderStyle:
-                                      theme.typography.body.copyWith(
-                                    fontSize: 14.0,
-                                    color: theme.colors.secondaryForeground
-                                        .withValues(alpha: 0.5),
-                                  ),
-                                  cursorColor: theme.colors.windowForeground,
-                                  cursorOpacity: _cursorOpacity,
-                                  selectionColor: theme.colors.accentColor,
-                                  onChanged: widget.onChanged,
-                                  onSubmitted: (val) {
-                                    widget.onSubmitted?.call(val);
-                                    if (widget.showApplyButton) {
-                                      widget.onApply?.call(val);
-                                    }
-                                  },
-                                ),
+                                ],
                               ),
-                            ],
-                          ),
-                        )
-                      : _AdwPureEditableText(
-                          editableKey: _editableKey,
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          obscureText: widget.obscureText,
-                          placeholder: widget.placeholder,
-                          keyboardType: widget.keyboardType,
-                          inputFormatters: widget.inputFormatters,
-                          style: theme.typography.body.copyWith(
-                            fontSize: 14.0,
-                            color: theme.colors.foreground,
-                          ),
-                          placeholderStyle: theme.typography.body.copyWith(
-                            fontSize: 14.0,
-                            color: theme.colors.secondaryForeground
-                                .withValues(alpha: 0.5),
-                          ),
-                          cursorColor: theme.colors.windowForeground,
-                          cursorOpacity: _cursorOpacity,
-                          selectionColor: theme.colors.accentColor,
-                          onChanged: widget.onChanged,
-                          onSubmitted: (val) {
-                            widget.onSubmitted?.call(val);
-                            if (widget.showApplyButton) {
-                              widget.onApply?.call(val);
-                            }
-                          },
-                        ),
-                ),
-                if (widget.showClearButton && hasText) ...[
-                  const SizedBox(width: 6),
-                  _ClearButton(
-                    onPressed: () {
-                      _controller.clear();
-                      widget.onChanged?.call('');
-                    },
-                  ),
-                ],
-                if (widget.showApplyButton && hasText) ...[
-                  const SizedBox(width: 6),
-                  AdwButton.suggested(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    onPressed: () => widget.onApply?.call(_controller.text),
-                    child: const Text('Apply'),
-                  ),
-                ] else if (hasTitle && widget.showEditIcon && !_isFocused) ...[
-                  const SizedBox(width: 8),
-                  IconTheme(
-                    data: IconThemeData(
-                      color: theme.colors.windowForeground,
-                      size: 16,
+                            )
+                          : _AdwPureEditableText(
+                              editableKey: _editableKey,
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              obscureText: widget.obscureText,
+                              placeholder: widget.placeholder,
+                              keyboardType: widget.keyboardType,
+                              inputFormatters: widget.inputFormatters,
+                              style: theme.typography.body.copyWith(
+                                fontSize: 14.0,
+                                color: theme.colors.foreground,
+                              ),
+                              placeholderStyle: theme.typography.body.copyWith(
+                                fontSize: 14.0,
+                                color: theme.colors.secondaryForeground
+                                    .withValues(alpha: 0.5),
+                              ),
+                              cursorColor: theme.colors.windowForeground,
+                              cursorOpacity: _cursorOpacity,
+                              selectionColor: theme.colors.accentColor,
+                              onChanged: widget.onChanged,
+                              onSubmitted: (val) {
+                                widget.onSubmitted?.call(val);
+                                if (widget.showApplyButton) {
+                                  widget.onApply?.call(val);
+                                }
+                              },
+                            ),
                     ),
-                    child: widget.editIcon ??
-                        CustomPaint(
-                          size: const Size(15, 15),
-                          painter: _EditPencilPainter(
-                            color: theme.colors.windowForeground,
-                          ),
+                    if (widget.showClearButton && hasText) ...[
+                      const SizedBox(width: 6),
+                      _ClearButton(
+                        onPressed: () {
+                          _controller.clear();
+                          widget.onChanged?.call('');
+                        },
+                      ),
+                    ],
+                    if (widget.showApplyButton && hasText) ...[
+                      const SizedBox(width: 6),
+                      AdwButton.suggested(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        onPressed: () => widget.onApply?.call(_controller.text),
+                        child: const Text('Apply'),
+                      ),
+                    ] else if (hasTitle &&
+                        widget.showEditIcon &&
+                        !_isFocused) ...[
+                      const SizedBox(width: 8),
+                      IconTheme(
+                        data: IconThemeData(
+                          color: theme.colors.windowForeground,
+                          size: 16,
                         ),
-                  ),
-                ],
-                if (widget.suffix != null) ...[
-                  const SizedBox(width: 8),
-                  widget.suffix!,
-                ],
-              ],
+                        child: widget.editIcon ??
+                            CustomPaint(
+                              size: const Size(15, 15),
+                              painter: _EditPencilPainter(
+                                color: theme.colors.windowForeground,
+                              ),
+                            ),
+                      ),
+                    ],
+                    if (widget.suffix != null) ...[
+                      const SizedBox(width: 8),
+                      widget.suffix!,
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ),
-    ),
     );
   }
 }
@@ -701,7 +707,8 @@ class _AdwPureEditableText extends StatelessWidget {
                   focusNode: focusNode,
                   cursorColor: cursorColor,
                   cursorOpacity: cursorOpacity,
-                  isWindowActive: AdwWindowScope.maybeOf(context)?.isActive ?? true,
+                  isWindowActive:
+                      AdwWindowScope.maybeOf(context)?.isActive ?? true,
                 ),
               ),
             ),

@@ -78,6 +78,11 @@ class AdwApplication extends StatefulWidget {
   /// Optional initial GNOME accent color override.
   final AdwAccentColor? accentColor;
 
+  /// Optional high-contrast override.
+  ///
+  /// When `null` (default), follows the host system's high-contrast setting.
+  final bool? highContrast;
+
   /// Optional custom [ScrollBehavior]. Defaults to [AdwScrollBehavior].
   final ScrollBehavior? scrollBehavior;
 
@@ -119,6 +124,7 @@ class AdwApplication extends StatefulWidget {
     this.darkTheme,
     this.themeMode = AdwThemeMode.system,
     this.accentColor,
+    this.highContrast,
     this.scrollBehavior,
     this.locale,
     this.localizationsDelegates,
@@ -131,7 +137,8 @@ class AdwApplication extends StatefulWidget {
   State<AdwApplication> createState() => _AdwApplicationState();
 }
 
-class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObserver {
+class _AdwApplicationState extends State<AdwApplication>
+    with WidgetsBindingObserver {
   final ValueNotifier<BorderRadius> _windowBorderRadius =
       ValueNotifier<BorderRadius>(BorderRadius.zero);
   AppLifecycleState? _appLifecycleState;
@@ -185,8 +192,7 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
           !viewportBox.hasSize) {
         return;
       }
-      final topLeft =
-          itemBox.localToGlobal(Offset.zero, ancestor: viewportBox);
+      final topLeft = itemBox.localToGlobal(Offset.zero, ancestor: viewportBox);
       final bottomRight = itemBox.localToGlobal(
         itemBox.size.bottomRight(Offset.zero),
         ancestor: viewportBox,
@@ -229,7 +235,8 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
     setState(() {});
   }
 
-  static const MethodChannel _styleChannel = MethodChannel('libadwaitter/style');
+  static const MethodChannel _styleChannel =
+      MethodChannel('libadwaitter/style');
   Color? _lastNativeBackground;
 
   /// Keeps the Android Activity window background equal to the Adwaita window
@@ -239,8 +246,7 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (_lastNativeBackground == color) return;
     _lastNativeBackground = color;
-    _styleChannel
-        .invokeMethod<void>('setWindowBackground', <String, Object>{
+    _styleChannel.invokeMethod<void>('setWindowBackground', <String, Object>{
       'color': color.toARGB32(),
     }).catchError((_) {});
   }
@@ -308,7 +314,8 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    final effectiveAccent = widget.accentColor ?? AdwStyleManager.instance.accentColor;
+    final effectiveAccent =
+        widget.accentColor ?? AdwStyleManager.instance.accentColor;
     final Color? effectiveCustomAccent = widget.accentColor == null
         ? AdwStyleManager.instance.resolvedCustomAccentColor
         : null;
@@ -349,13 +356,15 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
                 ));
         final androidContrast = AdwDesktopSettings.contrastLevel.value;
         final androidHighText = AdwDesktopSettings.highTextContrast.value;
-        final effectiveContrast = AdwStyleManager.instance.highContrast
-            ? 1.0
-            : androidContrast;
-        final defaultTheme = (effectiveContrast >= 0.25 || androidHighText)
+        final effectiveContrast = widget.highContrast != null
+            ? (widget.highContrast! ? 1.0 : 0.0)
+            : (AdwStyleManager.instance.highContrast ? 1.0 : androidContrast);
+        final effectiveHighText =
+            widget.highContrast == false ? false : androidHighText;
+        final defaultTheme = (effectiveContrast >= 0.25 || effectiveHighText)
             ? baseTheme.withHighContrast(
                 level: effectiveContrast,
-                highTextContrast: androidHighText,
+                highTextContrast: effectiveHighText,
               )
             : baseTheme;
         _syncNativeWindowBackground(defaultTheme.colors.windowBackground);
@@ -427,8 +436,8 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
                         child: AdwWindowShapeScope(
                           borderRadiusNotifier: _windowBorderRadius,
                           child: ScrollConfiguration(
-                            behavior:
-                                widget.scrollBehavior ?? const AdwScrollBehavior(),
+                            behavior: widget.scrollBehavior ??
+                                const AdwScrollBehavior(),
                             child: scaledInner,
                           ),
                         ),
@@ -437,56 +446,56 @@ class _AdwApplicationState extends State<AdwApplication> with WidgetsBindingObse
                   ),
                 );
 
-            return ListenableBuilder(
-              listenable: AdwSubWindowManager.instance,
-              builder: (context, appSubtree) {
-                final handles = AdwSubWindowManager.instance.windows
-                    .where((handle) => handle.isNativeWindow);
-                final popups = AdwSubWindowManager.instance.popups;
-                final subViews = <Widget>[
-                  ...handles.map((handle) {
-                    return AdwSubWindowManager.buildWindowView(
-                      handle: handle,
-                      child: _AdwSubWindowHost(
-                        handle: handle,
-                        theme: defaultTheme,
-                        animSettings: animSettings,
-                        accentColor: effectiveAccent.color,
-                        scrollBehavior:
-                            widget.scrollBehavior ?? const AdwScrollBehavior(),
-                      ),
-                    );
-                  }),
-                  ...popups.map((entry) {
-                    return AdwSubWindowManager.buildPopupView(
-                      entry: entry,
-                      child: _AdwPopupWindowHost(
-                        entry: entry,
-                        theme: defaultTheme,
-                        animSettings: animSettings,
-                        textDirection:
-                            Directionality.maybeOf(context) ?? TextDirection.ltr,
-                        scrollBehavior:
-                            widget.scrollBehavior ?? const AdwScrollBehavior(),
-                      ),
-                    );
-                  }),
-                ];
+                return ListenableBuilder(
+                  listenable: AdwSubWindowManager.instance,
+                  builder: (context, appSubtree) {
+                    final handles = AdwSubWindowManager.instance.windows
+                        .where((handle) => handle.isNativeWindow);
+                    final popups = AdwSubWindowManager.instance.popups;
+                    final subViews = <Widget>[
+                      ...handles.map((handle) {
+                        return AdwSubWindowManager.buildWindowView(
+                          handle: handle,
+                          child: _AdwSubWindowHost(
+                            handle: handle,
+                            theme: defaultTheme,
+                            animSettings: animSettings,
+                            accentColor: effectiveAccent.color,
+                            scrollBehavior: widget.scrollBehavior ??
+                                const AdwScrollBehavior(),
+                          ),
+                        );
+                      }),
+                      ...popups.map((entry) {
+                        return AdwSubWindowManager.buildPopupView(
+                          entry: entry,
+                          child: _AdwPopupWindowHost(
+                            entry: entry,
+                            theme: defaultTheme,
+                            animSettings: animSettings,
+                            textDirection: Directionality.maybeOf(context) ??
+                                TextDirection.ltr,
+                            scrollBehavior: widget.scrollBehavior ??
+                                const AdwScrollBehavior(),
+                          ),
+                        );
+                      }),
+                    ];
 
-                return ViewAnchor(
-                  view: subViews.isEmpty
-                      ? null
-                      : ViewCollection(views: subViews),
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) =>
-                        AdwSubWindowManager.instance.dismissAllPopups(),
-                    child: appSubtree!,
-                  ),
+                    return ViewAnchor(
+                      view: subViews.isEmpty
+                          ? null
+                          : ViewCollection(views: subViews),
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (_) =>
+                            AdwSubWindowManager.instance.dismissAllPopups(),
+                        child: appSubtree!,
+                      ),
+                    );
+                  },
+                  child: themedChild,
                 );
-              },
-              child: themedChild,
-            );
               },
             );
           },
@@ -655,25 +664,26 @@ class _AdwPopupWindowHost extends StatelessWidget {
             size: 16.0,
           ),
           child: AdwAnimationScope(
-          settings: animSettings,
-          child: ScrollConfiguration(
-            behavior: scrollBehavior,
-            child: DefaultTextStyle(
-              style: theme.typography.body,
-              child: DefaultTextEditingShortcuts(
-                child: Shortcuts(
-                  shortcuts: WidgetsApp.defaultShortcuts,
-                  child: Actions(
-                    actions: WidgetsApp.defaultActions,
-                    child: CallbackShortcuts(
-                      bindings: <ShortcutActivator, VoidCallback>{
-                        const SingleActivator(LogicalKeyboardKey.escape):
-                            entry.onDismiss,
-                      },
-                      child: FocusScope(
-                        autofocus: true,
-                        child: FocusTraversalGroup(
-                          child: entry.child,
+            settings: animSettings,
+            child: ScrollConfiguration(
+              behavior: scrollBehavior,
+              child: DefaultTextStyle(
+                style: theme.typography.body,
+                child: DefaultTextEditingShortcuts(
+                  child: Shortcuts(
+                    shortcuts: WidgetsApp.defaultShortcuts,
+                    child: Actions(
+                      actions: WidgetsApp.defaultActions,
+                      child: CallbackShortcuts(
+                        bindings: <ShortcutActivator, VoidCallback>{
+                          const SingleActivator(LogicalKeyboardKey.escape):
+                              entry.onDismiss,
+                        },
+                        child: FocusScope(
+                          autofocus: true,
+                          child: FocusTraversalGroup(
+                            child: entry.child,
+                          ),
                         ),
                       ),
                     ),
@@ -682,7 +692,6 @@ class _AdwPopupWindowHost extends StatelessWidget {
               ),
             ),
           ),
-        ),
         ),
       ),
     );

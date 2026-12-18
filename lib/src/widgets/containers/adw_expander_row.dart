@@ -243,110 +243,111 @@ class _AdwExpanderRowState extends State<AdwExpanderRow>
                   }
                 : const <Type, Action<Intent>>{},
             child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _rowFocusNode.requestFocus();
-              _toggleExpanded();
-            },
-            child: AnimatedContainer(
-              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-              curve: AdwCurves.standard,
-              constraints: const BoxConstraints(minHeight: AdwMetrics.rowMinHeight),
-              color: (_isHovered || _isFocused) && canExpand
-                  ? theme.colors.hoverBackground
-                  : const Color(0x00000000),
-              foregroundDecoration: _isFocused
-                  ? BoxDecoration(
-                      borderRadius: () {
-                        final rowRadius =
-                            AdwGroupRowShape.borderRadiusOf(context);
-                        return _isExpanded
-                            ? BorderRadius.only(
-                                topLeft: rowRadius.topLeft,
-                                topRight: rowRadius.topRight,
-                              )
-                            : rowRadius;
-                      }(),
-                      border: Border.all(
-                        color: theme.colors.focusBorderColor,
-                        width: 2.0,
-                      ),
-                    )
-                  : null,
-              padding: widget.padding,
-              child: Row(
-                children: [
-                  if (prefixWidget != null) ...[
-                    IconTheme(
-                      data: IconThemeData(
-                        color: theme.colors.windowForeground,
-                        size: AdwMetrics.iconSizeMedium,
-                      ),
-                      child: prefixWidget,
-                    ),
-                    const SizedBox(width: AdwMetrics.spacingMedium),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        DefaultTextStyle(
-                          style: theme.typography.body.copyWith(
-                            color: theme.colors.windowForeground,
-                          ),
-                          child: widget.title,
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                _rowFocusNode.requestFocus();
+                _toggleExpanded();
+              },
+              child: AnimatedContainer(
+                duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+                curve: AdwCurves.standard,
+                constraints:
+                    const BoxConstraints(minHeight: AdwMetrics.rowMinHeight),
+                color: (_isHovered || _isFocused) && canExpand
+                    ? theme.colors.hoverBackground
+                    : const Color(0x00000000),
+                foregroundDecoration: _isFocused
+                    ? BoxDecoration(
+                        borderRadius: () {
+                          final rowRadius =
+                              AdwGroupRowShape.borderRadiusOf(context);
+                          return _isExpanded
+                              ? BorderRadius.only(
+                                  topLeft: rowRadius.topLeft,
+                                  topRight: rowRadius.topRight,
+                                )
+                              : rowRadius;
+                        }(),
+                        border: Border.all(
+                          color: theme.colors.focusBorderColor,
+                          width: 2.0,
                         ),
-                        if (widget.subtitle != null) ...[
-                          const SizedBox(height: 2),
+                      )
+                    : null,
+                padding: widget.padding,
+                child: Row(
+                  children: [
+                    if (prefixWidget != null) ...[
+                      IconTheme(
+                        data: IconThemeData(
+                          color: theme.colors.windowForeground,
+                          size: AdwMetrics.iconSizeMedium,
+                        ),
+                        child: prefixWidget,
+                      ),
+                      const SizedBox(width: AdwMetrics.spacingMedium),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           DefaultTextStyle(
-                            style: theme.typography.subtitle.copyWith(
-                              color: theme.colors.secondaryForeground,
+                            style: theme.typography.body.copyWith(
+                              color: theme.colors.windowForeground,
                             ),
-                            child: widget.subtitle!,
+                            child: widget.title,
                           ),
+                          if (widget.subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            DefaultTextStyle(
+                              style: theme.typography.subtitle.copyWith(
+                                color: theme.colors.secondaryForeground,
+                              ),
+                              child: widget.subtitle!,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ),
-                  if (suffixWidget != null) ...[
-                    const SizedBox(width: AdwMetrics.spacingMedium),
-                    suffixWidget,
-                  ],
-                  if (widget.showEnableSwitch) ...[
-                    const SizedBox(width: AdwMetrics.spacingMedium),
-                    GestureDetector(
-                      // Prevent switch taps from bubbling up to row expansion
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {},
-                      child: AdwSwitch(
-                        value: _isEnabled,
-                        onChanged: _toggleEnabled,
                       ),
                     ),
-                  ],
-                  const SizedBox(width: AdwMetrics.spacingMedium),
-                  AnimatedBuilder(
-                    animation: _expandAnimation,
-                    builder: (context, child) {
-                      return Transform.rotate(
-                        angle: -_expandAnimation.value * math.pi,
-                        child: _ExpanderChevron(
-                          color: !canExpand
-                              ? theme.colors.expanderChevronColor
-                                  .withValues(alpha: 0.3)
-                              : (_isExpanded
-                                  ? theme.colors.expanderChevronExpandedColor
-                                  : theme.colors.expanderChevronColor),
+                    if (suffixWidget != null) ...[
+                      const SizedBox(width: AdwMetrics.spacingMedium),
+                      suffixWidget,
+                    ],
+                    if (widget.showEnableSwitch) ...[
+                      const SizedBox(width: AdwMetrics.spacingMedium),
+                      GestureDetector(
+                        // Prevent switch taps from bubbling up to row expansion
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {},
+                        child: AdwSwitch(
+                          value: _isEnabled,
+                          onChanged: _toggleEnabled,
                         ),
-                      );
-                    },
-                  ),
-                ],
+                      ),
+                    ],
+                    const SizedBox(width: AdwMetrics.spacingMedium),
+                    AnimatedBuilder(
+                      animation: _expandAnimation,
+                      builder: (context, child) {
+                        return Transform.rotate(
+                          angle: -_expandAnimation.value * math.pi,
+                          child: _ExpanderChevron(
+                            color: !canExpand
+                                ? theme.colors.expanderChevronColor
+                                    .withValues(alpha: 0.3)
+                                : (_isExpanded
+                                    ? theme.colors.expanderChevronExpandedColor
+                                    : theme.colors.expanderChevronColor),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         ),
 
         // Collapsible nested children container

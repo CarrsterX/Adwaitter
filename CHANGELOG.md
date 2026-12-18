@@ -1,3 +1,17 @@
+## 1.0.0-alpha.25
+
+- Wrapped `AdwNavigationView` and `AdwTabOverview` with `PopScope` so the Android system back button respects view/grid hierarchy before closing routes.
+- Clamped `AdwPopover` overlay positioning and sizing within `MediaQuery.viewPaddingOf(context)` safe bounds on Android (portrait and landscape).
+- Compensated Linux GTK3 CSD `FlView` origin offset in `AdwPopover` arrow alignment via `AdwNativeWindowController.getViewOrigin`.
+- Moved `AdwSwitch` Android haptics to pure Dart `HapticFeedback.lightImpact()` and upgraded `AdwItemView` touch hold-to-drag haptic to `mediumImpact()`.
+- Added optional `highContrast` override on `AdwApplication`, high-contrast track styling on `AdwProgressBar`, `.osd` `loading`/`progress` slot on `AdwToolbarView`, and `enabled`/`checked` on `AdwPopoverMenuItem`.
+
+## 1.0.0-alpha.24
+
+- Fixed Android release navigation freeze caused by duplicate `GlobalKey` in `AdwNavigationSplitView`.
+- Fixed landscape `SafeArea` margin between docked sidebar and content in `AdwOverlaySplitView`.
+- Added `AdwSearchBar` reusable results mode (`showResults`, `results`, `emptyQueryText`) and `AdwSubWindowManager.openWindow` `delegateSafeAreaToChild = true` default.
+
 ## 1.0.0-alpha.23
 
 * **Localization & Neutrality**: Added configurable `AdwAboutDialogLabels` (details, legal, credits, what's new, clipboard toast) and `searchPlaceholder` on `showAdwPreferencesDialog`, keeping English defaults in the library.

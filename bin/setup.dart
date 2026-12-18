@@ -28,7 +28,8 @@ void main(List<String> args) {
   final mainFile = File('${cwd.path}/lib/main.dart');
 
   if (options.dryRun) {
-    stdout.writeln('[dry-run] Would generate Adwaitter counter app in: ${mainFile.path}');
+    stdout.writeln(
+        '[dry-run] Would generate Adwaitter counter app in: ${mainFile.path}');
     stdout.writeln('[dry-run] Title: "$resolvedTitle"');
     return;
   }

@@ -165,9 +165,8 @@ class AdwToggleGroup<T> extends StatelessWidget {
               ? const EdgeInsets.symmetric(horizontal: 10, vertical: 2)
               : const EdgeInsets.symmetric(horizontal: 6, vertical: 2));
 
-      final double segMinWidth = item.label == null
-          ? (isVertical && !isFlat ? 28.0 : 34.0)
-          : 0.0;
+      final double segMinWidth =
+          item.label == null ? (isVertical && !isFlat ? 28.0 : 34.0) : 0.0;
       final double segMinHeight = isFlat ? height : height - 6.0;
 
       final segment = _AdwToggleSegment<T>(
@@ -444,34 +443,34 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
                         ),
                       )
                     : null,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(widget.borderRadius),
-            boxShadow: (widget.isFlat || widget.isOsd)
-                ? null
-                : [
-                    BoxShadow(
-                      color: widget.isSelected
-                          ? theme.colors.toggleGroupSelectedShadowColor
-                          : const Color(0x00000000),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-          ),
-          child: Center(
-            child: DefaultTextStyle(
-              style: theme.typography.body.copyWith(
-                color: fg,
-                fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.normal,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              boxShadow: (widget.isFlat || widget.isOsd)
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: widget.isSelected
+                            ? theme.colors.toggleGroupSelectedShadowColor
+                            : const Color(0x00000000),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+            ),
+            child: Center(
+              child: DefaultTextStyle(
+                style: theme.typography.body.copyWith(
+                  color: fg,
+                  fontWeight:
+                      widget.isSelected ? FontWeight.w600 : FontWeight.normal,
+                ),
+                child: content,
               ),
-              child: content,
             ),
           ),
         ),
       ),
-      ),
     );
   }
 }
-

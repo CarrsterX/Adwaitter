@@ -139,7 +139,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
 
   final _SlotNotifier _slotNotifier = _SlotNotifier();
   final GlobalKey _sidebarSubtreeKey = GlobalKey();
-  final GlobalKey _contentSubtreeKey = GlobalKey();
+  GlobalKey _contentSubtreeKey = GlobalKey();
   AdwNavigationViewController? _collapsedNavController;
   late bool _preferContentOnCollapse;
 
@@ -186,12 +186,18 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
   }
 
   AdwNavigationPage _buildContentPage() {
+    final GlobalKey contentKey = _contentSubtreeKey;
     return AdwNavigationPage(
       tag: 'content',
       title: widget.contentTitle,
       canPop: true,
       onShown: () => _preferContentOnCollapse = true,
-      onPopped: () => _preferContentOnCollapse = false,
+      onPopped: () {
+        _preferContentOnCollapse = false;
+        if (_contentSubtreeKey == contentKey) {
+          _contentSubtreeKey = GlobalKey();
+        }
+      },
       child: AnimatedBuilder(
         animation: _slotNotifier,
         builder: (context, _) {
@@ -199,7 +205,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           return ColoredBox(
             color: theme.colors.windowBackground,
             child: KeyedSubtree(
-              key: _contentSubtreeKey,
+              key: contentKey,
               child: widget.content,
             ),
           );
@@ -233,15 +239,15 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
     final bool isMobile = defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
     final bool applyTop = windowScope?.applyTopSafeArea ?? true;
-    final bool inOverlay =
-        AdwDialogScope.maybeOf(context) != null ||
+    final bool inOverlay = AdwDialogScope.maybeOf(context) != null ||
         AdwBottomSheetScope.maybeOf(context) != null;
     final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
     final effectiveSidebarBg = isWindowActive
         ? theme.colors.sidebarBackground
         : theme.colors.sidebarBackdropBackground;
 
-    Widget wrapPaneSafeArea(Widget child, {bool left = true, bool right = true}) {
+    Widget wrapPaneSafeArea(Widget child,
+        {bool left = true, bool right = true}) {
       if (!isMobile) return child;
       return MediaQuery.removeViewInsets(
         context: context,
@@ -314,7 +320,9 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                       child: RepaintBoundary(
                         child: Container(
                           width: computedSidebarWidth +
-                              (isMobile ? MediaQuery.paddingOf(context).left : 0.0),
+                              (isMobile
+                                  ? MediaQuery.paddingOf(context).left
+                                  : 0.0),
                           decoration: BoxDecoration(
                             color: effectiveSidebarBg,
                             border: widget.showBorder

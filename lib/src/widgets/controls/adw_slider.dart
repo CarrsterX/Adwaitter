@@ -119,10 +119,12 @@ class _AdwSliderState extends State<AdwSlider> {
       slider: true,
       enabled: isEnabled,
       value: '${(clampedValue * 100).round()}%',
-      increasedValue:
-          isEnabled ? '${((clampedValue + 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
-      decreasedValue:
-          isEnabled ? '${((clampedValue - 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
+      increasedValue: isEnabled
+          ? '${((clampedValue + 0.05).clamp(0.0, 1.0) * 100).round()}%'
+          : null,
+      decreasedValue: isEnabled
+          ? '${((clampedValue - 0.05).clamp(0.0, 1.0) * 100).round()}%'
+          : null,
       onIncrease: isEnabled ? () => stepBy(0.05) : null,
       onDecrease: isEnabled ? () => stepBy(-0.05) : null,
       child: FocusableActionDetector(
@@ -136,10 +138,13 @@ class _AdwSliderState extends State<AdwSlider> {
           if (_focused != focused) setState(() => _focused = focused);
         },
         shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.arrowRight): _SliderStepIntent(0.05),
+          SingleActivator(LogicalKeyboardKey.arrowRight):
+              _SliderStepIntent(0.05),
           SingleActivator(LogicalKeyboardKey.arrowUp): _SliderStepIntent(0.05),
-          SingleActivator(LogicalKeyboardKey.arrowLeft): _SliderStepIntent(-0.05),
-          SingleActivator(LogicalKeyboardKey.arrowDown): _SliderStepIntent(-0.05),
+          SingleActivator(LogicalKeyboardKey.arrowLeft):
+              _SliderStepIntent(-0.05),
+          SingleActivator(LogicalKeyboardKey.arrowDown):
+              _SliderStepIntent(-0.05),
         },
         actions: <Type, Action<Intent>>{
           _SliderStepIntent: CallbackAction<_SliderStepIntent>(
@@ -150,13 +155,88 @@ class _AdwSliderState extends State<AdwSlider> {
           ),
         },
         child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (widget.orientation == Axis.vertical) {
-            final height = constraints.maxHeight;
-            void updateVertical(Offset localPosition) {
-              if (!isEnabled || height <= 0) return;
-              final next = (1.0 - (localPosition.dy / height)).clamp(0.0, 1.0);
-              widget.onChanged!(_fromNormalized(next));
+          builder: (context, constraints) {
+            if (widget.orientation == Axis.vertical) {
+              final height = constraints.maxHeight;
+              void updateVertical(Offset localPosition) {
+                if (!isEnabled || height <= 0) return;
+                final next =
+                    (1.0 - (localPosition.dy / height)).clamp(0.0, 1.0);
+                widget.onChanged!(_fromNormalized(next));
+              }
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: isEnabled
+                    ? (d) {
+                        setState(() => _active = true);
+                        updateVertical(d.localPosition);
+                      }
+                    : null,
+                onTapUp:
+                    isEnabled ? (_) => setState(() => _active = false) : null,
+                onTapCancel:
+                    isEnabled ? () => setState(() => _active = false) : null,
+                onVerticalDragStart: isEnabled
+                    ? (d) {
+                        setState(() => _active = true);
+                        updateVertical(d.localPosition);
+                      }
+                    : null,
+                onVerticalDragUpdate:
+                    isEnabled ? (d) => updateVertical(d.localPosition) : null,
+                onVerticalDragEnd:
+                    isEnabled ? (_) => setState(() => _active = false) : null,
+                onVerticalDragCancel:
+                    isEnabled ? () => setState(() => _active = false) : null,
+                child: SizedBox(
+                  width: 30.0,
+                  height: height,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Container(
+                        width: 6.0,
+                        height: height,
+                        decoration: BoxDecoration(
+                          color: troughColor,
+                          borderRadius: BorderRadius.circular(99.0),
+                        ),
+                      ),
+                      FractionallySizedBox(
+                        heightFactor: clampedValue,
+                        child: Container(
+                          width: 6.0,
+                          decoration: BoxDecoration(
+                            color: highlightColor,
+                            borderRadius: BorderRadius.circular(99.0),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: (height - 18.0) * clampedValue,
+                        child: _SliderThumb(
+                          color: thumbColor,
+                          focusRingColor: _focused
+                              ? (widget.isOsd
+                                  ? theme.colors.osdFocusBorderColor
+                                  : theme.colors.focusBorderColor)
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            final width = constraints.maxWidth;
+            void updateHorizontal(Offset localPosition) {
+              if (!isEnabled || width <= 0) return;
+              widget.onChanged!(
+                _fromNormalized((localPosition.dx / width).clamp(0.0, 1.0)),
+              );
             }
 
             return GestureDetector(
@@ -164,51 +244,64 @@ class _AdwSliderState extends State<AdwSlider> {
               onTapDown: isEnabled
                   ? (d) {
                       setState(() => _active = true);
-                      updateVertical(d.localPosition);
+                      updateHorizontal(d.localPosition);
                     }
                   : null,
-              onTapUp: isEnabled ? (_) => setState(() => _active = false) : null,
+              onTapUp:
+                  isEnabled ? (_) => setState(() => _active = false) : null,
               onTapCancel:
                   isEnabled ? () => setState(() => _active = false) : null,
-              onVerticalDragStart: isEnabled
+              onHorizontalDragStart: isEnabled
                   ? (d) {
                       setState(() => _active = true);
-                      updateVertical(d.localPosition);
+                      updateHorizontal(d.localPosition);
                     }
                   : null,
-              onVerticalDragUpdate:
-                  isEnabled ? (d) => updateVertical(d.localPosition) : null,
-              onVerticalDragEnd:
+              onHorizontalDragUpdate:
+                  isEnabled ? (d) => updateHorizontal(d.localPosition) : null,
+              onHorizontalDragEnd:
                   isEnabled ? (_) => setState(() => _active = false) : null,
-              onVerticalDragCancel:
+              onHorizontalDragCancel:
                   isEnabled ? () => setState(() => _active = false) : null,
               child: SizedBox(
-                width: 30.0,
-                height: height,
+                height: 30.0,
                 child: Stack(
                   clipBehavior: Clip.none,
-                  alignment: Alignment.bottomCenter,
+                  alignment: Alignment.centerLeft,
                   children: [
                     Container(
-                      width: 6.0,
-                      height: height,
+                      height: 6.0,
                       decoration: BoxDecoration(
                         color: troughColor,
                         borderRadius: BorderRadius.circular(99.0),
                       ),
                     ),
                     FractionallySizedBox(
-                      heightFactor: clampedValue,
+                      widthFactor: clampedValue,
                       child: Container(
-                        width: 6.0,
+                        height: 6.0,
                         decoration: BoxDecoration(
                           color: highlightColor,
                           borderRadius: BorderRadius.circular(99.0),
                         ),
                       ),
                     ),
+                    if (widget.marks != null)
+                      for (final mark in widget.marks!)
+                        Positioned(
+                          left: (width - 2.0) * _toNormalized(mark),
+                          bottom: 0,
+                          child: Container(
+                            width: 2.0,
+                            height: 5.0,
+                            decoration: BoxDecoration(
+                              color: troughColor,
+                              borderRadius: BorderRadius.circular(1.0),
+                            ),
+                          ),
+                        ),
                     Positioned(
-                      bottom: (height - 18.0) * clampedValue,
+                      left: (width - 18.0) * clampedValue,
                       child: _SliderThumb(
                         color: thumbColor,
                         focusRingColor: _focused
@@ -222,93 +315,8 @@ class _AdwSliderState extends State<AdwSlider> {
                 ),
               ),
             );
-          }
-
-          final width = constraints.maxWidth;
-          void updateHorizontal(Offset localPosition) {
-            if (!isEnabled || width <= 0) return;
-            widget.onChanged!(
-              _fromNormalized((localPosition.dx / width).clamp(0.0, 1.0)),
-            );
-          }
-
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: isEnabled
-                ? (d) {
-                    setState(() => _active = true);
-                    updateHorizontal(d.localPosition);
-                  }
-                : null,
-            onTapUp: isEnabled ? (_) => setState(() => _active = false) : null,
-            onTapCancel:
-                isEnabled ? () => setState(() => _active = false) : null,
-            onHorizontalDragStart: isEnabled
-                ? (d) {
-                    setState(() => _active = true);
-                    updateHorizontal(d.localPosition);
-                  }
-                : null,
-            onHorizontalDragUpdate:
-                isEnabled ? (d) => updateHorizontal(d.localPosition) : null,
-            onHorizontalDragEnd:
-                isEnabled ? (_) => setState(() => _active = false) : null,
-            onHorizontalDragCancel:
-                isEnabled ? () => setState(() => _active = false) : null,
-            child: SizedBox(
-              height: 30.0,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.centerLeft,
-                children: [
-                  Container(
-                    height: 6.0,
-                    decoration: BoxDecoration(
-                      color: troughColor,
-                      borderRadius: BorderRadius.circular(99.0),
-                    ),
-                  ),
-                  FractionallySizedBox(
-                    widthFactor: clampedValue,
-                    child: Container(
-                      height: 6.0,
-                      decoration: BoxDecoration(
-                        color: highlightColor,
-                        borderRadius: BorderRadius.circular(99.0),
-                      ),
-                    ),
-                  ),
-                  if (widget.marks != null)
-                    for (final mark in widget.marks!)
-                      Positioned(
-                        left: (width - 2.0) * _toNormalized(mark),
-                        bottom: 0,
-                        child: Container(
-                          width: 2.0,
-                          height: 5.0,
-                          decoration: BoxDecoration(
-                            color: troughColor,
-                            borderRadius: BorderRadius.circular(1.0),
-                          ),
-                        ),
-                      ),
-                  Positioned(
-                    left: (width - 18.0) * clampedValue,
-                    child: _SliderThumb(
-                      color: thumbColor,
-                      focusRingColor: _focused
-                          ? (widget.isOsd
-                              ? theme.colors.osdFocusBorderColor
-                              : theme.colors.focusBorderColor)
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+          },
+        ),
       ),
     );
   }

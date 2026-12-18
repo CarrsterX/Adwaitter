@@ -139,8 +139,7 @@ class AdwCarouselController extends ChangeNotifier {
     if (_itemCount <= 1 || !_pageController.hasClients) return;
 
     final now = DateTime.now();
-    final isNewGesture =
-        _lastExternalScrollEventTime == null ||
+    final isNewGesture = _lastExternalScrollEventTime == null ||
         now.difference(_lastExternalScrollEventTime!) >
             const Duration(milliseconds: 150);
     _lastExternalScrollEventTime = now;
@@ -158,8 +157,7 @@ class AdwCarouselController extends ChangeNotifier {
     }
     _externalScrollAccum += overflowX;
 
-    final cooldownOk =
-        _lastExternalScrollStepTime == null ||
+    final cooldownOk = _lastExternalScrollStepTime == null ||
         now.difference(_lastExternalScrollStepTime!) >
             const Duration(milliseconds: 280);
     if (cooldownOk && _externalScrollAccum.abs() >= 48.0) {
@@ -279,8 +277,8 @@ class AdwCarousel extends StatefulWidget {
     this.showNavigationButtons = false,
     this.interactive = true,
     this.allowDirectDrag = true,
-  }) : itemBuilder = null,
-       itemCount = null;
+  })  : itemBuilder = null,
+        itemCount = null;
 
   /// Creates a lazily-built [AdwCarousel] for large or dynamic page lists.
   const AdwCarousel.builder({
@@ -481,8 +479,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
       final scrollEvent = resolvedEvent as PointerScrollEvent;
       final isHorizontal = widget.scrollDirection == Axis.horizontal;
       final delta = isHorizontal
-          ? (scrollEvent.scrollDelta.dx.abs() >
-                  scrollEvent.scrollDelta.dy.abs()
+          ? (scrollEvent.scrollDelta.dx.abs() > scrollEvent.scrollDelta.dy.abs()
               ? scrollEvent.scrollDelta.dx
               : scrollEvent.scrollDelta.dy)
           : scrollEvent.scrollDelta.dy;
@@ -536,8 +533,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
       }
 
       final now = DateTime.now();
-      final isNewGesture =
-          _lastWheelEventTime == null ||
+      final isNewGesture = _lastWheelEventTime == null ||
           now.difference(_lastWheelEventTime!) >
               const Duration(milliseconds: 150);
       _lastWheelEventTime = now;
@@ -621,8 +617,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
             if (notification is ScrollStartNotification) {
               if (notification.dragDetails != null) {
                 _dragSession.isDragging = true;
-                _dragSession.isTrackpad =
-                    notification.dragDetails!.kind == PointerDeviceKind.trackpad;
+                _dragSession.isTrackpad = notification.dragDetails!.kind ==
+                    PointerDeviceKind.trackpad;
                 _dragSession.startPage ??= _controller.currentPage;
               }
             } else if (notification is ScrollEndNotification) {
@@ -670,8 +666,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
                         (_CarouselHorizontalDragGestureRecognizer instance) {
                           instance
                             ..shouldRejectDirection = (dx) {
-                              final isRtl =
-                                  Directionality.of(context) == TextDirection.rtl;
+                              final isRtl = Directionality.of(context) ==
+                                  TextDirection.rtl;
                               final atStartEdge = isRtl
                                   ? _controller.page >= count - 1 - 0.01
                                   : _controller.page <= 0.01;
@@ -704,37 +700,37 @@ class _AdwCarouselState extends State<AdwCarousel> {
                     }
                   : const <Type, GestureRecognizerFactory>{},
               child: PageView.builder(
-              scrollDirection: widget.scrollDirection,
-              controller: _controller.pageController,
-              pageSnapping: false,
-              physics: widget.interactive
-                  ? _AdwCarouselScrollPhysics(
-                      allowLongSwipes: widget.allowLongSwipes,
-                      dragSession: _dragSession,
-                    )
-                  : const NeverScrollableScrollPhysics(),
-              onPageChanged: widget.onPageChanged,
-              itemCount: count,
-              itemBuilder: (context, index) {
-                final child = widget.itemBuilder != null
-                    ? widget.itemBuilder!(context, index)
-                    : widget.children![index];
-                Widget page = Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerSignal: _handlePointerSignal,
-                  child: Center(child: child),
-                );
-                if (widget.spacing == 0.0) {
-                  return page;
-                }
-                return Padding(
-                  padding: widget.scrollDirection == Axis.horizontal
-                      ? EdgeInsets.symmetric(horizontal: widget.spacing / 2)
-                      : EdgeInsets.symmetric(vertical: widget.spacing / 2),
-                  child: page,
-                );
-              },
-            ),
+                scrollDirection: widget.scrollDirection,
+                controller: _controller.pageController,
+                pageSnapping: false,
+                physics: widget.interactive
+                    ? _AdwCarouselScrollPhysics(
+                        allowLongSwipes: widget.allowLongSwipes,
+                        dragSession: _dragSession,
+                      )
+                    : const NeverScrollableScrollPhysics(),
+                onPageChanged: widget.onPageChanged,
+                itemCount: count,
+                itemBuilder: (context, index) {
+                  final child = widget.itemBuilder != null
+                      ? widget.itemBuilder!(context, index)
+                      : widget.children![index];
+                  Widget page = Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerSignal: _handlePointerSignal,
+                    child: Center(child: child),
+                  );
+                  if (widget.spacing == 0.0) {
+                    return page;
+                  }
+                  return Padding(
+                    padding: widget.scrollDirection == Axis.horizontal
+                        ? EdgeInsets.symmetric(horizontal: widget.spacing / 2)
+                        : EdgeInsets.symmetric(vertical: widget.spacing / 2),
+                    child: page,
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -853,7 +849,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
           onShowFocusHighlight: (focused) {
             if (_isFocused != focused) setState(() => _isFocused = focused);
           },
-          shortcuts: canNavigate ? shortcuts : const <ShortcutActivator, Intent>{},
+          shortcuts:
+              canNavigate ? shortcuts : const <ShortcutActivator, Intent>{},
           actions: canNavigate
               ? <Type, Action<Intent>>{
                   _CarouselStepIntent: CallbackAction<_CarouselStepIntent>(

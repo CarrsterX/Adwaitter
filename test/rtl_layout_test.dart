@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('AdwApplication and core atoms mirror cleanly in RTL', (tester) async {
+  testWidgets('AdwApplication and core atoms mirror cleanly in RTL',
+      (tester) async {
     await tester.pumpWidget(
       AdwApplication(
         home: Directionality(
@@ -29,7 +30,8 @@ void main() {
                       AdwPathBar(
                         segments: const [
                           AdwPathSegment(value: '/home', label: 'Home'),
-                          AdwPathSegment(value: '/home/docs', label: 'Documents'),
+                          AdwPathSegment(
+                              value: '/home/docs', label: 'Documents'),
                         ],
                         onSegmentPressed: (_) {},
                       ),
@@ -39,7 +41,8 @@ void main() {
                         children: [
                           AdwActionRow(
                             title: const Text('First Option'),
-                            subtitle: const Text('Mirrored layout verification'),
+                            subtitle:
+                                const Text('Mirrored layout verification'),
                             suffix: AdwSwitch(
                               value: true,
                               onChanged: (_) {},

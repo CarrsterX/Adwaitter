@@ -166,6 +166,14 @@ class AdwItemViewController {
   /// identified by [key], or `null` if the item is not currently rendered.
   Rect? itemGlobalRect(Object key) => _state?._globalRectForKey(key);
 
+  /// Updates edge auto-scrolling during an active external drag-and-drop
+  /// session based on the pointer's [globalPosition].
+  void updateDragAutoScroll(Offset globalPosition) =>
+      _state?._updateExternalDragAutoScroll(globalPosition);
+
+  /// Stops any active drag-and-drop edge auto-scrolling.
+  void stopDragAutoScroll() => _state?._stopExternalDragAutoScroll();
+
   /// Returns the item key whose rendered card contains [globalPosition],
   /// or `null` if no rendered item card contains that point.
   Object? itemKeyAtGlobalPosition(Offset globalPosition) =>
@@ -417,6 +425,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     }
     _touchHoldTimer?.cancel();
     _stopAutoScroll();
+    _stopExternalDragAutoScroll();
     _scrollController.removeListener(_handleScroll);
     _internalScrollController?.dispose();
     _focusNode.dispose();
@@ -716,8 +725,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
 
   Object? _itemKeyAtGlobalPosition(Offset globalPosition) {
     for (final entry in _tileCardKeys.entries) {
-      final box =
-          entry.value.currentContext?.findRenderObject() as RenderBox?;
+      final box = entry.value.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize || !box.attached) continue;
       final rect = box.localToGlobal(Offset.zero) & box.size;
       if (rect.contains(globalPosition)) {
@@ -768,7 +776,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     double bottomInset,
     double textScale,
   ) {
-    final usableWidth = math.max(0.0, viewportWidth - widget.padding.horizontal);
+    final usableWidth =
+        math.max(0.0, viewportWidth - widget.padding.horizontal);
     final double extraTextHeight = (textScale - 1.0).clamp(0.0, 2.0) * 32.0;
     if (widget.mode == AdwItemViewMode.grid) {
       const double minColumnGap = 16.0;
@@ -841,8 +850,65 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   }
 
   void _ensureAutoScrollTimer() {
-    _autoScrollTimer ??=
-        Timer.periodic(const Duration(milliseconds: 16), (_) => _tickAutoScroll());
+    _autoScrollTimer ??= Timer.periodic(
+        const Duration(milliseconds: 16), (_) => _tickAutoScroll());
+  }
+
+  Timer? _externalDragScrollTimer;
+  double _externalDragScrollVelocity = 0.0;
+
+  void _updateExternalDragAutoScroll(Offset globalPosition) {
+    if (!mounted || !_scrollController.hasClients) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.height <= 0) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final localY = box.globalToLocal(globalPosition).dy;
+    const double edgeZone = 56.0;
+    const double maxStep = 14.0;
+    double velocity = 0.0;
+    if (localY < edgeZone) {
+      final double t = ((edgeZone - localY) / edgeZone).clamp(0.0, 1.0);
+      velocity = -maxStep * t;
+    } else if (localY > box.size.height - edgeZone) {
+      final double t =
+          ((localY - (box.size.height - edgeZone)) / edgeZone).clamp(0.0, 1.0);
+      velocity = maxStep * t;
+    }
+    if (velocity.abs() < 0.25) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    _externalDragScrollVelocity = velocity;
+    _externalDragScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) => _tickExternalDragAutoScroll(),
+    );
+  }
+
+  void _tickExternalDragAutoScroll() {
+    if (!mounted ||
+        !_scrollController.hasClients ||
+        _externalDragScrollVelocity == 0.0) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final pos = _scrollController.position;
+    final nextOffset = (pos.pixels + _externalDragScrollVelocity)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((nextOffset - pos.pixels).abs() < 0.01) return;
+    _scrollController.jumpTo(nextOffset);
+    _scrollOffset = nextOffset;
+  }
+
+  void _stopExternalDragAutoScroll() {
+    _externalDragScrollVelocity = 0.0;
+    _externalDragScrollTimer?.cancel();
+    _externalDragScrollTimer = null;
   }
 
   void _tickAutoScroll() {
@@ -924,9 +990,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
         excluding: true,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final viewportWidth = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : 600.0;
+            final viewportWidth =
+                constraints.maxWidth.isFinite ? constraints.maxWidth : 600.0;
             final showListHeader = widget.mode == AdwItemViewMode.list &&
                 (widget.columns.isNotEmpty || widget.onSortChanged != null);
             final visibleColumns = widget.columns
@@ -984,15 +1049,16 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                           },
                           child: GestureDetector(
                             behavior: HitTestBehavior.translucent,
-                            onLongPressStart:
-                                widget.backgroundContextMenuBuilder != null
-                                    ? (details) => _openContextMenu(
-                                          context: context,
-                                          globalPosition: details.globalPosition,
-                                          builder: widget
-                                              .backgroundContextMenuBuilder!,
-                                        )
-                                    : null,
+                            onLongPressStart: widget
+                                        .backgroundContextMenuBuilder !=
+                                    null
+                                ? (details) => _openContextMenu(
+                                      context: context,
+                                      globalPosition: details.globalPosition,
+                                      builder:
+                                          widget.backgroundContextMenuBuilder!,
+                                    )
+                                : null,
                             child: widget.emptyState ?? const SizedBox.shrink(),
                           ),
                         )
@@ -1061,7 +1127,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                 math.max(viewportHeight, metrics.totalHeight);
 
                             return ScrollConfiguration(
-                              behavior: ScrollConfiguration.of(context).copyWith(
+                              behavior:
+                                  ScrollConfiguration.of(context).copyWith(
                                 dragDevices: const {
                                   PointerDeviceKind.touch,
                                   PointerDeviceKind.trackpad,
@@ -1070,402 +1137,424 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                 },
                               ),
                               child: SingleChildScrollView(
-                              controller: _scrollController,
-                              physics: (_touchMarqueeActive || _touchDragReady)
-                                  ? const NeverScrollableScrollPhysics()
-                                  : null,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onTap: _clearSelection,
-                                child: Listener(
+                                controller: _scrollController,
+                                physics:
+                                    (_touchMarqueeActive || _touchDragReady)
+                                        ? const NeverScrollableScrollPhysics()
+                                        : null,
+                                child: GestureDetector(
                                   behavior: HitTestBehavior.translucent,
-                                  onPointerDown: (event) {
-                                    _suppressNextCanvasTap = false;
-                                    _suppressNextItemTap = false;
-                                    if ((event.buttons & kSecondaryMouseButton) !=
-                                        0) {
-                                      if (_secondaryPointer != event.pointer) {
-                                        _secondaryPointer = event.pointer;
-                                        _secondaryOrigin = event.position;
-                                        _secondaryHitItem = null;
-                                        _secondaryHitWasTile = false;
+                                  onTap: _clearSelection,
+                                  child: Listener(
+                                    behavior: HitTestBehavior.translucent,
+                                    onPointerDown: (event) {
+                                      _suppressNextCanvasTap = false;
+                                      _suppressNextItemTap = false;
+                                      if ((event.buttons &
+                                              kSecondaryMouseButton) !=
+                                          0) {
+                                        if (_secondaryPointer !=
+                                            event.pointer) {
+                                          _secondaryPointer = event.pointer;
+                                          _secondaryOrigin = event.position;
+                                          _secondaryHitItem = null;
+                                          _secondaryHitWasTile = false;
+                                        }
+                                        return;
                                       }
-                                      return;
-                                    }
-                                    if (event.kind == PointerDeviceKind.touch ||
-                                        event.kind == PointerDeviceKind.stylus) {
-                                      _touchHoldTimer?.cancel();
-                                      _touchHoldPointer = event.pointer;
-                                      _touchHoldGlobalOrigin = event.position;
-                                      _touchHoldLocalOrigin =
-                                          event.localPosition;
-                                      _touchHoldItem = _lastTouchDownItem;
-                                      _lastTouchDownItem = null;
-                                      _touchHoldTimer = Timer(
-                                        const Duration(milliseconds: 320),
-                                        () {
-                                          if (!mounted ||
-                                              _touchHoldPointer !=
-                                                  event.pointer) {
-                                            return;
-                                          }
-                                          final holdItem = _touchHoldItem;
-                                          if (holdItem != null &&
-                                              widget.onItemDragStart != null &&
-                                              widget.selectedKeys.contains(
-                                                widget.itemKey(holdItem),
-                                              )) {
+                                      if (event.kind ==
+                                              PointerDeviceKind.touch ||
+                                          event.kind ==
+                                              PointerDeviceKind.stylus) {
+                                        _touchHoldTimer?.cancel();
+                                        _touchHoldPointer = event.pointer;
+                                        _touchHoldGlobalOrigin = event.position;
+                                        _touchHoldLocalOrigin =
+                                            event.localPosition;
+                                        _touchHoldItem = _lastTouchDownItem;
+                                        _lastTouchDownItem = null;
+                                        _touchHoldTimer = Timer(
+                                          const Duration(milliseconds: 320),
+                                          () {
+                                            if (!mounted ||
+                                                _touchHoldPointer !=
+                                                    event.pointer) {
+                                              return;
+                                            }
+                                            final holdItem = _touchHoldItem;
+                                            if (holdItem != null) {
+                                              final key =
+                                                  widget.itemKey(holdItem);
+                                              if (!widget.selectedKeys
+                                                  .contains(key)) {
+                                                widget.onSelectionChanged
+                                                    ?.call(<Object>{key});
+                                                _anchorKey = key;
+                                              }
+                                              setState(() {
+                                                _touchDragReady =
+                                                    widget.onItemDragStart !=
+                                                        null;
+                                                _touchDragTriggered = false;
+                                                _suppressNextCanvasTap = true;
+                                                _suppressNextItemTap = true;
+                                              });
+                                              _focusedKey = key;
+                                              HapticFeedback.mediumImpact();
+                                              return;
+                                            }
                                             setState(() {
-                                              _touchDragReady = true;
-                                              _touchDragTriggered = false;
+                                              _touchMarqueeActive = true;
+                                              _marqueePointer = event.pointer;
+                                              _marqueeOrigin =
+                                                  _touchHoldLocalOrigin;
+                                              _marqueeStart =
+                                                  _touchHoldLocalOrigin;
+                                              _marqueeCurrent =
+                                                  _touchHoldLocalOrigin;
+                                              _marqueeDidDrag = false;
                                               _suppressNextCanvasTap = true;
                                               _suppressNextItemTap = true;
                                             });
-                                            _focusedKey =
-                                                widget.itemKey(holdItem);
+                                            if (holdItem != null) {
+                                              final key =
+                                                  widget.itemKey(holdItem);
+                                              if (!widget.selectedKeys
+                                                  .contains(key)) {
+                                                widget.onSelectionChanged
+                                                    ?.call({key});
+                                              }
+                                              _focusedKey = key;
+                                            }
                                             HapticFeedback.selectionClick();
-                                            return;
-                                          }
+                                          },
+                                        );
+                                        return;
+                                      }
+                                      if (!widget.enableRubberBand ||
+                                          widget.onSelectionChanged == null ||
+                                          (event.kind !=
+                                                  PointerDeviceKind.mouse &&
+                                              event.kind !=
+                                                  PointerDeviceKind.trackpad) ||
+                                          (event.buttons &
+                                                  kPrimaryMouseButton) ==
+                                              0) {
+                                        return;
+                                      }
+                                      for (int i = firstIndex;
+                                          i < lastIndex;
+                                          i++) {
+                                        if (_itemSelectionRect(i, metrics)
+                                            .contains(event.localPosition)) {
+                                          return;
+                                        }
+                                      }
+                                      _marqueePointer = event.pointer;
+                                      _marqueeOrigin = event.localPosition;
+                                      _marqueeDidDrag = false;
+                                    },
+                                    onPointerMove: (event) {
+                                      if (event.pointer == _touchHoldPointer &&
+                                          _touchDragReady) {
+                                        if (!_touchDragTriggered &&
+                                            _touchHoldGlobalOrigin != null &&
+                                            (event.position -
+                                                        _touchHoldGlobalOrigin!)
+                                                    .distance >=
+                                                8.0) {
+                                          final dragItem = _touchHoldItem;
+                                          _touchDragTriggered = true;
                                           setState(() {
-                                            _touchMarqueeActive = true;
-                                            _marqueePointer = event.pointer;
-                                            _marqueeOrigin =
-                                                _touchHoldLocalOrigin;
-                                            _marqueeStart =
-                                                _touchHoldLocalOrigin;
-                                            _marqueeCurrent =
-                                                _touchHoldLocalOrigin;
-                                            _marqueeDidDrag = false;
-                                            _suppressNextCanvasTap = true;
-                                            _suppressNextItemTap = true;
+                                            _touchDragReady = false;
                                           });
-                                          if (holdItem != null) {
-                                            final key =
-                                                widget.itemKey(holdItem);
+                                          if (dragItem != null) {
+                                            widget.onItemDragStart?.call(
+                                                dragItem, event.position);
+                                          }
+                                        }
+                                        return;
+                                      }
+                                      if (event.pointer == _touchHoldPointer &&
+                                          !_touchMarqueeActive &&
+                                          !_touchDragReady &&
+                                          _touchHoldGlobalOrigin != null &&
+                                          (event.position -
+                                                      _touchHoldGlobalOrigin!)
+                                                  .distance >
+                                              10.0) {
+                                        _touchHoldTimer?.cancel();
+                                        _touchHoldPointer = null;
+                                        _touchHoldGlobalOrigin = null;
+                                        _touchHoldLocalOrigin = null;
+                                        _touchHoldItem = null;
+                                        return;
+                                      }
+                                      if (event.pointer != _marqueePointer ||
+                                          _marqueeOrigin == null) {
+                                        return;
+                                      }
+                                      if (!_marqueeDidDrag) {
+                                        final threshold =
+                                            _touchMarqueeActive ? 8.0 : 6.0;
+                                        if ((event.localPosition -
+                                                    _marqueeOrigin!)
+                                                .distance <
+                                            threshold) {
+                                          return;
+                                        }
+                                        _marqueeDidDrag = true;
+                                        _marqueeStart = _marqueeOrigin;
+                                      }
+                                      setState(() {
+                                        _marqueeCurrent = event.localPosition;
+                                      });
+                                      _updateMarqueeSelection(metrics);
+
+                                      final double currentOffset =
+                                          _scrollController.hasClients
+                                              ? _scrollController.offset
+                                              : 0.0;
+                                      final double viewportY =
+                                          event.localPosition.dy -
+                                              currentOffset;
+                                      _lastMarqueeViewportPos = Offset(
+                                        event.localPosition.dx,
+                                        viewportY,
+                                      );
+                                      _lastMetrics = metrics;
+                                      const double edgeZone = 48.0;
+                                      if (viewportY < edgeZone) {
+                                        _autoScrollVelocity = -10.0 *
+                                            ((edgeZone - viewportY) / edgeZone)
+                                                .clamp(0.15, 2.5);
+                                        _ensureAutoScrollTimer();
+                                      } else if (viewportY >
+                                          viewportHeight - edgeZone) {
+                                        _autoScrollVelocity = 10.0 *
+                                            ((viewportY -
+                                                        (viewportHeight -
+                                                            edgeZone)) /
+                                                    edgeZone)
+                                                .clamp(0.15, 2.5);
+                                        _ensureAutoScrollTimer();
+                                      } else {
+                                        _stopAutoScroll();
+                                      }
+                                    },
+                                    onPointerUp: (event) {
+                                      if (event.pointer == _secondaryPointer) {
+                                        final origin = _secondaryOrigin;
+                                        final hitItem = _secondaryHitItem;
+                                        final wasTile = _secondaryHitWasTile;
+                                        _secondaryPointer = null;
+                                        _secondaryOrigin = null;
+                                        _secondaryHitItem = null;
+                                        _secondaryHitWasTile = false;
+                                        if (origin != null &&
+                                            (event.position - origin)
+                                                    .distance <=
+                                                24.0) {
+                                          if (wasTile &&
+                                              hitItem != null &&
+                                              widget.itemContextMenuBuilder !=
+                                                  null) {
+                                            final key = widget.itemKey(hitItem);
                                             if (!widget.selectedKeys
                                                 .contains(key)) {
                                               widget.onSelectionChanged
                                                   ?.call({key});
                                             }
                                             _focusedKey = key;
+                                            _openContextMenu(
+                                              context: context,
+                                              globalPosition: event.position,
+                                              builder: (popoverContext,
+                                                      handle) =>
+                                                  widget
+                                                      .itemContextMenuBuilder!(
+                                                popoverContext,
+                                                hitItem,
+                                                handle,
+                                              ),
+                                            );
+                                          } else if (!wasTile &&
+                                              widget.backgroundContextMenuBuilder !=
+                                                  null) {
+                                            _openContextMenu(
+                                              context: context,
+                                              globalPosition: event.position,
+                                              builder: widget
+                                                  .backgroundContextMenuBuilder!,
+                                            );
                                           }
-                                          HapticFeedback.selectionClick();
-                                        },
-                                      );
-                                      return;
-                                    }
-                                    if (!widget.enableRubberBand ||
-                                        widget.onSelectionChanged == null ||
-                                        (event.kind != PointerDeviceKind.mouse &&
-                                            event.kind !=
-                                                PointerDeviceKind.trackpad) ||
-                                        (event.buttons & kPrimaryMouseButton) ==
-                                            0) {
-                                      return;
-                                    }
-                                    for (int i = firstIndex;
-                                        i < lastIndex;
-                                        i++) {
-                                      if (_itemSelectionRect(i, metrics)
-                                          .contains(event.localPosition)) {
+                                        }
                                         return;
                                       }
-                                    }
-                                    _marqueePointer = event.pointer;
-                                    _marqueeOrigin = event.localPosition;
-                                    _marqueeDidDrag = false;
-                                  },
-                                  onPointerMove: (event) {
-                                    if (event.pointer == _touchHoldPointer &&
-                                        _touchDragReady) {
-                                      if (!_touchDragTriggered &&
-                                          _touchHoldGlobalOrigin != null &&
-                                          (event.position -
-                                                      _touchHoldGlobalOrigin!)
-                                                  .distance >=
-                                              8.0) {
-                                        final dragItem = _touchHoldItem;
-                                        _touchDragTriggered = true;
-                                        setState(() {
-                                          _touchDragReady = false;
-                                        });
-                                        if (dragItem != null) {
-                                          widget.onItemDragStart
-                                              ?.call(dragItem, event.position);
+                                      if (event.pointer == _touchHoldPointer) {
+                                        _touchHoldTimer?.cancel();
+                                        final wasActive = _touchMarqueeActive;
+                                        final didDrag = _marqueeDidDrag;
+                                        final wasDragReady = _touchDragReady;
+                                        final didTouchDrag =
+                                            _touchDragTriggered;
+                                        final holdItem = _touchHoldItem;
+                                        _touchHoldPointer = null;
+                                        _touchHoldGlobalOrigin = null;
+                                        _touchHoldLocalOrigin = null;
+                                        _touchHoldItem = null;
+                                        _touchDragTriggered = false;
+                                        _stopAutoScroll();
+                                        _marqueePointer = null;
+                                        _marqueeOrigin = null;
+                                        if (_touchMarqueeActive ||
+                                            _touchDragReady ||
+                                            _marqueeStart != null) {
+                                          setState(() {
+                                            _touchMarqueeActive = false;
+                                            _touchDragReady = false;
+                                            _marqueeStart = null;
+                                            _marqueeCurrent = null;
+                                          });
                                         }
-                                      }
-                                      return;
-                                    }
-                                    if (event.pointer == _touchHoldPointer &&
-                                        !_touchMarqueeActive &&
-                                        !_touchDragReady &&
-                                        _touchHoldGlobalOrigin != null &&
-                                        (event.position -
-                                                    _touchHoldGlobalOrigin!)
-                                                .distance >
-                                            10.0) {
-                                      _touchHoldTimer?.cancel();
-                                      _touchHoldPointer = null;
-                                      _touchHoldGlobalOrigin = null;
-                                      _touchHoldLocalOrigin = null;
-                                      _touchHoldItem = null;
-                                      return;
-                                    }
-                                    if (event.pointer != _marqueePointer ||
-                                        _marqueeOrigin == null) {
-                                      return;
-                                    }
-                                    if (!_marqueeDidDrag) {
-                                      final threshold =
-                                          _touchMarqueeActive ? 8.0 : 6.0;
-                                      if ((event.localPosition -
-                                                  _marqueeOrigin!)
-                                              .distance <
-                                          threshold) {
+                                        if ((wasActive && !didDrag) ||
+                                            (wasDragReady && !didTouchDrag)) {
+                                          if (holdItem != null &&
+                                              widget.itemContextMenuBuilder !=
+                                                  null) {
+                                            _openContextMenu(
+                                              context: context,
+                                              globalPosition: event.position,
+                                              builder: (popoverContext,
+                                                      handle) =>
+                                                  widget
+                                                      .itemContextMenuBuilder!(
+                                                popoverContext,
+                                                holdItem,
+                                                handle,
+                                              ),
+                                            );
+                                          } else if (holdItem == null &&
+                                              widget.backgroundContextMenuBuilder !=
+                                                  null) {
+                                            _openContextMenu(
+                                              context: context,
+                                              globalPosition: event.position,
+                                              builder: widget
+                                                  .backgroundContextMenuBuilder!,
+                                            );
+                                          }
+                                        }
                                         return;
                                       }
-                                      _marqueeDidDrag = true;
-                                      _marqueeStart = _marqueeOrigin;
-                                    }
-                                    setState(() {
-                                      _marqueeCurrent = event.localPosition;
-                                    });
-                                    _updateMarqueeSelection(metrics);
-
-                                    final double currentOffset =
-                                        _scrollController.hasClients
-                                            ? _scrollController.offset
-                                            : 0.0;
-                                    final double viewportY =
-                                        event.localPosition.dy - currentOffset;
-                                    _lastMarqueeViewportPos = Offset(
-                                      event.localPosition.dx,
-                                      viewportY,
-                                    );
-                                    _lastMetrics = metrics;
-                                    const double edgeZone = 48.0;
-                                    if (viewportY < edgeZone) {
-                                      _autoScrollVelocity = -10.0 *
-                                          ((edgeZone - viewportY) / edgeZone)
-                                              .clamp(0.15, 2.5);
-                                      _ensureAutoScrollTimer();
-                                    } else if (viewportY >
-                                        viewportHeight - edgeZone) {
-                                      _autoScrollVelocity = 10.0 *
-                                          ((viewportY -
-                                                  (viewportHeight - edgeZone)) /
-                                              edgeZone)
-                                              .clamp(0.15, 2.5);
-                                      _ensureAutoScrollTimer();
-                                    } else {
-                                      _stopAutoScroll();
-                                    }
-                                  },
-                                  onPointerUp: (event) {
-                                    if (event.pointer == _secondaryPointer) {
-                                      final origin = _secondaryOrigin;
-                                      final hitItem = _secondaryHitItem;
-                                      final wasTile = _secondaryHitWasTile;
-                                      _secondaryPointer = null;
-                                      _secondaryOrigin = null;
-                                      _secondaryHitItem = null;
-                                      _secondaryHitWasTile = false;
-                                      if (origin != null &&
-                                          (event.position - origin).distance <=
-                                              24.0) {
-                                        if (wasTile &&
-                                            hitItem != null &&
-                                            widget.itemContextMenuBuilder !=
-                                                null) {
-                                          final key = widget.itemKey(hitItem);
-                                          if (!widget.selectedKeys
-                                              .contains(key)) {
-                                            widget.onSelectionChanged
-                                                ?.call({key});
-                                          }
-                                          _focusedKey = key;
-                                          _openContextMenu(
-                                            context: context,
-                                            globalPosition: event.position,
-                                            builder: (popoverContext, handle) =>
-                                                widget.itemContextMenuBuilder!(
-                                              popoverContext,
-                                              hitItem,
-                                              handle,
-                                            ),
-                                          );
-                                        } else if (!wasTile &&
-                                            widget.backgroundContextMenuBuilder !=
-                                                null) {
-                                          _openContextMenu(
-                                            context: context,
-                                            globalPosition: event.position,
-                                            builder: widget
-                                                .backgroundContextMenuBuilder!,
-                                          );
-                                        }
+                                      if (event.pointer != _marqueePointer) {
+                                        return;
                                       }
-                                      return;
-                                    }
-                                    if (event.pointer == _touchHoldPointer) {
-                                      _touchHoldTimer?.cancel();
-                                      final wasActive = _touchMarqueeActive;
-                                      final didDrag = _marqueeDidDrag;
-                                      final wasDragReady = _touchDragReady;
-                                      final didTouchDrag = _touchDragTriggered;
-                                      final holdItem = _touchHoldItem;
-                                      _touchHoldPointer = null;
-                                      _touchHoldGlobalOrigin = null;
-                                      _touchHoldLocalOrigin = null;
-                                      _touchHoldItem = null;
-                                      _touchDragTriggered = false;
                                       _stopAutoScroll();
                                       _marqueePointer = null;
                                       _marqueeOrigin = null;
-                                      if (_touchMarqueeActive ||
-                                          _touchDragReady ||
-                                          _marqueeStart != null) {
+                                      if (_marqueeStart != null) {
                                         setState(() {
-                                          _touchMarqueeActive = false;
-                                          _touchDragReady = false;
                                           _marqueeStart = null;
                                           _marqueeCurrent = null;
                                         });
                                       }
-                                      if ((wasActive && !didDrag) ||
-                                          (wasDragReady && !didTouchDrag)) {
-                                        if (holdItem != null &&
-                                            widget.itemContextMenuBuilder !=
-                                                null) {
-                                          _openContextMenu(
-                                            context: context,
-                                            globalPosition: event.position,
-                                            builder: (popoverContext, handle) =>
-                                                widget.itemContextMenuBuilder!(
-                                              popoverContext,
-                                              holdItem,
-                                              handle,
-                                            ),
-                                          );
-                                        } else if (holdItem == null &&
-                                            widget.backgroundContextMenuBuilder !=
-                                                null) {
-                                          _openContextMenu(
-                                            context: context,
-                                            globalPosition: event.position,
-                                            builder: widget
-                                                .backgroundContextMenuBuilder!,
-                                          );
+                                    },
+                                    onPointerCancel: (event) {
+                                      if (event.pointer == _secondaryPointer) {
+                                        _secondaryPointer = null;
+                                        _secondaryOrigin = null;
+                                        _secondaryHitItem = null;
+                                        _secondaryHitWasTile = false;
+                                      }
+                                      if (event.pointer == _touchHoldPointer) {
+                                        _touchHoldTimer?.cancel();
+                                        _touchHoldPointer = null;
+                                        _touchHoldGlobalOrigin = null;
+                                        _touchHoldLocalOrigin = null;
+                                        _touchHoldItem = null;
+                                        _touchDragTriggered = false;
+                                        _suppressNextCanvasTap = false;
+                                        if (_touchDragReady) {
+                                          setState(() {
+                                            _touchDragReady = false;
+                                          });
                                         }
                                       }
-                                      return;
-                                    }
-                                    if (event.pointer != _marqueePointer) {
-                                      return;
-                                    }
-                                    _stopAutoScroll();
-                                    _marqueePointer = null;
-                                    _marqueeOrigin = null;
-                                    if (_marqueeStart != null) {
-                                      setState(() {
-                                        _marqueeStart = null;
-                                        _marqueeCurrent = null;
-                                      });
-                                    }
-                                  },
-                                  onPointerCancel: (event) {
-                                    if (event.pointer == _secondaryPointer) {
-                                      _secondaryPointer = null;
-                                      _secondaryOrigin = null;
-                                      _secondaryHitItem = null;
-                                      _secondaryHitWasTile = false;
-                                    }
-                                    if (event.pointer == _touchHoldPointer) {
-                                      _touchHoldTimer?.cancel();
-                                      _touchHoldPointer = null;
-                                      _touchHoldGlobalOrigin = null;
-                                      _touchHoldLocalOrigin = null;
-                                      _touchHoldItem = null;
-                                      _touchDragTriggered = false;
-                                      _suppressNextCanvasTap = false;
-                                      if (_touchDragReady) {
+                                      if (event.pointer != _marqueePointer) {
+                                        return;
+                                      }
+                                      _stopAutoScroll();
+                                      _marqueePointer = null;
+                                      _marqueeOrigin = null;
+                                      _marqueeDidDrag = false;
+                                      if (_touchMarqueeActive ||
+                                          _marqueeStart != null) {
                                         setState(() {
-                                          _touchDragReady = false;
+                                          _touchMarqueeActive = false;
+                                          _marqueeStart = null;
+                                          _marqueeCurrent = null;
                                         });
                                       }
-                                    }
-                                    if (event.pointer != _marqueePointer) {
-                                      return;
-                                    }
-                                    _stopAutoScroll();
-                                    _marqueePointer = null;
-                                    _marqueeOrigin = null;
-                                    _marqueeDidDrag = false;
-                                    if (_touchMarqueeActive ||
-                                        _marqueeStart != null) {
-                                      setState(() {
-                                        _touchMarqueeActive = false;
-                                        _marqueeStart = null;
-                                        _marqueeCurrent = null;
-                                      });
-                                    }
-                                  },
-                                  child: SizedBox(
-                                  width: viewportWidth,
-                                  height: canvasHeight,
-                                  child: Stack(
-                                    key: _contentStackKey,
-                                    children: [
-                                      for (int i = firstIndex;
-                                          i < lastIndex;
-                                          i++)
-                                        _buildPositionedTile(
-                                          context: context,
-                                          item: widget.items[i],
-                                          index: i,
-                                          rect: _rectForIndex(i, metrics),
-                                          visibleColumns: visibleColumns,
-                                        ),
-                                      if (_marqueeStart != null &&
-                                          _marqueeCurrent != null)
-                                        Positioned.fromRect(
-                                          rect: Rect.fromPoints(
-                                            _marqueeStart!,
-                                            _marqueeCurrent!,
-                                          ),
-                                          child: IgnorePointer(
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                color: AdwColors
-                                                    .colorMixTransparent(
-                                                  theme.colors.windowForeground,
-                                                  theme.colors.isDark
-                                                      ? 0.10
-                                                      : 0.08,
-                                                ),
-                                                border: Border.all(
-                                                  color: AdwColors
-                                                      .colorMixTransparent(
-                                                    theme.colors
-                                                        .windowForeground,
-                                                    theme.colors.isDark
-                                                        ? 0.45
-                                                        : 0.35,
+                                    },
+                                    child: SizedBox(
+                                      width: viewportWidth,
+                                      height: canvasHeight,
+                                      child: Stack(
+                                        key: _contentStackKey,
+                                        children: [
+                                          for (int i = firstIndex;
+                                              i < lastIndex;
+                                              i++)
+                                            _buildPositionedTile(
+                                              context: context,
+                                              item: widget.items[i],
+                                              index: i,
+                                              rect: _rectForIndex(i, metrics),
+                                              visibleColumns: visibleColumns,
+                                            ),
+                                          if (_marqueeStart != null &&
+                                              _marqueeCurrent != null)
+                                            Positioned.fromRect(
+                                              rect: Rect.fromPoints(
+                                                _marqueeStart!,
+                                                _marqueeCurrent!,
+                                              ),
+                                              child: IgnorePointer(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    color: AdwColors
+                                                        .colorMixTransparent(
+                                                      theme.colors
+                                                          .windowForeground,
+                                                      theme.colors.isDark
+                                                          ? 0.10
+                                                          : 0.08,
+                                                    ),
+                                                    border: Border.all(
+                                                      color: AdwColors
+                                                          .colorMixTransparent(
+                                                        theme.colors
+                                                            .windowForeground,
+                                                        theme.colors.isDark
+                                                            ? 0.45
+                                                            : 0.35,
+                                                      ),
+                                                      width: 1.0,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6.0),
                                                   ),
-                                                  width: 1.0,
                                                 ),
-                                                borderRadius:
-                                                    BorderRadius.circular(6.0),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                    ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                              ),
-                            ),
                             );
                           },
                         ),
@@ -1706,31 +1795,32 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            if (_suppressNextTap || (widget.shouldSuppressTap?.call() ?? false)) {
+            if (_suppressNextTap ||
+                (widget.shouldSuppressTap?.call() ?? false)) {
               _suppressNextTap = false;
               return;
             }
             widget.onTap();
           },
           onDoubleTap: widget.onDoubleTap,
-        child: AnimatedContainer(
-          key: widget.cardKey,
-          width: double.infinity,
-          duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-          curve: AdwCurves.standard,
-          padding: widget.mode == AdwItemViewMode.grid
-              ? const EdgeInsets.fromLTRB(6.0, 8.0, 6.0, 8.0)
-              : const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(radius),
-            border: border,
+          child: AnimatedContainer(
+            key: widget.cardKey,
+            width: double.infinity,
+            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+            curve: AdwCurves.standard,
+            padding: widget.mode == AdwItemViewMode.grid
+                ? const EdgeInsets.fromLTRB(6.0, 8.0, 6.0, 8.0)
+                : const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(radius),
+              border: border,
+            ),
+            child: widget.mode == AdwItemViewMode.grid
+                ? _buildGridContent(context, theme)
+                : _buildListContent(context, theme),
           ),
-          child: widget.mode == AdwItemViewMode.grid
-              ? _buildGridContent(context, theme)
-              : _buildListContent(context, theme),
         ),
-      ),
       ),
     );
 
