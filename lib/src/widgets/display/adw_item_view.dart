@@ -166,6 +166,14 @@ class AdwItemViewController {
   /// identified by [key], or `null` if the item is not currently rendered.
   Rect? itemGlobalRect(Object key) => _state?._globalRectForKey(key);
 
+  /// Updates edge auto-scrolling during an active external drag-and-drop
+  /// session based on the pointer's [globalPosition].
+  void updateDragAutoScroll(Offset globalPosition) =>
+      _state?._updateExternalDragAutoScroll(globalPosition);
+
+  /// Stops any active drag-and-drop edge auto-scrolling.
+  void stopDragAutoScroll() => _state?._stopExternalDragAutoScroll();
+
   /// Returns the item key whose rendered card contains [globalPosition],
   /// or `null` if no rendered item card contains that point.
   Object? itemKeyAtGlobalPosition(Offset globalPosition) =>
@@ -417,6 +425,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     }
     _touchHoldTimer?.cancel();
     _stopAutoScroll();
+    _stopExternalDragAutoScroll();
     _scrollController.removeListener(_handleScroll);
     _internalScrollController?.dispose();
     _focusNode.dispose();
@@ -845,6 +854,63 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
         Timer.periodic(const Duration(milliseconds: 16), (_) => _tickAutoScroll());
   }
 
+  Timer? _externalDragScrollTimer;
+  double _externalDragScrollVelocity = 0.0;
+
+  void _updateExternalDragAutoScroll(Offset globalPosition) {
+    if (!mounted || !_scrollController.hasClients) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.height <= 0) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final localY = box.globalToLocal(globalPosition).dy;
+    const double edgeZone = 56.0;
+    const double maxStep = 14.0;
+    double velocity = 0.0;
+    if (localY < edgeZone) {
+      final double t = ((edgeZone - localY) / edgeZone).clamp(0.0, 1.0);
+      velocity = -maxStep * t;
+    } else if (localY > box.size.height - edgeZone) {
+      final double t =
+          ((localY - (box.size.height - edgeZone)) / edgeZone).clamp(0.0, 1.0);
+      velocity = maxStep * t;
+    }
+    if (velocity.abs() < 0.25) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    _externalDragScrollVelocity = velocity;
+    _externalDragScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) => _tickExternalDragAutoScroll(),
+    );
+  }
+
+  void _tickExternalDragAutoScroll() {
+    if (!mounted ||
+        !_scrollController.hasClients ||
+        _externalDragScrollVelocity == 0.0) {
+      _stopExternalDragAutoScroll();
+      return;
+    }
+    final pos = _scrollController.position;
+    final nextOffset = (pos.pixels + _externalDragScrollVelocity)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((nextOffset - pos.pixels).abs() < 0.01) return;
+    _scrollController.jumpTo(nextOffset);
+    _scrollOffset = nextOffset;
+  }
+
+  void _stopExternalDragAutoScroll() {
+    _externalDragScrollVelocity = 0.0;
+    _externalDragScrollTimer?.cancel();
+    _externalDragScrollTimer = null;
+  }
+
   void _tickAutoScroll() {
     if (!mounted ||
         _marqueeStart == null ||
@@ -1110,19 +1176,24 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                             return;
                                           }
                                           final holdItem = _touchHoldItem;
-                                          if (holdItem != null &&
-                                              widget.onItemDragStart != null &&
-                                              widget.selectedKeys.contains(
-                                                widget.itemKey(holdItem),
-                                              )) {
+                                          if (holdItem != null) {
+                                            final key =
+                                                widget.itemKey(holdItem);
+                                            if (!widget.selectedKeys
+                                                .contains(key)) {
+                                              widget.onSelectionChanged
+                                                  ?.call(<Object>{key});
+                                              _anchorKey = key;
+                                            }
                                             setState(() {
-                                              _touchDragReady = true;
+                                              _touchDragReady =
+                                                  widget.onItemDragStart !=
+                                                      null;
                                               _touchDragTriggered = false;
                                               _suppressNextCanvasTap = true;
                                               _suppressNextItemTap = true;
                                             });
-                                            _focusedKey =
-                                                widget.itemKey(holdItem);
+                                            _focusedKey = key;
                                             HapticFeedback.mediumImpact();
                                             return;
                                           }
