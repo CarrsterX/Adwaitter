@@ -1,3 +1,8 @@
+## 1.0.0-alpha.26
+
+- Localized empty-search strings (`noResultsTitle`, `noResultsDescription`) in `AdwLocalizations`, `AdwShortcutsDialog`, and `AdwPreferencesDialog`.
+- Dismissed active Android IME focus on app pause/hidden in `AdwWindow` so virtual keyboard space is never left reserved when switching apps.
+
 ## 1.0.0-alpha.25
 
 - Wrapped `AdwNavigationView` and `AdwTabOverview` with `PopScope` so the Android system back button respects view/grid hierarchy before closing routes.

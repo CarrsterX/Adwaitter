@@ -649,6 +649,10 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final bool hidden =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (hidden && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    }
     final bool updateActive = _effectiveController.activeListenable == null;
     if (mounted && (hidden != _isAppHidden || updateActive)) {
       setState(() {

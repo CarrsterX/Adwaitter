@@ -66,6 +66,16 @@ class AdwLocalizations {
 
   /// Tooltip for clear-text buttons inside entries and search bars.
   String get clearTextTooltip => 'Clear text';
+
+  /// Default title shown when a search query yields no results.
+  String get noResultsTitle => locale.languageCode == 'es'
+      ? 'No se encontraron resultados'
+      : 'No Results Found';
+
+  /// Default description shown when a search query yields no results.
+  String get noResultsDescription => locale.languageCode == 'es'
+      ? 'Pruebe una búsqueda diferente'
+      : 'Try a different search';
 }
 
 /// Localization delegate for [AdwLocalizations].
