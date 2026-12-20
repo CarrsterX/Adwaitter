@@ -58,6 +58,7 @@ class AdwPopoverHandle {
   VoidCallback? _onDismiss;
   VoidCallback? _onDisposePlacement;
   Object? _owner;
+  FocusNode? _previousFocus;
   bool _isDismissed = false;
 
   AdwPopoverHandle._({VoidCallback? onDismiss, Object? owner})
@@ -109,6 +110,21 @@ class AdwPopoverHandle {
     final cb = _onDismiss;
     _onDismiss = null;
     cb?.call();
+
+    final prev = _previousFocus;
+    _previousFocus = null;
+    if (prev != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (prev.canRequestFocus &&
+            prev.context != null &&
+            prev.context!.mounted) {
+          final current = FocusManager.instance.primaryFocus;
+          if (current == null || current == prev.enclosingScope) {
+            prev.requestFocus();
+          }
+        }
+      });
+    }
   }
 }
 
@@ -178,6 +194,7 @@ AdwPopoverHandle showAdwPopover({
     onDismiss: onDismiss,
     owner: effectiveOwner,
   );
+  handle._previousFocus = FocusManager.instance.primaryFocus;
   AdwPopoverHandle._activePopover = handle;
   AdwPopoverHandle._activeOwner = effectiveOwner;
 

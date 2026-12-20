@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
+import '../overlays/adw_tooltip.dart';
 
 /// Single item descriptor within an [AdwToggleGroup].
 ///
@@ -375,10 +376,11 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
       );
     }
 
-    return Semantics(
+    final segment = Semantics(
       button: true,
       selected: widget.isSelected,
       enabled: _isClickable,
+      label: widget.item.tooltip,
       onTap: _isClickable ? widget.onSelected : null,
       child: FocusableActionDetector(
         enabled: _isClickable,
@@ -472,5 +474,10 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
         ),
       ),
     );
+    final tooltip = widget.item.tooltip;
+    if (tooltip != null && tooltip.isNotEmpty) {
+      return AdwTooltip(message: tooltip, child: segment);
+    }
+    return segment;
   }
 }

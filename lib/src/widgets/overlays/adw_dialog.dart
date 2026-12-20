@@ -611,7 +611,8 @@ Future<T?> showAdwDialog<T>({
   final reduceMotion =
       AdwCurves.resolve(context, AdwCurves.shortDuration) == Duration.zero;
 
-  return Navigator.of(context, rootNavigator: true).push<T>(
+  final previousFocus = FocusManager.instance.primaryFocus;
+  final future = Navigator.of(context, rootNavigator: true).push<T>(
     _AdwDialogRoute<T>(
       barrierDismissible: barrierDismissible,
       initialBottomSheet: initialBottomSheet,
@@ -699,4 +700,14 @@ Future<T?> showAdwDialog<T>({
       },
     ),
   );
+  return future.whenComplete(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (previousFocus != null &&
+          previousFocus.canRequestFocus &&
+          previousFocus.context != null &&
+          previousFocus.context!.mounted) {
+        previousFocus.requestFocus();
+      }
+    });
+  });
 }

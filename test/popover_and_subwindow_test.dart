@@ -35,6 +35,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Orientation'));
     await tester.pumpAndSettle();
 
@@ -82,6 +83,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open Window'));
     await tester.pumpAndSettle();
 

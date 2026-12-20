@@ -1227,7 +1227,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Press and hold for 360ms, then drag across items.
+      // Press and hold directly on an item for 360ms, then drag: selects
+      // that item without scrolling or triggering rubber-band marquee.
       final holdGesture = await tester.startGesture(
         const Offset(500, 300),
         kind: PointerDeviceKind.touch,
@@ -1239,7 +1240,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(scrollController.offset, 0.0);
-      expect(selected, contains('Item 0'));
+      expect(selected, contains('Item 8'));
 
       // Subsequent immediate touch drag still scrolls normally.
       selected = {};

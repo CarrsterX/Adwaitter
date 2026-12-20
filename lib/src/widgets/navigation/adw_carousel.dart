@@ -26,6 +26,7 @@ class AdwCarouselController extends ChangeNotifier {
   double _externalScrollAccum = 0.0;
   bool _externalScrollConsumed = false;
   VoidCallback? _onProgrammaticNavigation;
+  ValueChanged<bool>? _onProgrammaticAnimationChanged;
   Drag? Function(
     DragStartDetails details,
     VoidCallback onCancel, {
@@ -92,9 +93,11 @@ class AdwCarouselController extends ChangeNotifier {
   }) {
     if (!_pageController.hasClients) return Future.value();
     _onProgrammaticNavigation?.call();
+    _onProgrammaticAnimationChanged?.call(true);
     final target = page.clamp(0, _itemCount > 0 ? _itemCount - 1 : 0);
-    return _pageController.animateToPage(target,
-        duration: duration, curve: curve);
+    return _pageController
+        .animateToPage(target, duration: duration, curve: curve)
+        .whenComplete(() => _onProgrammaticAnimationChanged?.call(false));
   }
 
   /// Advance to the next page if available.
@@ -117,6 +120,9 @@ class AdwCarouselController extends ChangeNotifier {
   void jumpToPage(int page) {
     if (!_pageController.hasClients) return;
     _onProgrammaticNavigation?.call();
+    _externalScrollConsumed = false;
+    _externalScrollAccum = 0.0;
+    _lastExternalScrollStepTime = null;
     final target = page.clamp(0, _itemCount > 0 ? _itemCount - 1 : 0);
     _pageController.jumpToPage(target);
   }
@@ -328,6 +334,7 @@ class _CarouselDragSession {
   bool isTrackpad = false;
   bool isDragging = false;
   bool allowLongSwipes = false;
+  bool isAnimatingProgrammatically = false;
 }
 
 class _AdwCarouselState extends State<AdwCarousel> {
@@ -389,6 +396,9 @@ class _AdwCarouselState extends State<AdwCarousel> {
       _dragSession.isTrackpad = false;
       _dragSession.isDragging = false;
     };
+    _controller._onProgrammaticAnimationChanged = (animating) {
+      _dragSession.isAnimatingProgrammatically = animating;
+    };
     _controller._onStartExternalDrag = (
       details,
       onCancel, {
@@ -431,6 +441,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
     _webScrollDrag = null;
     _activeCarousels.remove(this);
     _controller._onProgrammaticNavigation = null;
+    _controller._onProgrammaticAnimationChanged = null;
     _controller._onStartExternalDrag = null;
     if (_isLocalController) {
       _controller.dispose();
@@ -463,12 +474,20 @@ class _AdwCarouselState extends State<AdwCarousel> {
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
-    if (!widget.interactive || !widget.allowScrollWheel) return;
     if (event is! PointerScrollEvent) return;
+    if (!widget.interactive || !widget.allowScrollWheel) {
+      if (!widget.allowScrollWheel) {
+        // Claim the event so PageView's internal Scrollable does not cancel
+        // an in-flight animateToPage() or jump/snap back on trackpad inertia.
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {});
+      }
+      return;
+    }
     if ((_dragSession.isDragging && _webScrollDrag == null) ||
         (!kIsWeb &&
             (_dragSession.isTrackpad ||
                 event.kind == PointerDeviceKind.trackpad))) {
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {});
       return;
     }
 
@@ -1021,6 +1040,17 @@ class _AdwCarouselScrollPhysics extends PageScrollPhysics {
       return true;
     }
     return super.shouldUpdate(old);
+  }
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) {
+    // Prevent PageView's default pointerScroll handler from cancelling an
+    // in-flight animateToPage() when Scrollable ignores children during a
+    // programmatic transition.
+    if (dragSession?.isAnimatingProgrammatically ?? false) {
+      return false;
+    }
+    return super.shouldAcceptUserOffset(position);
   }
 
   @override
