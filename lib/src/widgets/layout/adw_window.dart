@@ -86,6 +86,7 @@ class AdwNativeWindowController implements AdwWindowController {
   final ValueNotifier<bool> _tiledNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _hiddenNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _activeNotifier = ValueNotifier<bool>(true);
+  bool _hasReceivedActiveEvent = false;
   final ValueNotifier<bool> _maximizeButtonHoveredNotifier =
       ValueNotifier<bool>(false);
   final ValueNotifier<bool> _maximizeButtonPressedNotifier =
@@ -212,12 +213,20 @@ class AdwNativeWindowController implements AdwWindowController {
       if (call.method == 'onWindowActiveChanged') {
         final args = call.arguments;
         if (args is bool) {
-          _controllersByViewId[0]?._activeNotifier.value = args;
+          final target = _controllersByViewId[0];
+          if (target != null) {
+            target._hasReceivedActiveEvent = true;
+            target._activeNotifier.value = args;
+          }
         } else if (args is Map) {
           final targetId = (args['viewId'] as int?) ?? 0;
           final active = args['isActive'] as bool?;
           if (active != null) {
-            _controllersByViewId[targetId]?._activeNotifier.value = active;
+            final target = _controllersByViewId[targetId];
+            if (target != null) {
+              target._hasReceivedActiveEvent = true;
+              target._activeNotifier.value = active;
+            }
           }
         }
       } else if (call.method == 'onWindowStateChanged') {
@@ -312,7 +321,7 @@ class AdwNativeWindowController implements AdwWindowController {
         _tiledNotifier.value = tiled;
       }
       final bool? active = await _channel.invokeMethod<bool>('isActive', args);
-      if (active != null) {
+      if (active != null && !_hasReceivedActiveEvent) {
         _activeNotifier.value = active;
       }
     } catch (_) {}

@@ -117,26 +117,17 @@ class AdwAlertDialog extends StatelessWidget {
                 if (actions.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-                    child: actions.length > 2
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (int i = actions.length - 1; i >= 0; i--) ...[
-                                if (i < actions.length - 1)
-                                  const SizedBox(height: 12),
-                                actions[i],
-                              ],
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              for (int i = 0; i < actions.length; i++) ...[
-                                if (i > 0) const SizedBox(width: 12),
-                                Expanded(child: actions[i]),
-                              ],
-                            ],
-                          ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (int i = actions.length - 1; i >= 0; i--) ...[
+                          if (i < actions.length - 1)
+                            const SizedBox(height: 12),
+                          actions[i],
+                        ],
+                      ],
+                    ),
                   ),
               ],
             ),
