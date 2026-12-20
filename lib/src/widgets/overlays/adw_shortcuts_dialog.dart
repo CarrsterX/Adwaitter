@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_text_selection.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -367,8 +368,8 @@ class AdwShortcutsDialog extends StatefulWidget {
     required this.sections,
     this.title = 'Keyboard Shortcuts',
     this.searchPlaceholder = 'Search shortcuts',
-    this.emptyTitle = 'No Results Found',
-    this.emptyDescription = 'Try a different search',
+    this.emptyTitle,
+    this.emptyDescription,
     super.key,
   });
 
@@ -382,10 +383,10 @@ class AdwShortcutsDialog extends StatefulWidget {
   final String searchPlaceholder;
 
   /// Title shown when a search query produces no results.
-  final String emptyTitle;
+  final String? emptyTitle;
 
   /// Description shown when a search query produces no results.
-  final String emptyDescription;
+  final String? emptyDescription;
 
   @override
   State<AdwShortcutsDialog> createState() => _AdwShortcutsDialogState();
@@ -522,8 +523,13 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
               strokeWidth: 6.5,
             ),
           ),
-          title: Text(widget.emptyTitle),
-          description: Text(widget.emptyDescription),
+          title: Text(
+            widget.emptyTitle ?? AdwLocalizations.of(context).noResultsTitle,
+          ),
+          description: Text(
+            widget.emptyDescription ??
+                AdwLocalizations.of(context).noResultsDescription,
+          ),
         );
       } else {
         content = AdwPreferencesPage(

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_text_selection.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -146,8 +147,8 @@ class AdwPreferencesDialog extends StatefulWidget {
     this.contentHeight = 700.0,
     this.searchEnabled = true,
     this.searchPlaceholder = 'Search preferences',
-    this.emptyTitle = 'No Results Found',
-    this.emptyDescription = 'Try a different search',
+    this.emptyTitle,
+    this.emptyDescription,
     this.initialPageIndex = 0,
     required this.pages,
   });
@@ -168,10 +169,10 @@ class AdwPreferencesDialog extends StatefulWidget {
   final String searchPlaceholder;
 
   /// Title shown when search yields no matching rows.
-  final String emptyTitle;
+  final String? emptyTitle;
 
   /// Description shown when search yields no matching rows.
-  final String emptyDescription;
+  final String? emptyDescription;
 
   /// Initial selected page index.
   final int initialPageIndex;
@@ -643,8 +644,14 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                       strokeWidth: 6.5,
                     ),
                   ),
-                  title: Text(_dialog.emptyTitle),
-                  description: Text(_dialog.emptyDescription),
+                  title: Text(
+                    _dialog.emptyTitle ??
+                        AdwLocalizations.of(context).noResultsTitle,
+                  ),
+                  description: Text(
+                    _dialog.emptyDescription ??
+                        AdwLocalizations.of(context).noResultsDescription,
+                  ),
                 );
               } else {
                 body = AdwPreferencesPage(
