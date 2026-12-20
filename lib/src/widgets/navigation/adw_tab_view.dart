@@ -1631,6 +1631,8 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final FocusNode _overviewFocusNode = FocusNode(debugLabel: 'AdwTabOverview');
+  FocusNode? _focusBeforeOpen;
   final GlobalKey _overviewKey = GlobalKey();
   final Map<AdwTabPage, GlobalKey> _thumbnailKeys = {};
   final ScrollController _scrollController = ScrollController();
@@ -1707,11 +1709,13 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
       _transitionController.duration = duration;
 
       if (widget.open) {
+        _focusBeforeOpen = FocusManager.instance.primaryFocus;
         _isPredictiveBackActive = false;
         _pendingCloseMeasure = false;
         _cachedBodyRect = _measureTabViewBodyRect();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !widget.open) return;
+          _overviewFocusNode.requestFocus();
           _cachedTargetRect = _measureSelectedThumbnailRect();
           _transitionController.forward();
         });
@@ -1719,6 +1723,17 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
         _searchActive = false;
         _searchQuery = '';
         _searchController.clear();
+        final prev = _focusBeforeOpen;
+        _focusBeforeOpen = null;
+        if (prev != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (prev.canRequestFocus &&
+                prev.context != null &&
+                prev.context!.mounted) {
+              prev.requestFocus();
+            }
+          });
+        }
         final measuredRect = _measureSelectedThumbnailRect();
         if (measuredRect != null) {
           _pendingCloseMeasure = false;
@@ -1786,6 +1801,7 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
     _scrollController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _overviewFocusNode.dispose();
     super.dispose();
   }
 
@@ -1805,753 +1821,770 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
 
-    return PopScope(
-      canPop: !widget.open,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && widget.open) {
-          _searchActive = false;
-          _searchQuery = '';
-          _searchController.clear();
-          widget.onOpenChanged(false);
-        }
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        if (widget.open)
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_searchActive) {
+              _toggleSearch();
+            } else {
+              _searchActive = false;
+              _searchQuery = '';
+              _searchController.clear();
+              widget.onOpenChanged(false);
+            }
+          },
       },
-      child: LayoutBuilder(
-        key: _overviewKey,
-        builder: (context, viewportConstraints) {
-          final fullRect = Rect.fromLTWH(
-            0,
-            0,
-            viewportConstraints.maxWidth,
-            viewportConstraints.maxHeight,
-          );
-
-          return AnimatedBuilder(
-            animation: _transitionController,
-            builder: (context, _) {
-              final rawT = _transitionController.value;
-              final showOverview = widget.open || rawT > 0.0;
-              final showChild =
-                  (!widget.open && !_pendingCloseMeasure) || rawT < 1.0;
-
-              const adwEase = Cubic(0.25, 0.1, 0.25, 1.0);
-              final curvedT = adwEase.transform(rawT);
-              final fallbackRect = Rect.fromCenter(
-                center: fullRect.center,
-                width: fullRect.width * 0.88,
-                height: fullRect.height * 0.88,
+      child: Focus(
+        focusNode: _overviewFocusNode,
+        child: PopScope(
+          canPop: !widget.open,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && widget.open) {
+              _searchActive = false;
+              _searchQuery = '';
+              _searchController.clear();
+              widget.onOpenChanged(false);
+            }
+          },
+          child: LayoutBuilder(
+            key: _overviewKey,
+            builder: (context, viewportConstraints) {
+              final fullRect = Rect.fromLTWH(
+                0,
+                0,
+                viewportConstraints.maxWidth,
+                viewportConstraints.maxHeight,
               );
-              final targetRect = _cachedTargetRect ?? fallbackRect;
-              final bodyRect = _cachedBodyRect ?? fullRect;
-              final currentRect = rawT <= 0.0
-                  ? fullRect
-                  : (Rect.lerp(fullRect, targetRect, curvedT) ?? fullRect);
-              final clipRect = rawT <= 0.0
-                  ? fullRect
-                  : (Rect.lerp(fullRect, bodyRect, curvedT) ?? fullRect);
-              final scaleX =
-                  clipRect.width > 0 ? currentRect.width / clipRect.width : 1.0;
-              final scaleY = clipRect.height > 0
-                  ? currentRect.height / clipRect.height
-                  : 1.0;
-              final morphRadius = BorderRadius.lerp(
-                    BorderRadius.zero,
-                    BorderRadius.circular(12),
-                    curvedT,
-                  ) ??
-                  BorderRadius.zero;
-              final dimAlpha = (0.35 * (1.0 - curvedT)).clamp(0.0, 0.35);
-              final bool hideSelectedThumbnail = rawT < 1.0;
 
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (showOverview)
-                    IgnorePointer(
-                      ignoring: !widget.open,
-                      child: ColoredBox(
-                        color: theme.colors.overviewBackground,
-                        child: Opacity(
-                          opacity: curvedT.clamp(0.0, 1.0),
-                          child: ListenableBuilder(
-                            listenable: widget.controller,
-                            builder: (context, _) {
-                              final totalCount = widget.controller.pages.length;
-                              final query = _searchQuery.trim().toLowerCase();
-                              final pinned = widget.controller.pinnedPages
-                                  .where((p) =>
-                                      query.isEmpty ||
-                                      p.title.toLowerCase().contains(query))
-                                  .toList();
-                              final unpinned = widget.controller.unpinnedPages
-                                  .where((p) =>
-                                      query.isEmpty ||
-                                      p.title.toLowerCase().contains(query))
-                                  .toList();
+              return AnimatedBuilder(
+                animation: _transitionController,
+                builder: (context, _) {
+                  final rawT = _transitionController.value;
+                  final showOverview = widget.open || rawT > 0.0;
+                  final showChild =
+                      (!widget.open && !_pendingCloseMeasure) || rawT < 1.0;
 
-                              return CallbackShortcuts(
-                                bindings: <ShortcutActivator, VoidCallback>{
-                                  if (widget.open)
-                                    const SingleActivator(
-                                            LogicalKeyboardKey.escape):
-                                        () => widget.onOpenChanged(false),
-                                },
-                                child: AdwToolbarView(
-                                  bottomSafeArea: false,
-                                  topBar: SafeArea(
-                                    top: false,
-                                    bottom: false,
-                                    left: true,
-                                    right: true,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        AdwHeaderBar(
-                                          isFlat: true,
-                                          showWindowControls:
-                                              widget.showWindowControls,
-                                          showStartWindowControls:
-                                              widget.showStartWindowControls,
-                                          showEndWindowControls:
-                                              widget.showEndWindowControls,
-                                          start: AdwButton.flat(
-                                            width: 34,
-                                            height: 34,
-                                            padding: EdgeInsets.zero,
-                                            isChecked: _searchActive,
-                                            onPressed: _toggleSearch,
-                                            child: CustomPaint(
-                                              size: const Size(16, 16),
-                                              painter:
-                                                  _OverviewSearchIconPainter(
-                                                color: theme
-                                                    .colors.windowForeground,
-                                              ),
-                                            ),
-                                          ),
-                                          title: Text(
-                                            widget.tabCountLabelBuilder
-                                                    ?.call(totalCount) ??
-                                                (totalCount == 1
-                                                    ? '1 tab'
-                                                    : '$totalCount tabs'),
-                                          ),
-                                          end: widget.secondaryMenu,
-                                        ),
-                                        AdwSearchBar(
-                                          revealed: _searchActive,
-                                          controller: _searchController,
-                                          focusNode: _searchFocusNode,
-                                          placeholder: 'Search tabs',
-                                          onChanged: (v) =>
-                                              setState(() => _searchQuery = v),
-                                          onClose: _toggleSearch,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  content: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      if (_searchActive &&
-                                          query.isNotEmpty &&
-                                          pinned.isEmpty &&
-                                          unpinned.isEmpty)
-                                        AdwStatusPage(
-                                          icon: CustomPaint(
-                                            size: const Size(128, 128),
-                                            painter: _OverviewSearchIconPainter(
-                                              color:
-                                                  theme.colors.statusIconColor,
-                                            ),
-                                          ),
-                                          title: const Text('No Results Found'),
-                                          description: const Text(
-                                              'Try a different search'),
-                                        )
-                                      else
-                                        LayoutBuilder(
-                                          builder:
-                                              (context, scrollConstraints) {
-                                            return AdwScrollbar(
-                                              axisDirection: AxisDirection.down,
-                                              controller: _scrollController,
-                                              child: SingleChildScrollView(
-                                                controller: _scrollController,
-                                                padding: EdgeInsets.fromLTRB(
-                                                  18,
-                                                  12,
-                                                  18,
-                                                  84 +
-                                                      adwBottomSystemInset(
-                                                          context),
+                  const adwEase = Cubic(0.25, 0.1, 0.25, 1.0);
+                  final curvedT = adwEase.transform(rawT);
+                  final fallbackRect = Rect.fromCenter(
+                    center: fullRect.center,
+                    width: fullRect.width * 0.88,
+                    height: fullRect.height * 0.88,
+                  );
+                  final targetRect = _cachedTargetRect ?? fallbackRect;
+                  final bodyRect = _cachedBodyRect ?? fullRect;
+                  final currentRect = rawT <= 0.0
+                      ? fullRect
+                      : (Rect.lerp(fullRect, targetRect, curvedT) ?? fullRect);
+                  final clipRect = rawT <= 0.0
+                      ? fullRect
+                      : (Rect.lerp(fullRect, bodyRect, curvedT) ?? fullRect);
+                  final scaleX = clipRect.width > 0
+                      ? currentRect.width / clipRect.width
+                      : 1.0;
+                  final scaleY = clipRect.height > 0
+                      ? currentRect.height / clipRect.height
+                      : 1.0;
+                  final morphRadius = BorderRadius.lerp(
+                        BorderRadius.zero,
+                        BorderRadius.circular(12),
+                        curvedT,
+                      ) ??
+                      BorderRadius.zero;
+                  final dimAlpha = (0.35 * (1.0 - curvedT)).clamp(0.0, 0.35);
+                  final bool hideSelectedThumbnail = rawT < 1.0;
+
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (showOverview)
+                        IgnorePointer(
+                          ignoring: !widget.open,
+                          child: ColoredBox(
+                            color: theme.colors.overviewBackground,
+                            child: Opacity(
+                              opacity: curvedT.clamp(0.0, 1.0),
+                              child: ListenableBuilder(
+                                listenable: widget.controller,
+                                builder: (context, _) {
+                                  final totalCount =
+                                      widget.controller.pages.length;
+                                  final query =
+                                      _searchQuery.trim().toLowerCase();
+                                  final pinned = widget.controller.pinnedPages
+                                      .where((p) =>
+                                          query.isEmpty ||
+                                          p.title.toLowerCase().contains(query))
+                                      .toList();
+                                  final unpinned = widget
+                                      .controller.unpinnedPages
+                                      .where((p) =>
+                                          query.isEmpty ||
+                                          p.title.toLowerCase().contains(query))
+                                      .toList();
+
+                                  return CallbackShortcuts(
+                                    bindings: <ShortcutActivator, VoidCallback>{
+                                      if (widget.open)
+                                        const SingleActivator(
+                                                LogicalKeyboardKey.escape):
+                                            () => widget.onOpenChanged(false),
+                                    },
+                                    child: AdwToolbarView(
+                                      bottomSafeArea: false,
+                                      topBar: SafeArea(
+                                        top: false,
+                                        bottom: false,
+                                        left: true,
+                                        right: true,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AdwHeaderBar(
+                                              isFlat: true,
+                                              showWindowControls:
+                                                  widget.showWindowControls,
+                                              showStartWindowControls: widget
+                                                  .showStartWindowControls,
+                                              showEndWindowControls:
+                                                  widget.showEndWindowControls,
+                                              start: AdwButton.flat(
+                                                width: 34,
+                                                height: 34,
+                                                padding: EdgeInsets.zero,
+                                                isChecked: _searchActive,
+                                                onPressed: _toggleSearch,
+                                                child: CustomPaint(
+                                                  size: const Size(16, 16),
+                                                  painter:
+                                                      _OverviewSearchIconPainter(
+                                                    color: theme.colors
+                                                        .windowForeground,
+                                                  ),
                                                 ),
-                                                child: Column(
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment.start,
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .stretch,
-                                                  children: [
-                                                    if (pinned.isNotEmpty) ...[
-                                                      LayoutBuilder(
-                                                        builder: (context,
-                                                            pinnedConstraints) {
-                                                          const double
-                                                              pinnedCardW =
-                                                              140.0;
-                                                          const double
-                                                              pinnedGap = 12.0;
-                                                          final int
-                                                              maxPinnedCols =
-                                                              math.max(
-                                                            1,
-                                                            ((pinnedConstraints
-                                                                            .maxWidth +
-                                                                        pinnedGap) /
-                                                                    (pinnedCardW +
-                                                                        pinnedGap))
-                                                                .floor(),
-                                                          );
-                                                          final int pinnedCols =
-                                                              math.min(
-                                                            pinned.length,
-                                                            maxPinnedCols,
-                                                          );
-                                                          final double
-                                                              pinnedGridW =
-                                                              pinnedCols *
-                                                                      pinnedCardW +
-                                                                  (pinnedCols -
-                                                                          1) *
-                                                                      pinnedGap;
-                                                          const double
-                                                              pinnedCardH =
-                                                              110.0;
-                                                          final double
-                                                              pinnedAvailW =
-                                                              pinnedConstraints
-                                                                  .maxWidth;
-                                                          final int pinnedRows =
-                                                              (pinned.length +
-                                                                      pinnedCols -
-                                                                      1) ~/
-                                                                  pinnedCols;
-                                                          final double
-                                                              pinnedTotalH =
-                                                              pinnedRows *
-                                                                      pinnedCardH +
-                                                                  (pinnedRows -
-                                                                          1) *
-                                                                      pinnedGap;
-                                                          final double
-                                                              pinnedGridLeft =
-                                                              math.max(
-                                                            0.0,
-                                                            (pinnedAvailW -
-                                                                    pinnedGridW) /
-                                                                2.0,
-                                                          );
-                                                          final Duration
-                                                              reflowDuration =
-                                                              AdwCurves.resolve(
-                                                            context,
-                                                            const Duration(
-                                                              milliseconds: 240,
-                                                            ),
-                                                          );
-                                                          return AnimatedContainer(
-                                                            duration:
-                                                                reflowDuration,
-                                                            curve: AdwCurves
-                                                                .standard,
-                                                            width: pinnedAvailW,
-                                                            height:
-                                                                pinnedTotalH,
-                                                            child: Stack(
-                                                              clipBehavior:
-                                                                  Clip.none,
-                                                              children: [
-                                                                for (int i = 0;
-                                                                    i <
-                                                                        pinned
-                                                                            .length;
-                                                                    i++)
-                                                                  AnimatedPositioned(
-                                                                    key:
-                                                                        ObjectKey(
-                                                                      pinned[i],
-                                                                    ),
-                                                                    duration:
-                                                                        reflowDuration,
-                                                                    curve: AdwCurves
-                                                                        .standard,
-                                                                    left: pinnedGridLeft +
-                                                                        (i % pinnedCols) *
-                                                                            (pinnedCardW +
+                                              ),
+                                              title: Text(
+                                                widget.tabCountLabelBuilder
+                                                        ?.call(totalCount) ??
+                                                    (totalCount == 1
+                                                        ? '1 tab'
+                                                        : '$totalCount tabs'),
+                                              ),
+                                              end: widget.secondaryMenu,
+                                            ),
+                                            AdwSearchBar(
+                                              revealed: _searchActive,
+                                              controller: _searchController,
+                                              focusNode: _searchFocusNode,
+                                              placeholder: 'Search tabs',
+                                              onChanged: (v) => setState(
+                                                  () => _searchQuery = v),
+                                              onClose: _toggleSearch,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      content: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          if (_searchActive &&
+                                              query.isNotEmpty &&
+                                              pinned.isEmpty &&
+                                              unpinned.isEmpty)
+                                            AdwStatusPage(
+                                              icon: CustomPaint(
+                                                size: const Size(128, 128),
+                                                painter:
+                                                    _OverviewSearchIconPainter(
+                                                  color: theme
+                                                      .colors.statusIconColor,
+                                                ),
+                                              ),
+                                              title: const Text(
+                                                  'No Results Found'),
+                                              description: const Text(
+                                                  'Try a different search'),
+                                            )
+                                          else
+                                            LayoutBuilder(
+                                              builder:
+                                                  (context, scrollConstraints) {
+                                                return AdwScrollbar(
+                                                  axisDirection:
+                                                      AxisDirection.down,
+                                                  controller: _scrollController,
+                                                  child: SingleChildScrollView(
+                                                    controller:
+                                                        _scrollController,
+                                                    padding:
+                                                        EdgeInsets.fromLTRB(
+                                                      18,
+                                                      12,
+                                                      18,
+                                                      84 +
+                                                          adwBottomSystemInset(
+                                                              context),
+                                                    ),
+                                                    child: Column(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment
+                                                              .start,
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        if (pinned
+                                                            .isNotEmpty) ...[
+                                                          LayoutBuilder(
+                                                            builder: (context,
+                                                                pinnedConstraints) {
+                                                              const double
+                                                                  pinnedCardW =
+                                                                  140.0;
+                                                              const double
+                                                                  pinnedGap =
+                                                                  12.0;
+                                                              final int
+                                                                  maxPinnedCols =
+                                                                  math.max(
+                                                                1,
+                                                                ((pinnedConstraints.maxWidth +
+                                                                            pinnedGap) /
+                                                                        (pinnedCardW +
+                                                                            pinnedGap))
+                                                                    .floor(),
+                                                              );
+                                                              final int
+                                                                  pinnedCols =
+                                                                  math.min(
+                                                                pinned.length,
+                                                                maxPinnedCols,
+                                                              );
+                                                              final double
+                                                                  pinnedGridW =
+                                                                  pinnedCols *
+                                                                          pinnedCardW +
+                                                                      (pinnedCols -
+                                                                              1) *
+                                                                          pinnedGap;
+                                                              const double
+                                                                  pinnedCardH =
+                                                                  110.0;
+                                                              final double
+                                                                  pinnedAvailW =
+                                                                  pinnedConstraints
+                                                                      .maxWidth;
+                                                              final int
+                                                                  pinnedRows =
+                                                                  (pinned.length +
+                                                                          pinnedCols -
+                                                                          1) ~/
+                                                                      pinnedCols;
+                                                              final double
+                                                                  pinnedTotalH =
+                                                                  pinnedRows *
+                                                                          pinnedCardH +
+                                                                      (pinnedRows -
+                                                                              1) *
+                                                                          pinnedGap;
+                                                              final double
+                                                                  pinnedGridLeft =
+                                                                  math.max(
+                                                                0.0,
+                                                                (pinnedAvailW -
+                                                                        pinnedGridW) /
+                                                                    2.0,
+                                                              );
+                                                              final Duration
+                                                                  reflowDuration =
+                                                                  AdwCurves
+                                                                      .resolve(
+                                                                context,
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      240,
+                                                                ),
+                                                              );
+                                                              return AnimatedContainer(
+                                                                duration:
+                                                                    reflowDuration,
+                                                                curve: AdwCurves
+                                                                    .standard,
+                                                                width:
+                                                                    pinnedAvailW,
+                                                                height:
+                                                                    pinnedTotalH,
+                                                                child: Stack(
+                                                                  clipBehavior:
+                                                                      Clip.none,
+                                                                  children: [
+                                                                    for (int i =
+                                                                            0;
+                                                                        i < pinned.length;
+                                                                        i++)
+                                                                      AnimatedPositioned(
+                                                                        key:
+                                                                            ObjectKey(
+                                                                          pinned[
+                                                                              i],
+                                                                        ),
+                                                                        duration:
+                                                                            reflowDuration,
+                                                                        curve: AdwCurves
+                                                                            .standard,
+                                                                        left: pinnedGridLeft +
+                                                                            (i % pinnedCols) *
+                                                                                (pinnedCardW + pinnedGap),
+                                                                        top: (i ~/
+                                                                                pinnedCols) *
+                                                                            (pinnedCardH +
                                                                                 pinnedGap),
-                                                                    top: (i ~/
-                                                                            pinnedCols) *
-                                                                        (pinnedCardH +
-                                                                            pinnedGap),
-                                                                    width:
-                                                                        pinnedCardW,
-                                                                    height:
-                                                                        pinnedCardH,
-                                                                    child:
-                                                                        Opacity(
-                                                                      opacity: (hideSelectedThumbnail &&
-                                                                              widget.controller.selectedPage == pinned[i])
-                                                                          ? 0.0
-                                                                          : 1.0,
-                                                                      child:
-                                                                          _AdwTabThumbnailCard(
-                                                                        thumbnailKey:
-                                                                            _thumbnailKeyFor(
-                                                                          pinned[
-                                                                              i],
-                                                                        ),
-                                                                        page: pinned[
-                                                                            i],
-                                                                        virtualWidth: (_cachedBodyRect != null &&
-                                                                                _cachedBodyRect!.width > 0)
-                                                                            ? _cachedBodyRect!.width
-                                                                            : 480.0,
-                                                                        virtualHeight: (_cachedBodyRect != null &&
-                                                                                _cachedBodyRect!.height > 0)
-                                                                            ? _cachedBodyRect!.height
-                                                                            : 326.4,
-                                                                        previewFit:
-                                                                            BoxFit.cover,
-                                                                        isSelected:
-                                                                            widget.controller.selectedPage ==
+                                                                        width:
+                                                                            pinnedCardW,
+                                                                        height:
+                                                                            pinnedCardH,
+                                                                        child:
+                                                                            Opacity(
+                                                                          opacity: (hideSelectedThumbnail && widget.controller.selectedPage == pinned[i])
+                                                                              ? 0.0
+                                                                              : 1.0,
+                                                                          child:
+                                                                              _AdwTabThumbnailCard(
+                                                                            thumbnailKey:
+                                                                                _thumbnailKeyFor(
+                                                                              pinned[i],
+                                                                            ),
+                                                                            page:
                                                                                 pinned[i],
-                                                                        showIcon:
-                                                                            widget.showThumbnailIcons,
-                                                                        onSelect:
-                                                                            () {
-                                                                          widget
-                                                                              .controller
-                                                                              .selectPage(
-                                                                            pinned[i],
-                                                                          );
-                                                                          widget
-                                                                              .onOpenChanged(
-                                                                            false,
-                                                                          );
-                                                                        },
-                                                                        onCloseOrUnpin: () => widget
-                                                                            .controller
-                                                                            .setPagePinned(
-                                                                          pinned[
-                                                                              i],
-                                                                          false,
+                                                                            virtualWidth: (_cachedBodyRect != null && _cachedBodyRect!.width > 0)
+                                                                                ? _cachedBodyRect!.width
+                                                                                : 480.0,
+                                                                            virtualHeight: (_cachedBodyRect != null && _cachedBodyRect!.height > 0)
+                                                                                ? _cachedBodyRect!.height
+                                                                                : 326.4,
+                                                                            previewFit:
+                                                                                BoxFit.cover,
+                                                                            isSelected:
+                                                                                widget.controller.selectedPage == pinned[i],
+                                                                            showIcon:
+                                                                                widget.showThumbnailIcons,
+                                                                            onSelect:
+                                                                                () {
+                                                                              widget.controller.selectPage(
+                                                                                pinned[i],
+                                                                              );
+                                                                              widget.onOpenChanged(
+                                                                                false,
+                                                                              );
+                                                                            },
+                                                                            onCloseOrUnpin: () =>
+                                                                                widget.controller.setPagePinned(
+                                                                              pinned[i],
+                                                                              false,
+                                                                            ),
+                                                                            onIndicatorTap: () =>
+                                                                                widget.controller.onIndicatorActivated?.call(
+                                                                              pinned[i],
+                                                                            ),
+                                                                            onContextMenu: widget.onContextMenu != null
+                                                                                ? (pos) => widget.onContextMenu!(
+                                                                                      context,
+                                                                                      pinned[i],
+                                                                                      pos,
+                                                                                    )
+                                                                                : null,
+                                                                          ),
                                                                         ),
-                                                                        onIndicatorTap: () => widget
-                                                                            .controller
-                                                                            .onIndicatorActivated
-                                                                            ?.call(
-                                                                          pinned[
-                                                                              i],
-                                                                        ),
-                                                                        onContextMenu: widget.onContextMenu !=
-                                                                                null
-                                                                            ? (pos) =>
-                                                                                widget.onContextMenu!(
-                                                                                  context,
-                                                                                  pinned[i],
-                                                                                  pos,
-                                                                                )
-                                                                            : null,
                                                                       ),
-                                                                    ),
-                                                                  ),
-                                                              ],
-                                                            ),
-                                                          );
-                                                        },
-                                                      ),
-                                                      const SizedBox(
-                                                          height: 20),
-                                                    ],
-                                                    LayoutBuilder(
-                                                      builder: (context,
-                                                          constraints) {
-                                                        const double spacing =
-                                                            16.0;
-                                                        final double availW =
-                                                            constraints
-                                                                .maxWidth;
-                                                        final int maxCols =
-                                                            availW < 520.0
-                                                                ? 2
-                                                                : (availW /
-                                                                        280.0)
-                                                                    .floor()
-                                                                    .clamp(
-                                                                        1, 4);
-                                                        final int cols =
-                                                            unpinned.isEmpty
-                                                                ? 1
-                                                                : math.min(
-                                                                    unpinned
-                                                                        .length,
-                                                                    maxCols,
-                                                                  );
-                                                        final double bodyAspect = (_cachedBodyRect !=
-                                                                    null &&
-                                                                _cachedBodyRect!
-                                                                        .width >
-                                                                    0)
-                                                            ? (_cachedBodyRect!
-                                                                        .height /
-                                                                    _cachedBodyRect!
-                                                                        .width)
-                                                                .clamp(
-                                                                0.62,
-                                                                1.75,
-                                                              )
-                                                            : 0.68;
-                                                        final double bodyW =
-                                                            (_cachedBodyRect !=
+                                                                  ],
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 20),
+                                                        ],
+                                                        LayoutBuilder(
+                                                          builder: (context,
+                                                              constraints) {
+                                                            const double
+                                                                spacing = 16.0;
+                                                            final double
+                                                                availW =
+                                                                constraints
+                                                                    .maxWidth;
+                                                            final int maxCols =
+                                                                availW < 520.0
+                                                                    ? 2
+                                                                    : (availW /
+                                                                            280.0)
+                                                                        .floor()
+                                                                        .clamp(
+                                                                            1,
+                                                                            4);
+                                                            final int cols =
+                                                                unpinned.isEmpty
+                                                                    ? 1
+                                                                    : math.min(
+                                                                        unpinned
+                                                                            .length,
+                                                                        maxCols,
+                                                                      );
+                                                            final double bodyAspect = (_cachedBodyRect !=
                                                                         null &&
                                                                     _cachedBodyRect!
                                                                             .width >
                                                                         0)
-                                                                ? _cachedBodyRect!
-                                                                    .width
-                                                                : 480.0;
-                                                        final double bodyH = (_cachedBodyRect !=
-                                                                    null &&
-                                                                _cachedBodyRect!
-                                                                        .height >
-                                                                    0)
-                                                            ? _cachedBodyRect!
-                                                                .height
-                                                            : bodyW *
-                                                                bodyAspect;
-                                                        final double cardWidth =
-                                                            cols == 1
-                                                                ? math.min(
-                                                                    availW,
-                                                                    math.min(
-                                                                      520.0,
-                                                                      math.max(
-                                                                        240.0,
-                                                                        (scrollConstraints.maxHeight -
-                                                                                160.0) /
-                                                                            bodyAspect,
-                                                                      ),
-                                                                    ),
+                                                                ? (_cachedBodyRect!
+                                                                            .height /
+                                                                        _cachedBodyRect!
+                                                                            .width)
+                                                                    .clamp(
+                                                                    0.62,
+                                                                    1.75,
                                                                   )
-                                                                : math.min(
-                                                                    360.0,
-                                                                    (availW -
-                                                                            (cols - 1) *
-                                                                                spacing) /
-                                                                        cols,
-                                                                  );
-                                                        final double
-                                                            cardHeight =
-                                                            cardWidth *
-                                                                    bodyAspect +
-                                                                34.0;
-                                                        final double gridWidth =
-                                                            cols * cardWidth +
-                                                                (cols - 1) *
-                                                                    spacing;
-                                                        final int rows = unpinned
-                                                                .isEmpty
-                                                            ? 0
-                                                            : ((unpinned.length +
-                                                                    cols -
-                                                                    1) ~/
-                                                                cols);
-                                                        final double
-                                                            totalHeight =
-                                                            rows == 0
-                                                                ? 0.0
-                                                                : rows *
-                                                                        cardHeight +
-                                                                    (rows - 1) *
+                                                                : 0.68;
+                                                            final double bodyW =
+                                                                (_cachedBodyRect !=
+                                                                            null &&
+                                                                        _cachedBodyRect!.width >
+                                                                            0)
+                                                                    ? _cachedBodyRect!
+                                                                        .width
+                                                                    : 480.0;
+                                                            final double bodyH = (_cachedBodyRect !=
+                                                                        null &&
+                                                                    _cachedBodyRect!
+                                                                            .height >
+                                                                        0)
+                                                                ? _cachedBodyRect!
+                                                                    .height
+                                                                : bodyW *
+                                                                    bodyAspect;
+                                                            final double
+                                                                cardWidth =
+                                                                cols == 1
+                                                                    ? math.min(
+                                                                        availW,
+                                                                        math.min(
+                                                                          520.0,
+                                                                          math.max(
+                                                                            240.0,
+                                                                            (scrollConstraints.maxHeight - 160.0) /
+                                                                                bodyAspect,
+                                                                          ),
+                                                                        ),
+                                                                      )
+                                                                    : math.min(
+                                                                        360.0,
+                                                                        (availW -
+                                                                                (cols - 1) * spacing) /
+                                                                            cols,
+                                                                      );
+                                                            final double
+                                                                cardHeight =
+                                                                cardWidth *
+                                                                        bodyAspect +
+                                                                    34.0;
+                                                            final double
+                                                                gridWidth =
+                                                                cols * cardWidth +
+                                                                    (cols - 1) *
                                                                         spacing;
-                                                        final double gridLeft =
-                                                            math.max(
-                                                          0.0,
-                                                          (availW - gridWidth) /
-                                                              2.0,
-                                                        );
-                                                        final Duration
-                                                            reflowDuration =
-                                                            AdwCurves.resolve(
-                                                          context,
-                                                          const Duration(
-                                                            milliseconds: 240,
-                                                          ),
-                                                        );
+                                                            final int rows = unpinned
+                                                                    .isEmpty
+                                                                ? 0
+                                                                : ((unpinned.length +
+                                                                        cols -
+                                                                        1) ~/
+                                                                    cols);
+                                                            final double
+                                                                totalHeight =
+                                                                rows == 0
+                                                                    ? 0.0
+                                                                    : rows *
+                                                                            cardHeight +
+                                                                        (rows - 1) *
+                                                                            spacing;
+                                                            final double
+                                                                gridLeft =
+                                                                math.max(
+                                                              0.0,
+                                                              (availW -
+                                                                      gridWidth) /
+                                                                  2.0,
+                                                            );
+                                                            final Duration
+                                                                reflowDuration =
+                                                                AdwCurves
+                                                                    .resolve(
+                                                              context,
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    240,
+                                                              ),
+                                                            );
 
-                                                        return AnimatedContainer(
-                                                          duration:
-                                                              reflowDuration,
-                                                          curve: AdwCurves
-                                                              .standard,
-                                                          width: availW,
-                                                          height: totalHeight,
-                                                          child: Stack(
-                                                            clipBehavior:
-                                                                Clip.none,
-                                                            children: [
-                                                              for (int i = 0;
-                                                                  i <
-                                                                      unpinned
-                                                                          .length;
-                                                                  i++)
-                                                                AnimatedPositioned(
-                                                                  key:
-                                                                      ObjectKey(
-                                                                    unpinned[i],
-                                                                  ),
-                                                                  duration:
-                                                                      reflowDuration,
-                                                                  curve: AdwCurves
-                                                                      .standard,
-                                                                  left: gridLeft +
-                                                                      (i % cols) *
-                                                                          (cardWidth +
+                                                            return AnimatedContainer(
+                                                              duration:
+                                                                  reflowDuration,
+                                                              curve: AdwCurves
+                                                                  .standard,
+                                                              width: availW,
+                                                              height:
+                                                                  totalHeight,
+                                                              child: Stack(
+                                                                clipBehavior:
+                                                                    Clip.none,
+                                                                children: [
+                                                                  for (int i =
+                                                                          0;
+                                                                      i <
+                                                                          unpinned
+                                                                              .length;
+                                                                      i++)
+                                                                    AnimatedPositioned(
+                                                                      key:
+                                                                          ObjectKey(
+                                                                        unpinned[
+                                                                            i],
+                                                                      ),
+                                                                      duration:
+                                                                          reflowDuration,
+                                                                      curve: AdwCurves
+                                                                          .standard,
+                                                                      left: gridLeft +
+                                                                          (i % cols) *
+                                                                              (cardWidth + spacing),
+                                                                      top: (i ~/
+                                                                              cols) *
+                                                                          (cardHeight +
                                                                               spacing),
-                                                                  top: (i ~/
-                                                                          cols) *
-                                                                      (cardHeight +
-                                                                          spacing),
-                                                                  width:
-                                                                      cardWidth,
-                                                                  height:
-                                                                      cardHeight,
-                                                                  child:
-                                                                      Opacity(
-                                                                    opacity: (hideSelectedThumbnail &&
-                                                                            widget.controller.selectedPage ==
-                                                                                unpinned[i])
-                                                                        ? 0.0
-                                                                        : 1.0,
-                                                                    child:
-                                                                        _AdwTabThumbnailCard(
-                                                                      thumbnailKey:
-                                                                          _thumbnailKeyFor(
-                                                                        unpinned[
-                                                                            i],
-                                                                      ),
-                                                                      page:
-                                                                          unpinned[
-                                                                              i],
-                                                                      virtualWidth:
-                                                                          bodyW,
-                                                                      virtualHeight:
-                                                                          bodyH,
-                                                                      previewFit:
-                                                                          BoxFit
-                                                                              .fill,
-                                                                      isSelected: widget
+                                                                      width:
+                                                                          cardWidth,
+                                                                      height:
+                                                                          cardHeight,
+                                                                      child:
+                                                                          Opacity(
+                                                                        opacity: (hideSelectedThumbnail &&
+                                                                                widget.controller.selectedPage == unpinned[i])
+                                                                            ? 0.0
+                                                                            : 1.0,
+                                                                        child:
+                                                                            _AdwTabThumbnailCard(
+                                                                          thumbnailKey:
+                                                                              _thumbnailKeyFor(
+                                                                            unpinned[i],
+                                                                          ),
+                                                                          page:
+                                                                              unpinned[i],
+                                                                          virtualWidth:
+                                                                              bodyW,
+                                                                          virtualHeight:
+                                                                              bodyH,
+                                                                          previewFit:
+                                                                              BoxFit.fill,
+                                                                          isSelected:
+                                                                              widget.controller.selectedPage == unpinned[i],
+                                                                          showIcon:
+                                                                              widget.showThumbnailIcons,
+                                                                          onSelect:
+                                                                              () {
+                                                                            widget.controller.selectPage(
+                                                                              unpinned[i],
+                                                                            );
+                                                                            widget.onOpenChanged(
+                                                                              false,
+                                                                            );
+                                                                          },
+                                                                          onCloseOrUnpin: () => widget
                                                                               .controller
-                                                                              .selectedPage ==
-                                                                          unpinned[
-                                                                              i],
-                                                                      showIcon:
-                                                                          widget
-                                                                              .showThumbnailIcons,
-                                                                      onSelect:
-                                                                          () {
-                                                                        widget
-                                                                            .controller
-                                                                            .selectPage(
-                                                                          unpinned[
-                                                                              i],
-                                                                        );
-                                                                        widget
-                                                                            .onOpenChanged(
-                                                                          false,
-                                                                        );
-                                                                      },
-                                                                      onCloseOrUnpin: () => widget
-                                                                          .controller
-                                                                          .closePage(
-                                                                        unpinned[
-                                                                            i],
+                                                                              .closePage(
+                                                                            unpinned[i],
+                                                                          ),
+                                                                          onIndicatorTap: () => widget
+                                                                              .controller
+                                                                              .onIndicatorActivated
+                                                                              ?.call(
+                                                                            unpinned[i],
+                                                                          ),
+                                                                          onContextMenu: widget.onContextMenu != null
+                                                                              ? (pos) => widget.onContextMenu!(
+                                                                                    context,
+                                                                                    unpinned[i],
+                                                                                    pos,
+                                                                                  )
+                                                                              : null,
+                                                                        ),
                                                                       ),
-                                                                      onIndicatorTap: () => widget
-                                                                          .controller
-                                                                          .onIndicatorActivated
-                                                                          ?.call(
-                                                                        unpinned[
-                                                                            i],
-                                                                      ),
-                                                                      onContextMenu: widget.onContextMenu !=
-                                                                              null
-                                                                          ? (pos) =>
-                                                                              widget.onContextMenu!(
-                                                                                context,
-                                                                                unpinned[i],
-                                                                                pos,
-                                                                              )
-                                                                          : null,
                                                                     ),
-                                                                  ),
-                                                                ),
-                                                            ],
+                                                                ],
+                                                              ),
+                                                            );
+                                                          },
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          if (widget.enableNewTab)
+                                            Positioned(
+                                              left: 0,
+                                              right: 0,
+                                              bottom: 18 +
+                                                  adwBottomSystemInset(context),
+                                              child: Center(
+                                                child: DecoratedBox(
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            999),
+                                                    boxShadow: theme.colors
+                                                        .tabOverviewFabShadows,
+                                                  ),
+                                                  child: AdwButton.pill(
+                                                    style: AdwButtonStyle
+                                                        .suggested,
+                                                    height: 44,
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 24,
+                                                      vertical: 12,
+                                                    ),
+                                                    onPressed: () {
+                                                      widget.onCreateTab
+                                                          ?.call();
+                                                      widget
+                                                          .onOpenChanged(false);
+                                                    },
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .center,
+                                                      children: [
+                                                        CustomPaint(
+                                                          size: const Size(
+                                                              16, 16),
+                                                          painter:
+                                                              _OverviewTabNewIconPainter(
+                                                            color: theme.colors
+                                                                .accentForeground,
                                                           ),
-                                                        );
-                                                      },
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 8),
+                                                        Text(
+                                                          widget.newTabLabel,
+                                                          style: theme
+                                                              .typography
+                                                              .heading
+                                                              .copyWith(
+                                                            color: theme.colors
+                                                                .accentForeground,
+                                                            height: 1.0,
+                                                            leadingDistribution:
+                                                                TextLeadingDistribution
+                                                                    .even,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
-                                                  ],
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      if (widget.enableNewTab)
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 18 +
-                                              adwBottomSystemInset(context),
-                                          child: Center(
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                                boxShadow: theme.colors
-                                                    .tabOverviewFabShadows,
-                                              ),
-                                              child: AdwButton.pill(
-                                                style: AdwButtonStyle.suggested,
-                                                height: 44,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 24,
-                                                  vertical: 12,
-                                                ),
-                                                onPressed: () {
-                                                  widget.onCreateTab?.call();
-                                                  widget.onOpenChanged(false);
-                                                },
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.center,
-                                                  children: [
-                                                    CustomPaint(
-                                                      size: const Size(16, 16),
-                                                      painter:
-                                                          _OverviewTabNewIconPainter(
-                                                        color: theme.colors
-                                                            .accentForeground,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    Text(
-                                                      widget.newTabLabel,
-                                                      style: theme
-                                                          .typography.heading
-                                                          .copyWith(
-                                                        color: theme.colors
-                                                            .accentForeground,
-                                                        height: 1.0,
-                                                        leadingDistribution:
-                                                            TextLeadingDistribution
-                                                                .even,
-                                                      ),
-                                                    ),
-                                                  ],
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  if (showOverview && dimAlpha > 0)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: ColoredBox(
-                          color: Color.fromRGBO(0, 0, 0, dimAlpha),
-                        ),
-                      ),
-                    ),
-                  Positioned.fromRect(
-                    key: const ValueKey<String>('adw_tab_overview_child'),
-                    rect: currentRect,
-                    child: Offstage(
-                      offstage: !showChild,
-                      child: TickerMode(
-                        enabled: showChild,
-                        child: IgnorePointer(
-                          ignoring: widget.open || rawT > 0.0,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: showOverview
-                                  ? theme.colors.windowBackground
-                                  : null,
-                              borderRadius: morphRadius,
-                              boxShadow: rawT > 0.0
-                                  ? [
-                                      BoxShadow(
-                                        color: Color.fromRGBO(
-                                          0,
-                                          0,
-                                          0,
-                                          0.28 * curvedT.clamp(0.0, 1.0),
-                                        ),
-                                        blurRadius: 18 * curvedT,
-                                        offset: Offset(0, 4 * curvedT),
-                                      ),
-                                    ]
-                                  : null,
+                      if (showOverview && dimAlpha > 0)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: ColoredBox(
+                              color: Color.fromRGBO(0, 0, 0, dimAlpha),
                             ),
-                            child: ClipRRect(
-                              borderRadius: morphRadius,
-                              clipBehavior:
-                                  rawT > 0.0 ? Clip.antiAlias : Clip.none,
-                              child: OverflowBox(
-                                alignment: Alignment.topLeft,
-                                minWidth: fullRect.width,
-                                maxWidth: fullRect.width,
-                                minHeight: fullRect.height,
-                                maxHeight: fullRect.height,
-                                child: Transform(
-                                  alignment: Alignment.topLeft,
-                                  transform: rawT <= 0.0
-                                      ? Matrix4.identity()
-                                      : (Matrix4.diagonal3Values(
-                                          scaleX,
-                                          scaleY,
-                                          1.0,
-                                        )..translateByDouble(
-                                          -clipRect.left,
-                                          -clipRect.top,
-                                          0.0,
-                                          1.0,
-                                        )),
-                                  child: widget.child,
+                          ),
+                        ),
+                      Positioned.fromRect(
+                        key: const ValueKey<String>('adw_tab_overview_child'),
+                        rect: currentRect,
+                        child: Offstage(
+                          offstage: !showChild,
+                          child: TickerMode(
+                            enabled: showChild,
+                            child: IgnorePointer(
+                              ignoring: widget.open || rawT > 0.0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: showOverview
+                                      ? theme.colors.windowBackground
+                                      : null,
+                                  borderRadius: morphRadius,
+                                  boxShadow: rawT > 0.0
+                                      ? [
+                                          BoxShadow(
+                                            color: Color.fromRGBO(
+                                              0,
+                                              0,
+                                              0,
+                                              0.28 * curvedT.clamp(0.0, 1.0),
+                                            ),
+                                            blurRadius: 18 * curvedT,
+                                            offset: Offset(0, 4 * curvedT),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: morphRadius,
+                                  clipBehavior:
+                                      rawT > 0.0 ? Clip.antiAlias : Clip.none,
+                                  child: OverflowBox(
+                                    alignment: Alignment.topLeft,
+                                    minWidth: fullRect.width,
+                                    maxWidth: fullRect.width,
+                                    minHeight: fullRect.height,
+                                    maxHeight: fullRect.height,
+                                    child: Transform(
+                                      alignment: Alignment.topLeft,
+                                      transform: rawT <= 0.0
+                                          ? Matrix4.identity()
+                                          : (Matrix4.diagonal3Values(
+                                              scaleX,
+                                              scaleY,
+                                              1.0,
+                                            )..translateByDouble(
+                                              -clipRect.left,
+                                              -clipRect.top,
+                                              0.0,
+                                              1.0,
+                                            )),
+                                      child: widget.child,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+                },
               );
             },
-          );
-        },
+          ),
+        ),
       ),
     );
   }

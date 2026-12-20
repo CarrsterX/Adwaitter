@@ -1192,9 +1192,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                                 _anchorKey = key;
                                               }
                                               setState(() {
-                                                _touchDragReady =
-                                                    widget.onItemDragStart !=
-                                                        null;
+                                                _touchDragReady = true;
                                                 _touchDragTriggered = false;
                                                 _suppressNextCanvasTap = true;
                                                 _suppressNextItemTap = true;
@@ -1264,13 +1262,15 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                                     .distance >=
                                                 8.0) {
                                           final dragItem = _touchHoldItem;
-                                          _touchDragTriggered = true;
-                                          setState(() {
-                                            _touchDragReady = false;
-                                          });
-                                          if (dragItem != null) {
-                                            widget.onItemDragStart?.call(
-                                                dragItem, event.position);
+                                          if (widget.onItemDragStart != null) {
+                                            _touchDragTriggered = true;
+                                            setState(() {
+                                              _touchDragReady = false;
+                                            });
+                                            if (dragItem != null) {
+                                              widget.onItemDragStart!(
+                                                  dragItem, event.position);
+                                            }
                                           }
                                         }
                                         return;

@@ -85,6 +85,34 @@ Options:
 - **Controls & Containers**: `AdwButton`, `AdwButtonContent`, `AdwSplitButton`, `AdwToggleGroup`, `AdwEntry`, `AdwSearchBar`, `AdwDropdown`, `AdwSlider`, `AdwSwitch`, `AdwCheckbox`, `AdwRadio`, `AdwCard`, `AdwLinkedBox`, `AdwOsdSurface`, `AdwPreferencesPage`, `AdwPreferencesGroup`, `AdwActionRow`, `AdwExpanderRow`, `AdwEntryRow` / `AdwPasswordEntryRow`, `AdwComboRow`, `AdwSpinRow`, `AdwSwitchRow`, `AdwButtonRow`, `AdwStatusPage`.
 - **Display & Specialized Atoms**: `AdwAvatar`, `AdwEmblem`, `AdwSpinner`, `AdwProgressBar`, `AdwLevelBar`, `AdwItemView`, `AdwTerminalView`, `AdwSourceView`, `AdwMarkdownView`, `AdwWaveform`, `AdwZoomView`.
 - **Overlays & Dialogs**: `AdwDialog`, `AdwAlertDialog`, `AdwAboutDialog`, `AdwPreferencesDialog`, `AdwShortcutsDialog`, `AdwBottomSheet`, `AdwBanner`, `AdwToastOverlay`, `AdwPopoverSurface`, `AdwContextMenu`, `AdwTooltip`.
+- **Core & Shortcuts**: `AdwShortcutScope`, `adwPrimaryActivator`, `addAdwShortcut`, `addAdwZoomShortcuts`, `adwDefaultShortcut`.
+
+## Keyboard Shortcuts & Focus
+
+When building an app from scratch with `adwaitter`, wrap each top-level view or screen in a **single `AdwShortcutScope`** rather than attaching separate `Focus` widgets to individual actions:
+
+```dart
+AdwWindow(
+  headerBar: const AdwHeaderBar(
+    titleWidget: AdwWindowTitle(title: 'My App'),
+  ),
+  child: AdwShortcutScope(
+    debugLabel: 'MainView',
+    bindings: {
+      adwPrimaryActivator(LogicalKeyboardKey.keyN): _createNew,
+      adwPrimaryActivator(LogicalKeyboardKey.keyF): _openSearch,
+    },
+    extraShortcuts: customShortcuts,
+    child: const MyContent(),
+  ),
+)
+```
+
+- **Pure Flutter, all platforms:** Uses only Flutter's shortcut and focus APIs (no native channels required).
+- **Platform-aware modifiers:** `adwPrimaryActivator(...)` maps to `Cmd` on macOS and `Ctrl` on Linux, Windows, Android, and Web.
+- **International zoom support:** `addAdwZoomShortcuts(...)` handles standard, shifted `+`, and numpad variants.
+- **Automatic focus recovery:** Closing `AdwDialog` or `AdwPopover` restores focus back to the active `AdwShortcutScope`, without stealing focus from `EditableText` inputs.
+- **Documenting shortcuts:** Pair your scope with `AdwShortcutsDialog` to display a GNOME-style keyboard shortcuts overlay.
 
 ## Pure-Flutter Platform Behavior
 

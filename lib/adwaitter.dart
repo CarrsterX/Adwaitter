@@ -38,6 +38,7 @@ library adwaitter;
 export 'src/core/adw_insets.dart';
 export 'src/core/adw_scroll_behavior.dart';
 export 'src/core/adw_scrollbar.dart';
+export 'src/core/adw_shortcut_scope.dart';
 export 'src/core/adw_spring.dart';
 export 'src/core/adw_text_selection.dart';
 

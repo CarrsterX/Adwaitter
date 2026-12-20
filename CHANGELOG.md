@@ -1,3 +1,14 @@
+## 1.0.0-alpha.27
+
+- Added public `AdwShortcutScope` atom along with `adwPrimaryActivator`, `addAdwShortcut`, `addAdwZoomShortcuts`, and `adwDefaultShortcut` for pure-Flutter cross-platform keyboard shortcuts and focus retention.
+- Restored parent focus automatically when closing `showAdwDialog`, `showAdwPopover`, and `AdwTabOverview`.
+- Added `Escape` key handling inside `AdwTabOverview` (closes search first when active, otherwise closes the tab grid) with dedicated overview focus management.
+- Wired `AdwToggleItem.tooltip` to `AdwTooltip` and `Semantics.label` inside `AdwToggleGroup`.
+- Changed `AdwLocalizationsDelegate.load` to return `SynchronousFuture` so `AdwApplication` renders on the first frame without a blank startup frame.
+- Fixed `AdwItemView` stationary touch press-and-hold not opening `itemContextMenuBuilder` when `onItemDragStart` is `null`.
+- Fixed `AdwCarousel` allowing `PageView`'s internal `Scrollable` to consume ignored `PointerScrollEvent` inertia and cancel `animateToPage` transitions (and reset external scroll cooldown on `jumpToPage`).
+- Documented the `AdwShortcutScope` architecture in Dartdoc and `README.md`.
+
 ## 1.0.0-alpha.26
 
 - Localized empty-search strings (`noResultsTitle`, `noResultsDescription`) in `AdwLocalizations`, `AdwShortcutsDialog`, and `AdwPreferencesDialog`.

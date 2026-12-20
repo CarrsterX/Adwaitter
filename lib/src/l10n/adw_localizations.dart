@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/widgets.dart';
 
 /// Localized strings for Libadwaitter components (default: English).
@@ -90,7 +91,7 @@ class AdwLocalizationsDelegate extends LocalizationsDelegate<AdwLocalizations> {
 
   @override
   Future<AdwLocalizations> load(Locale locale) {
-    return Future.value(AdwLocalizations(locale));
+    return SynchronousFuture<AdwLocalizations>(AdwLocalizations(locale));
   }
 
   @override
