@@ -1,3 +1,8 @@
+## 1.0.0-alpha.28
+
+- Deferred `setState` in `AdwScrollbar` during frame layout/paint callbacks.
+- Prevented stale active window state on Windows startup in `AdwWindow` and stacked `AdwAlertDialog` action buttons vertically.
+
 ## 1.0.0-alpha.27
 
 - Added public `AdwShortcutScope` atom along with `adwPrimaryActivator`, `addAdwShortcut`, `addAdwZoomShortcuts`, and `adwDefaultShortcut` for pure-Flutter cross-platform keyboard shortcuts and focus retention.

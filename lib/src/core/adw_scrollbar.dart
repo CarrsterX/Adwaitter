@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/adw_curves.dart';
@@ -59,6 +60,7 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
 
   Timer? _fadeTimer;
   Timer? _hoverFadeTimer;
+  bool _rebuildScheduled = false;
   double _dragStartOffset = 0.0;
   double _dragStartPixels = 0.0;
 
@@ -116,9 +118,26 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     });
   }
 
+  void _safeSetState() {
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      setState(() {});
+    } else if (!_rebuildScheduled) {
+      _rebuildScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _rebuildScheduled = false;
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    }
+  }
+
   bool _handleScrollMetrics(ScrollMetricsNotification notification) {
     if (notification.depth == 0 && _updateMetrics(notification.metrics)) {
-      setState(() {});
+      _safeSetState();
     }
     return false;
   }
@@ -126,16 +145,21 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
 
-    setState(() {
-      _updateMetrics(notification.metrics);
-      if (notification is ScrollStartNotification ||
-          notification is ScrollUpdateNotification) {
+    final metricsChanged = _updateMetrics(notification.metrics);
+    bool scrollingChanged = false;
+    if (notification is ScrollStartNotification ||
+        notification is ScrollUpdateNotification) {
+      if (!_isScrolling) {
         _isScrolling = true;
-        _scheduleHide();
-      } else if (notification is ScrollEndNotification) {
-        _scheduleHide();
+        scrollingChanged = true;
       }
-    });
+      _scheduleHide();
+    } else if (notification is ScrollEndNotification) {
+      _scheduleHide();
+    }
+    if (metricsChanged || scrollingChanged) {
+      _safeSetState();
+    }
     return false;
   }
 
