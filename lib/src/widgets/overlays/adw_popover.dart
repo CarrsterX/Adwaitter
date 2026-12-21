@@ -57,6 +57,7 @@ class AdwPopoverHandle {
   OverlayEntry? _barrierEntry;
   VoidCallback? _onDismiss;
   VoidCallback? _onDisposePlacement;
+  VoidCallback? _onDisposeFocusWatch;
   Object? _owner;
   FocusNode? _previousFocus;
   bool _isDismissed = false;
@@ -72,10 +73,60 @@ class AdwPopoverHandle {
   /// (allowing it to extend outside the parent window bounds).
   bool get isNativePopupWindow => _popupController != null;
 
+  void _attachFocusWatcher(BuildContext context) {
+    if (_isDismissed || _onDisposeFocusWatch != null) return;
+    final windowController =
+        context.getInheritedWidgetOfExactType<AdwWindowScope>()?.controller;
+    final activeListenable = windowController?.activeListenable;
+    final stateListenable = windowController?.windowStateListenable;
+
+    void onActiveChanged() {
+      if (!_isDismissed && activeListenable != null && !activeListenable.value) {
+        dismiss();
+      }
+    }
+
+    void onWindowStateChanged() {
+      if (!_isDismissed &&
+          windowController != null &&
+          windowController.isHidden) {
+        dismiss();
+      }
+    }
+
+    activeListenable?.addListener(onActiveChanged);
+    stateListenable?.addListener(onWindowStateChanged);
+
+    final observer = _AdwPopoverLifecycleObserver(
+      onLifecycleChanged: (AppLifecycleState state) {
+        if (_isDismissed) return;
+        final bool shouldDismiss = activeListenable != null
+            ? (state == AppLifecycleState.hidden ||
+                state == AppLifecycleState.paused)
+            : (state == AppLifecycleState.inactive ||
+                state == AppLifecycleState.hidden ||
+                state == AppLifecycleState.paused);
+        if (shouldDismiss) {
+          dismiss();
+        }
+      },
+    );
+    WidgetsBinding.instance.addObserver(observer);
+
+    _onDisposeFocusWatch = () {
+      activeListenable?.removeListener(onActiveChanged);
+      stateListenable?.removeListener(onWindowStateChanged);
+      WidgetsBinding.instance.removeObserver(observer);
+    };
+  }
+
   /// Closes and disposes this popover.
   void dismiss() {
     if (_isDismissed) return;
     _isDismissed = true;
+    final disposeFocusWatch = _onDisposeFocusWatch;
+    _onDisposeFocusWatch = null;
+    disposeFocusWatch?.call();
     final disposePlacement = _onDisposePlacement;
     _onDisposePlacement = null;
     disposePlacement?.call();
@@ -125,6 +176,17 @@ class AdwPopoverHandle {
         }
       });
     }
+  }
+}
+
+class _AdwPopoverLifecycleObserver with WidgetsBindingObserver {
+  final ValueChanged<AppLifecycleState> onLifecycleChanged;
+
+  _AdwPopoverLifecycleObserver({required this.onLifecycleChanged});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    onLifecycleChanged(state);
   }
 }
 
@@ -336,6 +398,7 @@ AdwPopoverHandle showAdwPopover({
           rootOverlay.insert(barrier);
         }
 
+        handle._attachFocusWatcher(context);
         return handle;
       } catch (_) {
         // Fall through to in-window OverlayEntry fallback.
@@ -406,6 +469,7 @@ AdwPopoverHandle showAdwPopover({
   );
 
   handle._popupRoute = route;
+  handle._attachFocusWatcher(context);
   nav.push<void>(route);
   return handle;
 }

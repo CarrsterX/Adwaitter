@@ -9,6 +9,16 @@ import '../../theme/adw_desktop_settings.dart';
 import '../../theme/adw_theme.dart';
 import 'adw_window.dart';
 
+/// Optional hook allowing host packages (such as `libadwaitter`) to replace
+/// the built-in window control glyphs with icons from the active OS icon theme.
+typedef AdwWindowControlIconResolver = Widget? Function(
+  BuildContext context,
+  String iconName, {
+  required double size,
+  required Color color,
+  required Widget fallback,
+});
+
 /// Window control action types rendered by [AdwWindowControlButton].
 ///
 /// {@category Layout}
@@ -47,6 +57,10 @@ enum AdwWindowControlsSide {
 ///
 /// {@category Layout}
 class AdwWindowControlButton extends StatefulWidget {
+  /// Optional global resolver for delegating window control glyphs (close,
+  /// maximize, restore, minimize, fullscreen) to the host OS icon theme.
+  static AdwWindowControlIconResolver? iconResolver;
+
   /// Action icon and behavior represented by this button.
   final AdwWindowButtonType type;
 
@@ -344,17 +358,42 @@ class _AdwWindowControlButtonState extends State<AdwWindowControlButton>
                       : null,
                 ),
                 child: Center(
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CustomPaint(
-                      painter: _GnomeWindowControlSvgPainter(
-                        type: widget.type,
-                        color: currentColor,
-                        isMaximized: widget.isMaximized,
-                        isFullscreen: widget.isFullscreen,
-                      ),
-                    ),
+                  child: Builder(
+                    builder: (iconContext) {
+                      final fallback = SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CustomPaint(
+                          painter: _GnomeWindowControlSvgPainter(
+                            type: widget.type,
+                            color: currentColor,
+                            isMaximized: widget.isMaximized,
+                            isFullscreen: widget.isFullscreen,
+                          ),
+                        ),
+                      );
+                      final resolver = AdwWindowControlButton.iconResolver;
+                      if (resolver == null) return fallback;
+                      final iconName = switch (widget.type) {
+                        AdwWindowButtonType.close => 'window-close-symbolic',
+                        AdwWindowButtonType.minimize =>
+                          'window-minimize-symbolic',
+                        AdwWindowButtonType.maximize => widget.isMaximized
+                            ? 'window-restore-symbolic'
+                            : 'window-maximize-symbolic',
+                        AdwWindowButtonType.fullscreen => widget.isFullscreen
+                            ? 'view-restore-symbolic'
+                            : 'view-fullscreen-symbolic',
+                      };
+                      return resolver(
+                            iconContext,
+                            iconName,
+                            size: 16,
+                            color: currentColor,
+                            fallback: fallback,
+                          ) ??
+                          fallback;
+                    },
                   ),
                 ),
               ),
