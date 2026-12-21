@@ -1140,11 +1140,11 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: BorderRadius.circular(6.0),
+              borderRadius: BorderRadius.circular(9.0),
             ),
             foregroundDecoration: _isFocused
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(6.0),
+                    borderRadius: BorderRadius.circular(9.0),
                     border: Border.all(
                       color: theme.colors.focusBorderColor,
                       width: 2.0,
@@ -1154,7 +1154,7 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
                         isEnabled &&
                         (_isHovered || _isPressed))
                     ? BoxDecoration(
-                        borderRadius: BorderRadius.circular(6.0),
+                        borderRadius: BorderRadius.circular(9.0),
                         border: Border.all(
                           color: theme.colors.borderColor,
                           width: 1.0,

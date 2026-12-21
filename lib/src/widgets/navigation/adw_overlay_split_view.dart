@@ -73,8 +73,20 @@ class AdwOverlaySplitView extends StatefulWidget {
   /// Defaults to `400.0`.
   final double collapseBreakpoint;
 
-  /// Width of the sidebar pane in logical pixels. Defaults to `240.0`.
-  final double sidebarWidth;
+  /// Optional fixed width of the sidebar pane in logical pixels. When `null`
+  /// (the default, matching native Libadwaita `AdwOverlaySplitView`), the
+  /// width dynamically tracks [sidebarWidthFraction] of the available width,
+  /// clamped between [minSidebarWidth] and [maxSidebarWidth].
+  final double? sidebarWidth;
+
+  /// Minimum sidebar width in logical pixels (upstream default: `180.0`).
+  final double minSidebarWidth;
+
+  /// Maximum sidebar width in logical pixels (upstream default: `280.0`).
+  final double maxSidebarWidth;
+
+  /// Fraction of total width allocated to the sidebar (upstream default: `0.25`).
+  final double sidebarWidthFraction;
 
   /// Edge on which the sidebar is anchored. Defaults to [AdwSplitViewPosition.start].
   final AdwSplitViewPosition sidebarPosition;
@@ -123,7 +135,10 @@ class AdwOverlaySplitView extends StatefulWidget {
     this.showSidebar = true,
     this.collapsed,
     this.collapseBreakpoint = 400.0,
-    this.sidebarWidth = 240.0,
+    this.sidebarWidth,
+    this.minSidebarWidth = 180.0,
+    this.maxSidebarWidth = 280.0,
+    this.sidebarWidthFraction = 0.25,
     this.sidebarPosition = AdwSplitViewPosition.start,
     this.onShowSidebarChanged,
     this.enableShowGesture = false,
@@ -392,9 +407,26 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           }
         }
         final isStart = widget.sidebarPosition == AdwSplitViewPosition.start;
-        final double effectiveWidth = isCollapsed
-            ? widget.sidebarWidth.clamp(0.0, constraints.maxWidth * 0.85)
-            : widget.sidebarWidth;
+        final double minW = widget.minSidebarWidth;
+        final double maxW =
+            widget.maxSidebarWidth < minW ? minW : widget.maxSidebarWidth;
+        final double effectiveWidth;
+        if (widget.sidebarWidth != null) {
+          effectiveWidth = isCollapsed
+              ? widget.sidebarWidth!.clamp(0.0, constraints.maxWidth * 0.85)
+              : widget.sidebarWidth!;
+        } else if (isCollapsed) {
+          final double maxOverlay = constraints.maxWidth * 0.85;
+          effectiveWidth =
+              constraints.maxWidth.clamp(minW, maxW).clamp(0.0, maxOverlay);
+        } else {
+          final double cappedMax =
+              constraints.maxWidth < maxW && constraints.maxWidth >= minW
+                  ? constraints.maxWidth
+                  : maxW;
+          effectiveWidth = (constraints.maxWidth * widget.sidebarWidthFraction)
+              .clamp(minW, cappedMax);
+        }
         final borderColor = widget.matchContentBackground
             ? theme.colors.dividerColor
             : theme.colors.sidebarBorder;
