@@ -1,3 +1,10 @@
+## 1.0.0-alpha.29
+
+- Fixed Web two-finger trackpad swipe-back hierarchy across `AdwNavigationPageRoute`, `AdwCarousel`, and `AdwZoomView`: ignored hidden background/offstage carousels, prevented momentum-tail pops, respected zoom pan/pinch and `Ctrl+scroll`, avoided touch gesture conflicts, and tuned sensitivity/release timing (`140ms`).
+- Dismissed active `AdwPopover` overlays automatically when their parent window loses focus.
+- Added global `AdwWindowControlButton.iconResolver` hook for optional host OS window-control glyphs.
+- Aligned split-view sizing (`AdwNavigationSplitView`, `AdwOverlaySplitView`), popover menu border radius, and `AdwDialog` spring settle behavior.
+
 ## 1.0.0-alpha.28
 
 - Deferred `setState` in `AdwScrollbar` during frame layout/paint callbacks.
