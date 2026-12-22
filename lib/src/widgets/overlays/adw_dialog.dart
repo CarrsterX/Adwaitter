@@ -123,6 +123,7 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
   final GlobalKey _childKey = GlobalKey();
   bool _isBottomSheet = false;
   bool _isSystemPredictiveBack = false;
+  bool _lockedFullOpacity = false;
 
   @override
   void initState() {
@@ -365,47 +366,57 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
                   builder: (context, child) {
                     final progress = anim?.value ?? 1.0;
                     if (isReducedMotion) {
-                      return Opacity(
-                        opacity: progress.clamp(0.0, 1.0),
-                        child: child,
-                      );
+                      final opacity = progress.clamp(0.0, 1.0);
+                      return Opacity(opacity: opacity, child: child);
                     }
                     final overshoot = math.max(0.0, progress - 1.0);
+                    final dy = (1.0 - progress).abs() < 0.0005
+                        ? 0.0
+                        : (1.0 - progress);
                     return FractionalTranslation(
-                      translation: Offset(0.0, 1.0 - progress),
+                      translation: Offset(0.0, dy),
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          if (overshoot > 0.0)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: -24,
-                              height: 25,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: theme.colors.windowBackground,
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: theme.colors.windowOutline,
-                                      width: 1.0,
-                                    ),
-                                    right: BorderSide(
-                                      color: theme.colors.windowOutline,
-                                      width: 1.0,
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: -24,
+                            height: 25,
+                            child: IgnorePointer(
+                              child: Visibility(
+                                visible: overshoot > 0.0,
+                                maintainState: true,
+                                maintainAnimation: true,
+                                maintainSize: true,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: theme.colors.windowBackground,
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: theme.colors.windowOutline,
+                                        width: 1.0,
+                                      ),
+                                      right: BorderSide(
+                                        color: theme.colors.windowOutline,
+                                        width: 1.0,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
+                          ),
                           child!,
                         ],
                       ),
                     );
                   },
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    child: sizedSheet,
+                  child: RepaintBoundary(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      child: sizedSheet,
+                    ),
                   ),
                 ),
               ),
@@ -418,22 +429,39 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
             animation: anim ?? const AlwaysStoppedAnimation<double>(1.0),
             builder: (context, child) {
               final progress = anim?.value ?? 1.0;
-              if (isReducedMotion) {
-                return Opacity(
-                  opacity: progress.clamp(0.0, 1.0),
-                  child: child,
-                );
+              final status = anim?.status ?? AnimationStatus.completed;
+              if (status == AnimationStatus.reverse || progress <= 0.0) {
+                _lockedFullOpacity = false;
+              } else if (progress >= 1.0) {
+                _lockedFullOpacity = true;
               }
-              final scale = 0.8 + 0.2 * progress;
+
+              final double opacity =
+                  _lockedFullOpacity && status != AnimationStatus.reverse
+                      ? 1.0
+                      : progress.clamp(0.0, 1.0);
+
+              // Always keep Opacity and Transform.scale mounted at fixed tree
+              // positions so settling at opacity == 1.0 / scale == 1.0 never
+              // unmounts and remounts sizedSheet (RenderOpacity and
+              // RenderTransform already skip offscreen layers/matrices at 1.0).
+              final double scale = isReducedMotion
+                  ? 1.0
+                  : ((0.8 + 0.2 * progress - 1.0).abs() < 0.0005
+                      ? 1.0
+                      : 0.8 + 0.2 * progress);
+
               return Opacity(
-                opacity: progress.clamp(0.0, 1.0),
+                opacity: opacity,
                 child: Transform.scale(
                   scale: scale,
                   child: child,
                 ),
               );
             },
-            child: sizedSheet,
+            child: RepaintBoundary(
+              child: sizedSheet,
+            ),
           ),
         );
       },
@@ -577,20 +605,49 @@ class _AdwDialogRoute<T> extends PopupRoute<T> {
                 : () {},
             onVerticalDragStart: (_) {},
             onHorizontalDragStart: (_) {},
-            child: AnimatedBuilder(
-              animation: animation,
-              builder: (context, _) {
-                final dimAlpha = AdwTheme.of(context).colors.dimmingAlpha;
-                final alpha = (dimAlpha * animation.value.clamp(0.0, 1.0));
-                return ColoredBox(
-                  color: Color.fromRGBO(0, 0, 6, alpha),
-                );
-              },
-            ),
+            child: _AdwDialogBarrier(animation: animation),
           ),
         ),
         child,
       ],
+    );
+  }
+}
+
+class _AdwDialogBarrier extends StatefulWidget {
+  final Animation<double> animation;
+
+  const _AdwDialogBarrier({required this.animation});
+
+  @override
+  State<_AdwDialogBarrier> createState() => _AdwDialogBarrierState();
+}
+
+class _AdwDialogBarrierState extends State<_AdwDialogBarrier> {
+  bool _lockedFullAlpha = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final dimAlpha = AdwTheme.of(context).colors.dimmingAlpha;
+    return AnimatedBuilder(
+      animation: widget.animation,
+      builder: (context, _) {
+        final value = widget.animation.value;
+        final status = widget.animation.status;
+        if (status == AnimationStatus.reverse || value <= 0.0) {
+          _lockedFullAlpha = false;
+        } else if (value >= 1.0) {
+          _lockedFullAlpha = true;
+        }
+        final factor = _lockedFullAlpha && status != AnimationStatus.reverse
+            ? 1.0
+            : value.clamp(0.0, 1.0);
+        return RepaintBoundary(
+          child: ColoredBox(
+            color: Color.fromRGBO(0, 0, 6, dimAlpha * factor),
+          ),
+        );
+      },
     );
   }
 }

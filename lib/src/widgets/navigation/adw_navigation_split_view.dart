@@ -74,10 +74,10 @@ class AdwNavigationSplitView extends StatefulWidget {
   /// Primary detail/content pane displayed on the end side.
   final Widget content;
 
-  /// Fixed sidebar width in dual-pane desktop mode. Defaults to `260.0` px
-  /// (matching native Libadwaita / [AdwOverlaySplitView]). Pass `null` to
-  /// dynamically track [sidebarWidthFraction] of the available width, clamped
-  /// between [minSidebarWidth] and [maxSidebarWidth].
+  /// Optional fixed sidebar width in dual-pane desktop mode. When `null`
+  /// (the default, matching native Libadwaita `AdwNavigationSplitView`), the
+  /// width dynamically tracks [sidebarWidthFraction] of the available width,
+  /// clamped between [minSidebarWidth] and [maxSidebarWidth].
   final double? sidebarWidth;
 
   /// Minimum sidebar width in logical pixels (upstream default: `180.0`).
@@ -117,7 +117,7 @@ class AdwNavigationSplitView extends StatefulWidget {
     super.key,
     required this.sidebar,
     required this.content,
-    this.sidebarWidth = 260.0,
+    this.sidebarWidth,
     this.minSidebarWidth = 180.0,
     this.maxSidebarWidth = 280.0,
     this.sidebarWidthFraction = 0.25,
@@ -298,9 +298,17 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           _collapsedNavController = null;
         }
 
+        final double sidebarMax =
+            widget.maxSidebarWidth < widget.minSidebarWidth
+                ? widget.minSidebarWidth
+                : widget.maxSidebarWidth;
+        final double effectiveMax = constraints.maxWidth < sidebarMax &&
+                constraints.maxWidth >= widget.minSidebarWidth
+            ? constraints.maxWidth
+            : sidebarMax;
         final double computedSidebarWidth = widget.sidebarWidth ??
             (constraints.maxWidth * widget.sidebarWidthFraction)
-                .clamp(widget.minSidebarWidth, widget.maxSidebarWidth);
+                .clamp(widget.minSidebarWidth, effectiveMax);
 
         return AdwNavigationSplitViewScope(
           isCollapsed: false,

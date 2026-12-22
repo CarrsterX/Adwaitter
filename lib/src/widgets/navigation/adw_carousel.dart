@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -363,6 +364,17 @@ class _AdwCarouselState extends State<AdwCarousel> {
     _initController();
   }
 
+  static bool _isVisibleInTree(RenderObject renderObject) {
+    RenderObject? current = renderObject;
+    while (current != null) {
+      if (current is RenderOffstage && current.offstage) {
+        return false;
+      }
+      current = current.parent;
+    }
+    return true;
+  }
+
   bool _shouldBlockSwipeBackAt(Offset globalPosition) {
     if (!mounted ||
         !widget.interactive ||
@@ -370,17 +382,28 @@ class _AdwCarouselState extends State<AdwCarousel> {
         widget._effectiveItemCount <= 1) {
       return false;
     }
-    if (_controller.page <= 0.01) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
       return false;
     }
     final renderObject = context.findRenderObject();
     if (renderObject is! RenderBox ||
         !renderObject.hasSize ||
-        !renderObject.attached) {
+        !renderObject.attached ||
+        !_isVisibleInTree(renderObject)) {
       return false;
     }
     final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
-    return rect.contains(globalPosition);
+    if (!rect.contains(globalPosition)) {
+      return false;
+    }
+    if (_webScrollDrag != null) {
+      return true;
+    }
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final hasItemsBeforeStart = isRtl
+        ? _controller.page < widget._effectiveItemCount - 1 - 0.01
+        : _controller.page > 0.01;
+    return hasItemsBeforeStart;
   }
 
   void _initController() {
@@ -511,6 +534,15 @@ class _AdwCarouselState extends State<AdwCarousel> {
       if (kIsWeb) {
         final dragDelta = -delta;
         if (_webScrollDrag == null) {
+          final isRtl = Directionality.of(context) == TextDirection.rtl;
+          final count = widget._effectiveItemCount;
+          final atStartEdge = isRtl
+              ? _controller.page >= count - 1 - 0.01
+              : _controller.page <= 0.01;
+          final pushingPastStart = isRtl ? dragDelta < 0 : dragDelta > 0;
+          if (isHorizontal && atStartEdge && pushingPastStart) {
+            return;
+          }
           _webScrollTotalDelta = 0.0;
           _webScrollVelocityTracker = VelocityTracker.withKind(
             PointerDeviceKind.trackpad,

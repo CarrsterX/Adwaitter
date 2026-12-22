@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -149,11 +150,26 @@ class AdwZoomView extends StatefulWidget {
     this.onOffsetChanged,
   });
 
+  /// Returns `true` when an active [AdwZoomView] under [globalPosition] should
+  /// keep ownership of horizontal trackpad/touch swipes (e.g. while pinching,
+  /// panning away from the left edge, or nested inside a non-first carousel
+  /// item) so outer navigation swipe-back does not hijack the gesture.
+  static bool shouldBlockParentSwipeBack(Offset globalPosition) {
+    for (final state in _AdwZoomViewState._activeZoomViews) {
+      if (state._shouldBlockSwipeBackAt(globalPosition)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   State<AdwZoomView> createState() => _AdwZoomViewState();
 }
 
 class _AdwZoomViewState extends State<AdwZoomView> {
+  static final Set<_AdwZoomViewState> _activeZoomViews = <_AdwZoomViewState>{};
+
   late AdwZoomController _controller;
   bool _isLocalController = false;
   Size _viewportSize = Size.zero;
@@ -182,6 +198,7 @@ class _AdwZoomViewState extends State<AdwZoomView> {
   @override
   void initState() {
     super.initState();
+    _activeZoomViews.add(this);
     _initController();
   }
 
@@ -233,6 +250,7 @@ class _AdwZoomViewState extends State<AdwZoomView> {
 
   @override
   void dispose() {
+    _activeZoomViews.remove(this);
     _webScrollIdleTimer?.cancel();
     _webScrollCarouselDrag?.cancel();
     _webScrollCarouselDrag = null;
@@ -242,6 +260,55 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       _controller.dispose();
     }
     super.dispose();
+  }
+
+  static bool _isVisibleInTree(RenderObject renderObject) {
+    RenderObject? current = renderObject;
+    while (current != null) {
+      if (current is RenderOffstage && current.offstage) {
+        return false;
+      }
+      current = current.parent;
+    }
+    return true;
+  }
+
+  bool _shouldBlockSwipeBackAt(Offset globalPosition) {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        !renderObject.attached ||
+        !_isVisibleInTree(renderObject)) {
+      return false;
+    }
+    final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    if (!rect.contains(globalPosition)) {
+      return false;
+    }
+    if (_trackpadIsPinching ||
+        _webScrollCarouselDrag != null ||
+        _activeCarouselDrag != null) {
+      return true;
+    }
+    final activeScrollPanLock = _scrollLockedToImagePan &&
+        _lastHorizontalScrollEventTime != null &&
+        DateTime.now().difference(_lastHorizontalScrollEventTime!) <=
+            const Duration(milliseconds: 160);
+    if (activeScrollPanLock) {
+      return true;
+    }
+    final (maxPanX, _) = _computePanBounds(_controller.zoom);
+    if (maxPanX > 0.5 && _controller.offset.dx < maxPanX - 1.0) {
+      return true;
+    }
+    final carousel = _resolveCarouselController();
+    if (carousel != null && carousel.itemCount > 1 && carousel.page > 0.01) {
+      return true;
+    }
+    return false;
   }
 
   AdwCarouselController? _resolveCarouselController() {
@@ -513,6 +580,12 @@ class _AdwZoomViewState extends State<AdwZoomView> {
           carousel != null &&
           carousel.itemCount > 1) {
         if (kIsWeb) {
+          final atStartEdge = carousel.page <= 0.01;
+          final atEndEdge = carousel.page >= carousel.itemCount - 1 - 0.01;
+          if ((overflowX > 0.5 && atStartEdge) ||
+              (overflowX < -0.5 && atEndEdge)) {
+            return;
+          }
           _webScrollTotalDx = overflowX;
           _webScrollVelocityTracker = VelocityTracker.withKind(
             PointerDeviceKind.trackpad,
