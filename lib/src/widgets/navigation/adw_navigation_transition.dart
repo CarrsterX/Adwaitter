@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/adw_spring.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
+import '../display/adw_zoom_view.dart';
 import 'adw_carousel.dart';
 import '../../theme/adw_theme.dart';
 
@@ -339,10 +340,19 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   bool _trackpadBlockedByCarousel = false;
   VelocityTracker? _trackpadVelocityTracker;
   double _webScrollAccumulatedDx = 0.0;
+  double _webScrollAccumulatedDy = 0.0;
   bool _webScrollActive = false;
+  bool _webScrollBlocked = false;
   double _webScrollTotalDx = 0.0;
   Timer? _webScrollIdleTimer;
   VelocityTracker? _webScrollVelocityTracker;
+
+  bool _shouldBlockSwipeBack(Offset globalPosition) {
+    if (HardwareKeyboard.instance.isControlPressed) return true;
+    if (AdwCarousel.shouldBlockParentSwipeBack(globalPosition)) return true;
+    if (AdwZoomView.shouldBlockParentSwipeBack(globalPosition)) return true;
+    return false;
+  }
 
   bool get _recentlyPoppedInteractively {
     if (!kIsWeb) return false;
@@ -627,7 +637,18 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   static const double _trackpadSensitivity = 0.22;
   static const double _trackpadMinDistance = 480.0;
 
+  void _clearWebScrollState() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
+    _webScrollAccumulatedDx = 0.0;
+    _webScrollAccumulatedDy = 0.0;
+    _webScrollBlocked = false;
+    _webScrollActive = false;
+    _webScrollVelocityTracker = null;
+  }
+
   void _handlePointerPanZoomStart(PointerPanZoomStartEvent event) {
+    if (_isDragging && !_trackpadActive) return;
     if (_trackpadActive) {
       final tracker = _trackpadVelocityTracker;
       _trackpadActive = false;
@@ -638,8 +659,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
           tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
       _endGesture(velocityDx, effectiveDistance);
     }
-    _trackpadBlockedByCarousel =
-        AdwCarousel.shouldBlockParentSwipeBack(event.position);
+    _trackpadBlockedByCarousel = _shouldBlockSwipeBack(event.position);
     if (_trackpadBlockedByCarousel || !_canInteractivePop) return;
     _trackpadAccumulatedDx = 0.0;
     _trackpadActive = false;
@@ -650,6 +670,16 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   void _handlePointerPanZoomUpdate(PointerPanZoomUpdateEvent event) {
     if (_trackpadBlockedByCarousel) return;
+    if ((event.scale - 1.0).abs() > 0.001 ||
+        HardwareKeyboard.instance.isControlPressed) {
+      _trackpadBlockedByCarousel = true;
+      _trackpadVelocityTracker = null;
+      if (_trackpadActive) {
+        _trackpadActive = false;
+        _endGesture(-600.0, context.size?.width ?? 1.0);
+      }
+      return;
+    }
     if (!_canInteractivePop && !_trackpadActive) return;
     _trackpadAccumulatedDx += event.panDelta.dx;
     _trackpadVelocityTracker?.addPosition(
@@ -657,6 +687,11 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
       event.localPan * _trackpadSensitivity,
     );
     if (!_trackpadActive) {
+      if (_trackpadAccumulatedDx < -12.0) {
+        _trackpadBlockedByCarousel = true;
+        _trackpadVelocityTracker = null;
+        return;
+      }
       // Activate only on clear rightward horizontal intent
       if (_trackpadAccumulatedDx > 16.0 &&
           event.panDelta.dx.abs() > event.panDelta.dy.abs()) {
@@ -694,20 +729,57 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   static const double _webScrollSensitivity = 0.22;
   static const double _webScrollMaxStep = 40.0;
-  static const Duration _webScrollIdleTimeout = Duration(milliseconds: 160);
+  static const double _webScrollReferenceDistance = 480.0;
+  static const Duration _webScrollIdleTimeout = Duration(milliseconds: 140);
+
+  void _resetWebScrollIdleTimer() {
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = Timer(
+      _webScrollIdleTimeout,
+      _finishWebScrollGesture,
+    );
+  }
 
   void _handleWebPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollInertiaCancelEvent) {
+      _finishWebScrollGesture();
+      return;
+    }
     if (event is! PointerScrollEvent) return;
-    if (_trackpadActive) return;
+    if (_trackpadActive || (_isDragging && !_webScrollActive)) return;
     if (!_canInteractivePop && !_webScrollActive) return;
+
+    if (_webScrollBlocked) {
+      _resetWebScrollIdleTimer();
+      return;
+    }
 
     final double rawDx = event.scrollDelta.dx;
     final double rawDy = event.scrollDelta.dy;
-    if (rawDx == 0.0) return;
 
     if (!_webScrollActive) {
-      if (rawDx.abs() <= rawDy.abs()) return;
-      if (AdwCarousel.shouldBlockParentSwipeBack(event.position)) return;
+      // Respect zoom (Ctrl+scroll, AdwZoomView) and carousel gesture hierarchy
+      // for the entire scroll stream including momentum tail events.
+      if (_shouldBlockSwipeBack(event.position)) {
+        _webScrollBlocked = true;
+        _resetWebScrollIdleTimer();
+        return;
+      }
+      _webScrollAccumulatedDy += rawDy.abs();
+      // Only lock out the stream after clear vertical scrolling, not tiny
+      // landing wobble when two fingers first touch the trackpad.
+      if (_webScrollAccumulatedDy > 18.0 &&
+          _webScrollAccumulatedDy > _webScrollAccumulatedDx.abs() * 1.2) {
+        _webScrollBlocked = true;
+        _resetWebScrollIdleTimer();
+        return;
+      }
+      if (rawDx == 0.0) {
+        _resetWebScrollIdleTimer();
+        return;
+      }
+    } else if (rawDx == 0.0) {
+      return;
     }
 
     // With natural scrolling, swiping two fingers right produces negative dx.
@@ -715,11 +787,23 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
     _webScrollAccumulatedDx += dx;
 
     if (!_webScrollActive) {
-      if (_webScrollAccumulatedDx < 0.0) {
+      // Only lock out the stream after a clear leftward swipe, not tiny
+      // micro-jitter when fingers first land on the trackpad.
+      if (_webScrollAccumulatedDx < -16.0) {
         _webScrollAccumulatedDx = 0.0;
+        _webScrollBlocked = true;
+        _resetWebScrollIdleTimer();
+        return;
+      }
+      if (_webScrollAccumulatedDx < 0.0) {
+        _resetWebScrollIdleTimer();
         return;
       }
       if (_webScrollAccumulatedDx > 14.0) {
+        if (rawDx.abs() <= rawDy.abs()) {
+          _resetWebScrollIdleTimer();
+          return;
+        }
         _webScrollActive = true;
         _webScrollTotalDx = 0.0;
         _webScrollVelocityTracker =
@@ -727,10 +811,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
               ..addPosition(event.timeStamp, Offset.zero);
         _startGesture();
       } else {
-        _webScrollIdleTimer?.cancel();
-        _webScrollIdleTimer = Timer(_webScrollIdleTimeout, () {
-          _webScrollAccumulatedDx = 0.0;
-        });
+        _resetWebScrollIdleTimer();
         return;
       }
     }
@@ -742,29 +823,25 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
       event.timeStamp,
       Offset(_webScrollTotalDx, 0.0),
     );
-    final double effectiveDistance =
-        math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
-    _updateGestureDelta(scaledDx, effectiveDistance);
+    // Keep physical touchpad travel consistent across wide and resized viewports
+    // (mirroring AdwCarousel's viewport-normalized trackpad scaling).
+    _updateGestureDelta(scaledDx, _webScrollReferenceDistance);
 
-    _webScrollIdleTimer?.cancel();
-    _webScrollIdleTimer = Timer(
-      _webScrollIdleTimeout,
-      _finishWebScrollGesture,
-    );
+    _resetWebScrollIdleTimer();
   }
 
   void _finishWebScrollGesture() {
     _webScrollIdleTimer?.cancel();
     _webScrollIdleTimer = null;
     _webScrollAccumulatedDx = 0.0;
+    _webScrollAccumulatedDy = 0.0;
+    _webScrollBlocked = false;
     final tracker = _webScrollVelocityTracker;
     _webScrollVelocityTracker = null;
     if (!_webScrollActive) return;
     _webScrollActive = false;
-    final double effectiveDistance =
-        math.max(context.size?.width ?? 400.0, _trackpadMinDistance);
     final double velocityDx = tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
-    _endGesture(velocityDx, effectiveDistance);
+    _endGesture(velocityDx, _webScrollReferenceDistance);
   }
 
   @override
@@ -785,8 +862,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerSignal:
-          (kIsWeb && allowTrackpadSwipe) ? _handleWebPointerSignal : null,
+      onPointerSignal: kIsWeb ? _handleWebPointerSignal : null,
       onPointerPanZoomStart:
           allowTrackpadSwipe ? _handlePointerPanZoomStart : null,
       onPointerPanZoomUpdate:
@@ -839,6 +915,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
                             details.localPosition.dx > effectiveEdgeWidth) {
                           return;
                         }
+                        _clearWebScrollState();
                         _startGesture();
                       }
                       ..onUpdate = (details) {
