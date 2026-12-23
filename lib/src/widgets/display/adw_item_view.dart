@@ -338,6 +338,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   final FocusNode _focusNode = FocusNode();
   final Map<Object, GlobalKey> _tileCardKeys = <Object, GlobalKey>{};
   final GlobalKey _contentStackKey = GlobalKey();
+  final GlobalKey _viewportKey = GlobalKey();
 
   ScrollController get _scrollController =>
       widget.scrollController ??
@@ -373,7 +374,9 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   double _autoScrollVelocity = 0.0;
   Offset? _lastMarqueeViewportPos;
   _ItemLayoutMetrics? _lastMetrics;
+  double _lastViewportWidth = 600.0;
   double _lastViewportHeight = 400.0;
+  double _lastCanvasHeight = 400.0;
   double _scrollOffset = 0.0;
   int _lastColumnCount = 1;
 
@@ -924,15 +927,25 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     final pos = _scrollController.position;
     final nextOffset = (pos.pixels + _autoScrollVelocity)
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    if ((nextOffset - pos.pixels).abs() < 0.01) return;
+    final double targetX =
+        _lastMarqueeViewportPos!.dx.clamp(0.0, _lastViewportWidth);
+    final double targetY =
+        (_lastMarqueeViewportPos!.dy + nextOffset).clamp(0.0, _lastCanvasHeight);
+    final nextCurrent = Offset(targetX, targetY);
+    if ((nextOffset - pos.pixels).abs() < 0.01) {
+      if (_marqueeCurrent != nextCurrent) {
+        setState(() {
+          _marqueeCurrent = nextCurrent;
+        });
+        _updateMarqueeSelection(_lastMetrics!);
+      }
+      _stopAutoScroll();
+      return;
+    }
     _scrollController.jumpTo(nextOffset);
     _scrollOffset = nextOffset;
     setState(() {
-      _marqueeCurrent = Offset(
-        _lastMarqueeViewportPos!.dx,
-        (_lastMarqueeViewportPos!.dy + nextOffset)
-            .clamp(0.0, pos.maxScrollExtent + pos.viewportDimension),
-      );
+      _marqueeCurrent = nextCurrent;
     });
     _updateMarqueeSelection(_lastMetrics!);
   }
@@ -972,6 +985,10 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     if (next.isNotEmpty) {
       _anchorKey = next.first;
       _focusedKey = next.last;
+    }
+    if (next.length == widget.selectedKeys.length &&
+        next.containsAll(widget.selectedKeys)) {
+      return;
     }
     widget.onSelectionChanged!(next);
   }
@@ -1125,6 +1142,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
 
                             final double canvasHeight =
                                 math.max(viewportHeight, metrics.totalHeight);
+                            _lastViewportWidth = viewportWidth;
+                            _lastCanvasHeight = canvasHeight;
 
                             return ScrollConfiguration(
                               behavior:
@@ -1137,6 +1156,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                 },
                               ),
                               child: SingleChildScrollView(
+                                key: _viewportKey,
                                 controller: _scrollController,
                                 physics:
                                     (_touchMarqueeActive || _touchDragReady)
@@ -1306,37 +1326,56 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                         _marqueeDidDrag = true;
                                         _marqueeStart = _marqueeOrigin;
                                       }
-                                      setState(() {
-                                        _marqueeCurrent = event.localPosition;
-                                      });
-                                      _updateMarqueeSelection(metrics);
-
                                       final double currentOffset =
                                           _scrollController.hasClients
                                               ? _scrollController.offset
                                               : 0.0;
-                                      final double viewportY =
-                                          event.localPosition.dy -
-                                              currentOffset;
-                                      _lastMarqueeViewportPos = Offset(
-                                        event.localPosition.dx,
-                                        viewportY,
+                                      final viewportBox = _viewportKey
+                                          .currentContext
+                                          ?.findRenderObject() as RenderBox?;
+                                      final Offset viewportPos =
+                                          (viewportBox != null &&
+                                                  viewportBox.hasSize &&
+                                                  viewportBox.attached)
+                                              ? viewportBox
+                                                  .globalToLocal(event.position)
+                                              : Offset(
+                                                  event.localPosition.dx,
+                                                  event.localPosition.dy -
+                                                      currentOffset,
+                                                );
+                                      final Offset canvasPos = Offset(
+                                        viewportPos.dx
+                                            .clamp(0.0, viewportWidth),
+                                        (viewportPos.dy + currentOffset)
+                                            .clamp(0.0, canvasHeight),
                                       );
+                                      setState(() {
+                                        _marqueeCurrent = canvasPos;
+                                      });
+                                      _updateMarqueeSelection(metrics);
+
+                                      final double viewportY = viewportPos.dy;
+                                      _lastMarqueeViewportPos = viewportPos;
                                       _lastMetrics = metrics;
-                                      const double edgeZone = 48.0;
+                                      const double edgeZone = 64.0;
+                                      const double baseStep = 10.0;
+                                      final double bottomTrigger = math.max(
+                                        edgeZone,
+                                        viewportHeight -
+                                            bottomInset -
+                                            edgeZone,
+                                      );
                                       if (viewportY < edgeZone) {
-                                        _autoScrollVelocity = -10.0 *
+                                        _autoScrollVelocity = -baseStep *
                                             ((edgeZone - viewportY) / edgeZone)
-                                                .clamp(0.15, 2.5);
+                                                .clamp(0.2, 2.0);
                                         _ensureAutoScrollTimer();
-                                      } else if (viewportY >
-                                          viewportHeight - edgeZone) {
-                                        _autoScrollVelocity = 10.0 *
-                                            ((viewportY -
-                                                        (viewportHeight -
-                                                            edgeZone)) /
+                                      } else if (viewportY > bottomTrigger) {
+                                        _autoScrollVelocity = baseStep *
+                                            ((viewportY - bottomTrigger) /
                                                     edgeZone)
-                                                .clamp(0.15, 2.5);
+                                                .clamp(0.2, 2.0);
                                         _ensureAutoScrollTimer();
                                       } else {
                                         _stopAutoScroll();
@@ -1451,8 +1490,13 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                         return;
                                       }
                                       _stopAutoScroll();
+                                      if (_marqueeDidDrag) {
+                                        _suppressNextCanvasTap = true;
+                                        _marqueeDidDrag = false;
+                                      }
                                       _marqueePointer = null;
                                       _marqueeOrigin = null;
+                                      _lastMarqueeViewportPos = null;
                                       if (_marqueeStart != null) {
                                         setState(() {
                                           _marqueeStart = null;
@@ -1487,6 +1531,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                       _stopAutoScroll();
                                       _marqueePointer = null;
                                       _marqueeOrigin = null;
+                                      _lastMarqueeViewportPos = null;
                                       _marqueeDidDrag = false;
                                       if (_touchMarqueeActive ||
                                           _marqueeStart != null) {
@@ -1814,8 +1859,13 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
             decoration: BoxDecoration(
               color: bgColor,
               borderRadius: BorderRadius.circular(radius),
-              border: border,
             ),
+            foregroundDecoration: border != null
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    border: border,
+                  )
+                : null,
             child: widget.mode == AdwItemViewMode.grid
                 ? _buildGridContent(context, theme)
                 : _buildListContent(context, theme),
