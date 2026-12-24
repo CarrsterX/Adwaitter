@@ -669,9 +669,9 @@ class _AdwPopupWindowHost extends StatelessWidget {
               behavior: scrollBehavior,
               child: DefaultTextStyle(
                 style: theme.typography.body,
-                child: DefaultTextEditingShortcuts(
-                  child: Shortcuts(
-                    shortcuts: WidgetsApp.defaultShortcuts,
+                child: Shortcuts(
+                  shortcuts: WidgetsApp.defaultShortcuts,
+                  child: DefaultTextEditingShortcuts(
                     child: Actions(
                       actions: WidgetsApp.defaultActions,
                       child: CallbackShortcuts(
