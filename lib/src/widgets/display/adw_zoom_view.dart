@@ -803,7 +803,10 @@ class _AdwZoomViewState extends State<AdwZoomView> {
                   ),
                 child: AnimatedRotation(
                   turns: _controller.quarterTurns / 4.0,
-                  duration: const Duration(milliseconds: 220),
+                  duration: AdwCurves.resolve(
+                    context,
+                    const Duration(milliseconds: 220),
+                  ),
                   curve: Curves.easeOutCubic,
                   child: widget.child,
                 ),

@@ -82,6 +82,8 @@ class AdwScrollBehavior extends ScrollBehavior {
 /// from GNOME Libadwaita (`_scrolling.scss`), painting a soft elliptical radial
 /// light gradient anchored to the leading or trailing edge when scrolling hits
 /// a boundary via touch, drag, fling, mouse wheel, or trackpad.
+///
+/// {@category Core}
 class AdwOverscrollIndicator extends StatefulWidget {
   final AxisDirection axisDirection;
   final Widget child;

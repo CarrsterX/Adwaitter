@@ -72,6 +72,8 @@ class AdwShortcutsSection {
 /// - Space-separated alternative accelerators (e.g.
 ///   `'<Shift><Ctrl>Tab <Ctrl>Page_Up'`), separated by `/`.
 /// - Ranges (`'<Alt>1...9'`).
+///
+/// {@category Overlays}
 class AdwShortcutLabel extends StatelessWidget {
   /// Creates an [AdwShortcutLabel].
   const AdwShortcutLabel({
@@ -139,7 +141,7 @@ class AdwShortcutLabel extends StatelessWidget {
             ),
           );
         } else {
-          children.add(_Keycap(label: token.label));
+          children.add(AdwKeycap(label: token.label));
         }
       }
     }
@@ -279,9 +281,14 @@ class _AccelToken {
   final bool isSeparator;
 }
 
-class _Keycap extends StatelessWidget {
-  const _Keycap({required this.label});
+/// Individual keyboard keycap pill matching Libadwaita's `.keycap` style.
+///
+/// {@category Overlays}
+class AdwKeycap extends StatelessWidget {
+  /// Creates an [AdwKeycap] displaying [label].
+  const AdwKeycap({super.key, required this.label});
 
+  /// Text or symbol rendered inside the keycap.
   final String label;
 
   @override

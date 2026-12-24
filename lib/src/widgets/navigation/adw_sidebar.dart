@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
+import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 import 'adw_navigation_split_view.dart';
 
@@ -154,7 +155,10 @@ class _AdwSidebarFocusGroupState extends State<AdwSidebarFocusGroup> {
       Scrollable.ensureVisible(
         target.context!,
         alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        duration: const Duration(milliseconds: 120),
+        duration: AdwCurves.resolve(
+          target.context!,
+          const Duration(milliseconds: 120),
+        ),
       );
     }
   }

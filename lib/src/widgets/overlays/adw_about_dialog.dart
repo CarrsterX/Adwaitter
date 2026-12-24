@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_text_selection.dart';
+import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 import '../containers/adw_action_row.dart';
 import '../containers/adw_preferences_group.dart';
@@ -366,13 +367,19 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                 isFlat: true,
                 title: AnimatedOpacity(
                   opacity: _showScrolledTitle ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: AdwCurves.resolve(
+                    context,
+                    const Duration(milliseconds: 200),
+                  ),
                   curve: Curves.easeOutCubic,
                   child: AnimatedSlide(
                     offset: _showScrolledTitle
                         ? Offset.zero
                         : const Offset(0, 0.35),
-                    duration: const Duration(milliseconds: 200),
+                    duration: AdwCurves.resolve(
+                      context,
+                      const Duration(milliseconds: 200),
+                    ),
                     curve: Curves.easeOutCubic,
                     child: Text(widget.applicationName),
                   ),

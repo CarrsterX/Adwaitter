@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -14,6 +15,7 @@ import '../../theme/adw_theme.dart';
 import '../containers/adw_status_page.dart';
 import '../controls/adw_button.dart';
 import '../controls/adw_search_bar.dart';
+import '../display/adw_spinner.dart';
 import '../layout/adw_header_bar.dart';
 import '../layout/adw_toolbar_view.dart';
 
@@ -1140,7 +1142,7 @@ class _AdwTabItemState extends State<_AdwTabItem> {
   Widget _buildPinnedContent(Color fg) {
     Widget content;
     if (widget.page.loading) {
-      content = _AdwMiniSpinner(color: fg);
+      content = AdwSpinner(size: 14, color: fg);
     } else if (widget.page.indicatorIcon != null) {
       content = _buildIndicatorWidget(fg);
     } else if (widget.page.icon != null) {
@@ -1172,7 +1174,7 @@ class _AdwTabItemState extends State<_AdwTabItem> {
   ) {
     final Widget? leadingIcon;
     if (widget.page.loading) {
-      leadingIcon = _AdwMiniSpinner(color: fg);
+      leadingIcon = AdwSpinner(size: 14, color: fg);
     } else if (widget.page.icon != null) {
       leadingIcon = IconTheme(
         data: IconThemeData(size: 16, color: fg),
@@ -1354,13 +1356,14 @@ class AdwTabButton extends StatelessWidget {
   final AdwTabViewController controller;
 
   /// Callback invoked when the button is pressed (typically opens [AdwTabOverview]).
-  final VoidCallback onPressed;
+  /// When `null`, the button is disabled.
+  final VoidCallback? onPressed;
 
   /// Creates a Libadwaita tab counter button.
   const AdwTabButton({
     super.key,
     required this.controller,
-    required this.onPressed,
+    this.onPressed,
   });
 
   @override
@@ -1977,7 +1980,9 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                               revealed: _searchActive,
                                               controller: _searchController,
                                               focusNode: _searchFocusNode,
-                                              placeholder: 'Search tabs',
+                                              placeholder:
+                                                  AdwLocalizations.of(context)
+                                                      .searchTabsPlaceholder,
                                               onChanged: (v) => setState(
                                                   () => _searchQuery = v),
                                               onClose: _toggleSearch,
@@ -2001,10 +2006,14 @@ class _AdwTabOverviewState extends State<AdwTabOverview>
                                                       .colors.statusIconColor,
                                                 ),
                                               ),
-                                              title: const Text(
-                                                  'No Results Found'),
-                                              description: const Text(
-                                                  'Try a different search'),
+                                              title: Text(
+                                                AdwLocalizations.of(context)
+                                                    .noResultsTitle,
+                                              ),
+                                              description: Text(
+                                                AdwLocalizations.of(context)
+                                                    .noResultsDescription,
+                                              ),
                                             )
                                           else
                                             LayoutBuilder(
@@ -2746,7 +2755,7 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (widget.page.loading) ...[
-                          _AdwMiniSpinner(color: fg),
+                          AdwSpinner(size: 14, color: fg),
                           const SizedBox(width: 6),
                         ] else if (widget.showIcon &&
                             widget.page.icon != null) ...[
@@ -2779,68 +2788,6 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
       },
     );
   }
-}
-
-class _AdwMiniSpinner extends StatefulWidget {
-  final Color color;
-
-  const _AdwMiniSpinner({required this.color});
-
-  @override
-  State<_AdwMiniSpinner> createState() => _AdwMiniSpinnerState();
-}
-
-class _AdwMiniSpinnerState extends State<_AdwMiniSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 750),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: RotationTransition(
-        turns: _controller,
-        child: CustomPaint(
-          size: const Size(14, 14),
-          painter: _SpinnerArcPainter(color: widget.color),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpinnerArcPainter extends CustomPainter {
-  final Color color;
-
-  const _SpinnerArcPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final track = Paint()
-      ..color = color.withValues(alpha: 0.20)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-    final arc = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    final rect = Offset.zero & size;
-    canvas.drawArc(rect.deflate(1.5), 0, math.pi * 2, false, track);
-    canvas.drawArc(rect.deflate(1.5), -math.pi / 2, math.pi * 1.2, false, arc);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SpinnerArcPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _TabCloseCrossPainter extends CustomPainter {

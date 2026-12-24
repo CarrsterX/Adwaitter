@@ -313,6 +313,11 @@ class AdwSubWindowManager extends ChangeNotifier {
     }
   }
 
+  /// Configures a native Linux popup window controller with Adwaita defaults.
+  static void configureLinuxPopupWindow(PopupWindowController controller) {
+    sub_window_platform.configureLinuxPopupWindow(controller);
+  }
+
   /// Ensures the primary Linux GTK window (`viewId == 0`) is registered in
   /// `WindowingOwnerLinux.registrar` so `PopupWindowController` can anchor to it.
   Future<bool> ensureRootWindowRegistered() async {

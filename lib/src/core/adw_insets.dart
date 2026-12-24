@@ -15,7 +15,9 @@ double adwBottomSystemInset(BuildContext context) {
 }
 
 /// Marks the bottom system inset as consumed (padding and viewPadding) so
-/// descendants such as  do not reserve it again.
+/// descendants such as [AdwToolbarView] do not reserve it again.
+///
+/// {@category Core}
 class AdwBottomInsetConsumer extends StatelessWidget {
   final Widget child;
   final bool enabled;

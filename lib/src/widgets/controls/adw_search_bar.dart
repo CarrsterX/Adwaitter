@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_text_selection.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -55,8 +56,9 @@ class AdwSearchBar extends StatefulWidget {
   /// Optional focus node receiving focus automatically when [revealed] turns `true`.
   final FocusNode? focusNode;
 
-  /// Hint text shown when the search field is empty. Defaults to `'Search'`.
-  final String placeholder;
+  /// Hint text shown when the search field is empty. Defaults to
+  /// `AdwLocalizations.of(context).searchPlaceholder`.
+  final String? placeholder;
 
   /// Maximum width of the centered search entry. Defaults to `400.0`.
   final double maxWidth;
@@ -107,7 +109,7 @@ class AdwSearchBar extends StatefulWidget {
     required this.revealed,
     this.controller,
     this.focusNode,
-    this.placeholder = 'Search',
+    this.placeholder,
     this.maxWidth = 400.0,
     this.padding = const EdgeInsets.fromLTRB(12, 4, 12, 8),
     this.onChanged,
@@ -254,7 +256,9 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
                                       children: [
                                         if (!hasText)
                                           Text(
-                                            widget.placeholder,
+                                            widget.placeholder ??
+                                                AdwLocalizations.of(context)
+                                                    .searchPlaceholder,
                                             style:
                                                 theme.typography.body.copyWith(
                                               color: theme

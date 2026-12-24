@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -336,7 +337,8 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                                       ),
                                       Semantics(
                                         button: true,
-                                        label: 'Close',
+                                        label: AdwLocalizations.of(context)
+                                            .closeLabel,
                                         onTap: _dismissCurrentToast,
                                         child: FocusableActionDetector(
                                           mouseCursor: SystemMouseCursors.click,

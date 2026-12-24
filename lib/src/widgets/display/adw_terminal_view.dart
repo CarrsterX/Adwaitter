@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
 import '../../core/adw_text_selection.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_theme.dart';
 import '../overlays/adw_popover.dart';
 
@@ -1573,7 +1574,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       if (widget.onOpenInFileManager != null)
         ContextMenuButtonItem(
           type: ContextMenuButtonType.custom,
-          label: 'Open in File Manager',
+          label: AdwLocalizations.of(context).openInFileManagerLabel,
           onPressed: () {
             _touchToolbarController.remove();
             widget.onOpenInFileManager!();
@@ -1581,7 +1582,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
         ),
       ContextMenuButtonItem(
         type: ContextMenuButtonType.custom,
-        label: 'Clear',
+        label: AdwLocalizations.of(context).clearLabel,
         onPressed: () {
           _touchToolbarController.remove();
           widget.controller.clear();
@@ -1647,7 +1648,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                 ? widget.contextMenuBuilder!(popoverContext, handle)
                 : [
                     AdwPopoverMenuItem(
-                      label: 'Copy',
+                      label: AdwLocalizations.of(popoverContext).copyLabel,
                       trailing: Text(
                         defaultTargetPlatform == TargetPlatform.windows
                             ? 'Ctrl+C'
@@ -1664,7 +1665,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                           : null,
                     ),
                     AdwPopoverMenuItem(
-                      label: 'Paste',
+                      label: AdwLocalizations.of(popoverContext).pasteLabel,
                       trailing: Text(
                         defaultTargetPlatform == TargetPlatform.windows
                             ? 'Ctrl+V'
@@ -1681,7 +1682,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                           : null,
                     ),
                     AdwPopoverMenuItem(
-                      label: 'Select All',
+                      label: AdwLocalizations.of(popoverContext).selectAllLabel,
                       onTap: () {
                         handle.dismiss();
                         widget.controller.selectAll();
@@ -1689,7 +1690,8 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                     ),
                     if (widget.onOpenInFileManager != null)
                       AdwPopoverMenuItem(
-                        label: 'Open in File Manager',
+                        label: AdwLocalizations.of(popoverContext)
+                            .openInFileManagerLabel,
                         onTap: () {
                           handle.dismiss();
                           widget.onOpenInFileManager!();
@@ -1697,7 +1699,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                       ),
                     if (widget.controller.hasSelection)
                       AdwPopoverMenuItem(
-                        label: 'Share…',
+                        label: AdwLocalizations.of(popoverContext).shareLabel,
                         onTap: () async {
                           final text = widget.controller.selectedText;
                           handle.dismiss();

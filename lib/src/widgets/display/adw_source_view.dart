@@ -122,7 +122,7 @@ class AdwSourceEditingController extends TextEditingController {
       );
     }
 
-    final matchColor = const Color(0xFFF6D32D).withValues(alpha: 0.28);
+    final matchColor = theme.colors.searchMatchHighlightColor;
     final activeColor = theme.colors.accentColor.withValues(alpha: 0.42);
     final children = <InlineSpan>[];
     int cursor = 0;

@@ -15,6 +15,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../theme/adw_colors.dart';
+import '../theme/adw_curves.dart';
 import '../theme/adw_theme.dart';
 import '../widgets/layout/adw_sub_window.dart';
 import '../widgets/layout/adw_window.dart';
@@ -460,7 +461,10 @@ class _AdwSelectionHandleState extends State<_AdwSelectionHandle> {
 
     Widget droplet = AnimatedScale(
       scale: _pressed ? 1.12 : 1.0,
-      duration: const Duration(milliseconds: 120),
+      duration: AdwCurves.resolve(
+        context,
+        const Duration(milliseconds: 120),
+      ),
       curve: Curves.easeOutCubic,
       child: Container(
         width: visualSize,
@@ -2131,6 +2135,8 @@ class _AdwToolbarLayoutDelegate extends SingleChildLayoutDelegate {
 /// Reusable [SelectableRegion] wrapper with consistent Adwaita styling,
 /// teardrop touch handles, OSD touch selection toolbar, vertical desktop
 /// popover menu, touch magnifier, and tap-outside unfocus handling.
+///
+/// {@category Core}
 class AdwSelectableRegion extends StatefulWidget {
   final Widget child;
   final FocusNode? focusNode;
@@ -2209,6 +2215,8 @@ class _AdwSelectableRegionState extends State<AdwSelectableRegion> {
 /// ([TextSelectionGestureDetectorBuilder], Libadwaita teardrop `cursor-handle`s
 /// on touch, OSD `popover.touch-selection` on touch, and vertical
 /// `GtkPopoverMenu` on mouse right-click).
+///
+/// {@category Core}
 class AdwEditableText extends StatefulWidget {
   final GlobalKey<EditableTextState>? editableTextKey;
   final TextEditingController controller;

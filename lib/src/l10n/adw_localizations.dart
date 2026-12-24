@@ -23,60 +23,84 @@ class AdwLocalizations {
         _defaultInstance;
   }
 
+  bool get _isSpanish => locale.languageCode == 'es';
+
   /// Tooltip for the window close button.
-  String get closeButtonTooltip => 'Close';
+  String get closeButtonTooltip => _isSpanish ? 'Cerrar' : 'Close';
 
   /// Tooltip for the window minimize button.
-  String get minimizeButtonTooltip => 'Minimize';
+  String get minimizeButtonTooltip => _isSpanish ? 'Minimizar' : 'Minimize';
 
   /// Tooltip for the window maximize button.
-  String get maximizeButtonTooltip => 'Maximize';
+  String get maximizeButtonTooltip => _isSpanish ? 'Maximizar' : 'Maximize';
 
   /// Tooltip for the window unmaximize/restore button.
-  String get restoreButtonTooltip => 'Restore';
+  String get restoreButtonTooltip => _isSpanish ? 'Restaurar' : 'Restore';
 
   /// Standard "Cancel" dialog action label.
-  String get cancelLabel => 'Cancel';
+  String get cancelLabel => _isSpanish ? 'Cancelar' : 'Cancel';
 
   /// Standard "OK" dialog action label.
-  String get okLabel => 'OK';
+  String get okLabel => _isSpanish ? 'Aceptar' : 'OK';
 
   /// Standard "Close" dialog action label.
-  String get closeLabel => 'Close';
+  String get closeLabel => _isSpanish ? 'Cerrar' : 'Close';
 
   /// Standard "Reset" action label.
-  String get resetLabel => 'Reset';
+  String get resetLabel => _isSpanish ? 'Restablecer' : 'Reset';
+
+  /// Standard "Copy" action label.
+  String get copyLabel => _isSpanish ? 'Copiar' : 'Copy';
+
+  /// Standard "Paste" action label.
+  String get pasteLabel => _isSpanish ? 'Pegar' : 'Paste';
+
+  /// Standard "Select All" action label.
+  String get selectAllLabel =>
+      _isSpanish ? 'Seleccionar todo' : 'Select All';
+
+  /// Standard "Clear" action label.
+  String get clearLabel => _isSpanish ? 'Limpiar' : 'Clear';
+
+  /// Standard "Open in File Manager" action label.
+  String get openInFileManagerLabel =>
+      _isSpanish ? 'Abrir en el gestor de archivos' : 'Open in File Manager';
+
+  /// Standard "Share…" action label.
+  String get shareLabel => _isSpanish ? 'Compartir…' : 'Share…';
 
   /// Default title for [AdwAboutDialog].
-  String get aboutDialogTitle => 'About';
+  String get aboutDialogTitle => _isSpanish ? 'Acerca de' : 'About';
 
   /// Label for the version section in [AdwAboutDialog].
-  String get versionLabel => 'Version';
+  String get versionLabel => _isSpanish ? 'Versión' : 'Version';
 
   /// Label for the credits section in [AdwAboutDialog].
-  String get creditsLabel => 'Credits';
+  String get creditsLabel => _isSpanish ? 'Créditos' : 'Credits';
 
   /// Label for the license section in [AdwAboutDialog].
-  String get licenseLabel => 'License';
+  String get licenseLabel => _isSpanish ? 'Licencia' : 'License';
 
   /// Label for the website link in [AdwAboutDialog].
-  String get websiteLabel => 'Website';
+  String get websiteLabel => _isSpanish ? 'Sitio web' : 'Website';
 
   /// Default placeholder text for search inputs.
-  String get searchPlaceholder => 'Search';
+  String get searchPlaceholder => _isSpanish ? 'Buscar' : 'Search';
+
+  /// Default placeholder text for tab search inputs.
+  String get searchTabsPlaceholder =>
+      _isSpanish ? 'Buscar pestañas' : 'Search tabs';
 
   /// Tooltip for clear-text buttons inside entries and search bars.
-  String get clearTextTooltip => 'Clear text';
+  String get clearTextTooltip => _isSpanish ? 'Limpiar texto' : 'Clear text';
 
   /// Default title shown when a search query yields no results.
-  String get noResultsTitle => locale.languageCode == 'es'
-      ? 'No se encontraron resultados'
-      : 'No Results Found';
+  String get noResultsTitle =>
+      _isSpanish ? 'No se encontraron resultados' : 'No Results Found';
 
   /// Default description shown when a search query yields no results.
-  String get noResultsDescription => locale.languageCode == 'es'
-      ? 'Pruebe una búsqueda diferente'
-      : 'Try a different search';
+  String get noResultsDescription =>
+      _isSpanish ? 'Pruebe una búsqueda diferente' : 'Try a different search';
 }
 
 /// Localization delegate for [AdwLocalizations].

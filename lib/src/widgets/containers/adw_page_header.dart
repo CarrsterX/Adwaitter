@@ -2,8 +2,56 @@ import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_theme.dart';
 
+/// Centered header block (`icon`, `title`, `description`) shared by
+/// [AdwStatusPage] and [AdwPreferencesPage].
+///
+/// {@category Containers}
+class AdwPageHeader extends StatelessWidget {
+  /// Optional hero icon displayed above [title].
+  final Widget? icon;
+
+  /// Optional heading widget (typically a [Text]).
+  final Widget? title;
+
+  /// Optional supporting description widget below [title].
+  final Widget? description;
+
+  /// Whether content follows this header (controls bottom spacing).
+  final bool hasContentAfter;
+
+  /// Uses compact typography and spacing when `true`.
+  final bool compact;
+
+  /// Creates a centered Adwaita page header block.
+  const AdwPageHeader({
+    super.key,
+    this.icon,
+    this.title,
+    this.description,
+    this.hasContentAfter = false,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AdwTheme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: buildAdwPageHeader(
+        theme: theme,
+        icon: icon,
+        title: title,
+        description: description,
+        hasContentAfter: hasContentAfter,
+        compact: compact,
+      ),
+    );
+  }
+}
+
 /// Builds the centered optional header widgets (`icon`, `title`, `description`)
-/// shared between `AdwStatusPage` and `AdwPreferencesPage`.
+/// shared between [AdwStatusPage] and [AdwPreferencesPage].
 List<Widget> buildAdwPageHeader({
   required AdwThemeData theme,
   Widget? icon,

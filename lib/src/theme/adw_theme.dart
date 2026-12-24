@@ -357,6 +357,24 @@ class AdwColorScheme {
   /// Subtle border color for OSD popovers (`AdwPopover`).
   Color get osdBorderColor => const Color(0x1AFFFFFF);
 
+  /// Drop shadow color for OSD controls and floating pills.
+  Color get osdShadowColor => const Color(0x2E000000);
+
+  /// Highlight color for inactive search matches inside source/code editors.
+  Color get searchMatchHighlightColor =>
+      const Color(0xFFF6D32D).withValues(alpha: 0.28);
+
+  /// Light tile color for transparency checkerboards (e.g. image viewer).
+  Color get checkerboardLightColor =>
+      isDark ? const Color(0xFF28282C) : const Color(0xFFEAEAEF);
+
+  /// Dark tile color for transparency checkerboards (e.g. image viewer).
+  Color get checkerboardDarkColor =>
+      isDark ? const Color(0xFF1E1E22) : const Color(0xFFDADAE0);
+
+  /// Subtle drop shadow color for floating status pills and overlays.
+  Color get statusPillShadowColor => const Color(0x29000000);
+
   /// Search field background inside `AdwComboRow` popovers (`10%` of `popoverForeground`).
   Color get comboSearchBackground =>
       AdwColors.colorMixTransparent(popoverForeground, 0.10);
