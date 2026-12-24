@@ -35,6 +35,7 @@
 library adwaitter;
 
 // Core framework behaviors
+export 'src/core/adw_glyphs.dart';
 export 'src/core/adw_insets.dart';
 export 'src/core/adw_scroll_behavior.dart';
 export 'src/core/adw_scrollbar.dart';

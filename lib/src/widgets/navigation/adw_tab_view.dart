@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
 import '../../l10n/adw_localizations.dart';
@@ -1195,7 +1196,10 @@ class _AdwTabItemState extends State<_AdwTabItem> {
               onTap: widget.onClose,
               child: CustomPaint(
                 size: const Size(12, 12),
-                painter: _TabCloseCrossPainter(color: fg),
+                painter: AdwCloseGlyphPainter(
+                  strokeWidth: 1.8,
+                  color: fg,
+                ),
               ),
             )
           : null,
@@ -2727,7 +2731,7 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
                                     ? const _TabUnpinPainter(
                                         color: AdwColors.light1,
                                       )
-                                    : const _TabCloseCrossPainter(
+                                    : const AdwCloseGlyphPainter(
                                         color: AdwColors.light1,
                                         strokeWidth: 2.0,
                                       ),
@@ -2788,39 +2792,6 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
       },
     );
   }
-}
-
-class _TabCloseCrossPainter extends CustomPainter {
-  final Color color;
-  final double strokeWidth;
-
-  const _TabCloseCrossPainter({
-    required this.color,
-    this.strokeWidth = 1.8,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(size.width * 0.22, size.height * 0.22),
-      Offset(size.width * 0.78, size.height * 0.78),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.78, size.height * 0.22),
-      Offset(size.width * 0.22, size.height * 0.78),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _TabCloseCrossPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }
 
 class _TabUnpinPainter extends CustomPainter {

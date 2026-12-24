@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_desktop_settings.dart';
 import '../../theme/adw_metrics.dart';
@@ -132,7 +133,11 @@ class AdwHeaderBar extends StatelessWidget {
         onPressed: () => navScope!.controller.pop(),
         child: CustomPaint(
           size: const Size(16, 16),
-          painter: _BackChevronPainter(color: theme.colors.foreground),
+          painter: AdwChevronPainter(
+            direction: AdwGlyphDirection.left,
+            strokeWidth: 2.0,
+            color: theme.colors.foreground,
+          ),
         ),
       );
     }
@@ -583,31 +588,4 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
     return oldDelegate.padding != padding ||
         oldDelegate.textDirection != textDirection;
   }
-}
-
-class _BackChevronPainter extends CustomPainter {
-  final Color color;
-
-  const _BackChevronPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.68, size.height * 0.14)
-      ..lineTo(size.width * 0.30, size.height * 0.50)
-      ..lineTo(size.width * 0.68, size.height * 0.86);
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

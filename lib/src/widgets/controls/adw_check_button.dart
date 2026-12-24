@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 
@@ -300,7 +301,7 @@ class _AdwCheckboxState extends State<AdwCheckbox> {
                           AdwCurves.resolve(context, AdwCurves.shortDuration),
                       curve: AdwCurves.standard,
                       child: CustomPaint(
-                        painter: _CheckmarkPainter(
+                        painter: AdwCheckGlyphPainter(
                           color: theme.colors.accentForeground,
                         ),
                       ),
@@ -308,7 +309,7 @@ class _AdwCheckboxState extends State<AdwCheckbox> {
                   )
                 : (isChecked
                     ? CustomPaint(
-                        painter: _CheckmarkPainter(
+                        painter: AdwCheckGlyphPainter(
                           color: theme.colors.accentForeground,
                         ),
                       )
@@ -318,31 +319,4 @@ class _AdwCheckboxState extends State<AdwCheckbox> {
       ),
     );
   }
-}
-
-class _CheckmarkPainter extends CustomPainter {
-  final Color color;
-
-  const _CheckmarkPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path()
-      ..moveTo(size.width * 0.24, size.height * 0.52)
-      ..lineTo(size.width * 0.43, size.height * 0.70)
-      ..lineTo(size.width * 0.76, size.height * 0.32);
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CheckmarkPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

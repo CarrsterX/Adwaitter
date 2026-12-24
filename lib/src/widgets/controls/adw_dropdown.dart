@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -110,7 +111,8 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
                     trailing: item == widget.value
                         ? CustomPaint(
                             size: const Size(14, 14),
-                            painter: _DropdownCheckPainter(
+                            painter: AdwCheckGlyphPainter(
+                              strokeWidth: 1.8,
                               color: theme.colors.windowForeground,
                             ),
                           )
@@ -226,7 +228,10 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
                 const SizedBox(width: 8.0),
                 CustomPaint(
                   size: const Size(12, 12),
-                  painter: _DropdownChevronPainter(color: effectiveFg),
+                  painter: AdwChevronPainter(
+                    direction: AdwGlyphDirection.down,
+                    color: effectiveFg,
+                  ),
                 ),
               ],
             ),
@@ -235,56 +240,4 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
       ),
     );
   }
-}
-
-class _DropdownChevronPainter extends CustomPainter {
-  final Color color;
-
-  const _DropdownChevronPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.22, size.height * 0.36)
-      ..lineTo(size.width * 0.50, size.height * 0.66)
-      ..lineTo(size.width * 0.78, size.height * 0.36);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _DropdownChevronPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _DropdownCheckPainter extends CustomPainter {
-  final Color color;
-
-  const _DropdownCheckPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.20, size.height * 0.52)
-      ..lineTo(size.width * 0.42, size.height * 0.74)
-      ..lineTo(size.width * 0.80, size.height * 0.28);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _DropdownCheckPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_insets.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
@@ -387,8 +388,9 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                                               child: Center(
                                                 child: CustomPaint(
                                                   size: const Size(8, 8),
-                                                  painter:
-                                                      _ToastCloseIconPainter(
+                                                  painter: AdwCloseGlyphPainter(
+                                                    strokeWidth: 1.5,
+                                                    insetFraction: 0.10,
                                                     color: theme
                                                         .colors.toastForeground,
                                                   ),
@@ -415,35 +417,4 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
       ),
     );
   }
-}
-
-class _ToastCloseIconPainter extends CustomPainter {
-  final Color color;
-
-  const _ToastCloseIconPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    const inset = 0.75;
-    canvas.drawLine(
-      const Offset(inset, inset),
-      Offset(size.width - inset, size.height - inset),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width - inset, inset),
-      Offset(inset, size.height - inset),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_ToastCloseIconPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

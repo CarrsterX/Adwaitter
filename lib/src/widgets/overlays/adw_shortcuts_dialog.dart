@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_text_selection.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
@@ -525,7 +526,7 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
         content = AdwStatusPage(
           icon: CustomPaint(
             size: const Size(96, 96),
-            painter: _SearchIconPainter(
+            painter: AdwSearchGlyphPainter(
               color: theme.colors.foreground.withValues(alpha: 0.45),
               strokeWidth: 6.5,
             ),
@@ -595,7 +596,7 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
                     children: [
                       CustomPaint(
                         size: const Size(15, 15),
-                        painter: _SearchIconPainter(
+                        painter: AdwSearchGlyphPainter(
                           color: theme.colors.secondaryForeground,
                         ),
                       ),
@@ -749,47 +750,6 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
         ),
       ),
     );
-  }
-}
-
-class _SearchIconPainter extends CustomPainter {
-  const _SearchIconPainter({
-    required this.color,
-    this.strokeWidth = 1.6,
-  });
-
-  final Color color;
-  final double strokeWidth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    final radius = size.width * 0.34;
-    final center = Offset(
-      radius + strokeWidth * 0.6,
-      radius + strokeWidth * 0.6,
-    );
-    canvas.drawCircle(center, radius, paint);
-
-    final handleStart = Offset(
-      center.dx + radius * 0.72,
-      center.dy + radius * 0.72,
-    );
-    final handleEnd = Offset(
-      size.width - strokeWidth * 0.6,
-      size.height - strokeWidth * 0.6,
-    );
-    canvas.drawLine(handleStart, handleEnd, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SearchIconPainter oldDelegate) {
-    return color != oldDelegate.color || strokeWidth != oldDelegate.strokeWidth;
   }
 }
 

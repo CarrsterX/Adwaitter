@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_text_selection.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
@@ -666,7 +667,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
                                     padding: const EdgeInsets.all(4.0),
                                     child: CustomPaint(
                                       size: const Size(14, 14),
-                                      painter: _PathSearchIconPainter(
+                                      painter: AdwSearchGlyphPainter(
                                         color: theme.colors.secondaryForeground,
                                       ),
                                     ),
@@ -798,7 +799,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
               widget.searchPrefix ??
                   CustomPaint(
                     size: const Size(15, 15),
-                    painter: _PathSearchIconPainter(
+                    painter: AdwSearchGlyphPainter(
                       color: theme.colors.secondaryForeground,
                     ),
                   ),
@@ -846,7 +847,8 @@ class _AdwPathBarState extends State<AdwPathBar> {
                         padding: const EdgeInsets.all(4.0),
                         child: CustomPaint(
                           size: const Size(12, 12),
-                          painter: _PathClearIconPainter(
+                          painter: AdwCloseGlyphPainter(
+                            insetFraction: 0.20,
                             color: theme.colors.secondaryForeground,
                           ),
                         ),
@@ -1037,63 +1039,5 @@ class _PathSeparatorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PathSeparatorPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _PathSearchIconPainter extends CustomPainter {
-  final Color color;
-
-  const _PathSearchIconPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    final radius = size.width * 0.32;
-    final center = Offset(size.width * 0.42, size.height * 0.42);
-    canvas.drawCircle(center, radius, paint);
-    canvas.drawLine(
-      Offset(center.dx + radius * 0.72, center.dy + radius * 0.72),
-      Offset(size.width * 0.88, size.height * 0.88),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PathSearchIconPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _PathClearIconPainter extends CustomPainter {
-  final Color color;
-
-  const _PathClearIconPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    canvas.drawLine(
-      Offset(size.width * 0.2, size.height * 0.2),
-      Offset(size.width * 0.8, size.height * 0.8),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.8, size.height * 0.2),
-      Offset(size.width * 0.2, size.height * 0.8),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PathClearIconPainter oldDelegate) =>
       oldDelegate.color != color;
 }

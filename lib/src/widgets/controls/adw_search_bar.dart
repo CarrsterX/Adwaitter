@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_text_selection.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
@@ -245,7 +246,7 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
                                 children: [
                                   CustomPaint(
                                     size: const Size(14, 14),
-                                    painter: _SearchBarLensPainter(
+                                    painter: AdwSearchGlyphPainter(
                                       color: theme.colors.secondaryForeground,
                                     ),
                                   ),
@@ -308,7 +309,9 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
                                           child: Center(
                                             child: CustomPaint(
                                               size: const Size(9, 9),
-                                              painter: _SearchBarClearPainter(
+                                              painter: AdwCloseGlyphPainter(
+                                                strokeWidth: 1.5,
+                                                insetFraction: 0.06,
                                                 color: theme
                                                     .colors.secondaryForeground,
                                               ),
@@ -463,62 +466,4 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
 
     return spans;
   }
-}
-
-class _SearchBarLensPainter extends CustomPainter {
-  final Color color;
-
-  const _SearchBarLensPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    final center = Offset(size.width * 0.42, size.height * 0.42);
-    final radius = size.width * 0.30;
-    canvas.drawCircle(center, radius, paint);
-    canvas.drawLine(
-      Offset(center.dx + radius * 0.72, center.dy + radius * 0.72),
-      Offset(size.width * 0.88, size.height * 0.88),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SearchBarLensPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _SearchBarClearPainter extends CustomPainter {
-  final Color color;
-
-  const _SearchBarClearPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawLine(
-      const Offset(0.5, 0.5),
-      Offset(size.width - 0.5, size.height - 0.5),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width - 0.5, 0.5),
-      Offset(0.5, size.height - 0.5),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SearchBarClearPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

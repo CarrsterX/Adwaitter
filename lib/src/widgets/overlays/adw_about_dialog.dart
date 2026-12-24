@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_text_selection.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
@@ -1032,36 +1033,15 @@ class _ChevronRightIcon extends StatelessWidget {
     return SizedBox(
       width: 18,
       height: 18,
-      child: CustomPaint(painter: _ChevronRightPainter(color: color)),
+      child: CustomPaint(
+        painter: AdwChevronPainter(
+          direction: AdwGlyphDirection.right,
+          strokeWidth: 2.25,
+          color: color,
+        ),
+      ),
     );
   }
-}
-
-class _ChevronRightPainter extends CustomPainter {
-  const _ChevronRightPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final u = size.width / 16.0;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0 * u
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(6.0 * u, 3.5 * u)
-      ..lineTo(10.5 * u, 8.0 * u)
-      ..lineTo(6.0 * u, 12.5 * u);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_ChevronRightPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _ExternalLinkIcon extends StatelessWidget {

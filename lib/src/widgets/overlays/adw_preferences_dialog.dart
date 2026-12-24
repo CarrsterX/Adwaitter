@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../core/adw_text_selection.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
@@ -553,7 +554,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                         children: [
                           CustomPaint(
                             size: const Size(15, 15),
-                            painter: _PrefSearchIconPainter(
+                            painter: AdwSearchGlyphPainter(
                               color: theme.colors.secondaryForeground,
                             ),
                           ),
@@ -639,7 +640,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                 body = AdwStatusPage(
                   icon: CustomPaint(
                     size: const Size(128, 128),
-                    painter: _PrefSearchIconPainter(
+                    painter: AdwSearchGlyphPainter(
                       color: theme.colors.foreground.withValues(alpha: 0.45),
                       strokeWidth: 6.5,
                     ),
@@ -713,7 +714,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                         onPressed: _toggleSearch,
                         child: CustomPaint(
                           size: const Size(15, 15),
-                          painter: _PrefSearchIconPainter(
+                          painter: AdwSearchGlyphPainter(
                             color: theme.colors.foreground,
                           ),
                         ),
@@ -754,47 +755,6 @@ class _SearchMatch {
   final String breadcrumb;
   final int pageIndex;
   final VoidCallback? onActivated;
-}
-
-class _PrefSearchIconPainter extends CustomPainter {
-  const _PrefSearchIconPainter({
-    required this.color,
-    this.strokeWidth = 1.6,
-  });
-
-  final Color color;
-  final double strokeWidth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    final radius = size.width * 0.34;
-    final center = Offset(
-      radius + strokeWidth * 0.6,
-      radius + strokeWidth * 0.6,
-    );
-    canvas.drawCircle(center, radius, paint);
-
-    final handleStart = Offset(
-      center.dx + radius * 0.72,
-      center.dy + radius * 0.72,
-    );
-    final handleEnd = Offset(
-      size.width - strokeWidth * 0.6,
-      size.height - strokeWidth * 0.6,
-    );
-    canvas.drawLine(handleStart, handleEnd, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PrefSearchIconPainter oldDelegate) {
-    return color != oldDelegate.color || strokeWidth != oldDelegate.strokeWidth;
-  }
 }
 
 class _PrefClearIconPainter extends CustomPainter {

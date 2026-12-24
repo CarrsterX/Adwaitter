@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
@@ -996,8 +997,11 @@ class _CarouselNavButtonState extends State<_CarouselNavButton> {
           child: Center(
             child: CustomPaint(
               size: const Size(12, 12),
-              painter: _ChevronPainter(
-                direction: widget.direction,
+              painter: AdwChevronPainter(
+                direction: widget.direction == _NavDirection.previous
+                    ? AdwGlyphDirection.left
+                    : AdwGlyphDirection.right,
+                strokeWidth: 2.0,
                 color: AdwColors.light1,
               ),
             ),
@@ -1005,44 +1009,6 @@ class _CarouselNavButtonState extends State<_CarouselNavButton> {
         ),
       ),
     );
-  }
-}
-
-class _ChevronPainter extends CustomPainter {
-  final _NavDirection direction;
-  final Color color;
-
-  const _ChevronPainter({
-    required this.direction,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path();
-    if (direction == _NavDirection.previous) {
-      path.moveTo(size.width * 0.7, size.height * 0.1);
-      path.lineTo(size.width * 0.3, size.height * 0.5);
-      path.lineTo(size.width * 0.7, size.height * 0.9);
-    } else {
-      path.moveTo(size.width * 0.3, size.height * 0.1);
-      path.lineTo(size.width * 0.7, size.height * 0.5);
-      path.lineTo(size.width * 0.3, size.height * 0.9);
-    }
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ChevronPainter oldDelegate) {
-    return direction != oldDelegate.direction || color != oldDelegate.color;
   }
 }
 
