@@ -87,6 +87,14 @@ class AdwEntryRow extends StatefulWidget {
   /// Optional input formatters applied to user edits.
   final List<TextInputFormatter>? inputFormatters;
 
+  /// Applies Libadwaita `.warning` styling (amber foreground, icon, and focus
+  /// ring) matching GNOME HIG warning rows such as duplicate folder names.
+  final bool hasWarning;
+
+  /// Applies Libadwaita `.error` styling (destructive foreground, icon, and
+  /// focus ring). Takes precedence over [hasWarning] if both are `true`.
+  final bool hasError;
+
   /// Creates a Libadwaita editable text preference row.
   const AdwEntryRow({
     super.key,
@@ -106,6 +114,8 @@ class AdwEntryRow extends StatefulWidget {
     this.suffix,
     this.keyboardType,
     this.inputFormatters,
+    this.hasWarning = false,
+    this.hasError = false,
   });
 
   @override
@@ -242,6 +252,9 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
+    final Color? stateColor = widget.hasError
+        ? theme.colors.standaloneErrorColor
+        : (widget.hasWarning ? theme.colors.standaloneWarningColor : null);
     final hasText = _controller.text.isNotEmpty;
     final hasTitle = widget.title != null;
     final isFloating = !hasTitle || _isFocused || hasText;
@@ -285,7 +298,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                         borderRadius: AdwGroupRowShape.borderRadiusOf(context),
                         border: _isFocused
                             ? Border.all(
-                                color: theme.colors.accentColor
+                                color: (stateColor ?? theme.colors.accentColor)
                                     .withValues(alpha: 0.75),
                                 width: 2.0,
                               )
@@ -333,8 +346,9 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                                         child: DefaultTextStyle(
                                           style: theme.typography.body.copyWith(
                                             fontSize: 14.0,
-                                            color: theme
-                                                .colors.secondaryForeground,
+                                            color: stateColor ??
+                                                theme
+                                                    .colors.secondaryForeground,
                                           ),
                                           child: widget.title!,
                                         ),
@@ -357,7 +371,8 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                                       inputFormatters: widget.inputFormatters,
                                       style: theme.typography.body.copyWith(
                                         fontSize: 14.0,
-                                        color: theme.colors.foreground,
+                                        color: stateColor ??
+                                            theme.colors.foreground,
                                       ),
                                       placeholderStyle:
                                           theme.typography.body.copyWith(
@@ -391,7 +406,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                               inputFormatters: widget.inputFormatters,
                               style: theme.typography.body.copyWith(
                                 fontSize: 14.0,
-                                color: theme.colors.foreground,
+                                color: stateColor ?? theme.colors.foreground,
                               ),
                               placeholderStyle: theme.typography.body.copyWith(
                                 fontSize: 14.0,
@@ -433,14 +448,15 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                       const SizedBox(width: 8),
                       IconTheme(
                         data: IconThemeData(
-                          color: theme.colors.windowForeground,
+                          color: stateColor ?? theme.colors.windowForeground,
                           size: 16,
                         ),
                         child: widget.editIcon ??
                             CustomPaint(
                               size: const Size(15, 15),
                               painter: _EditPencilPainter(
-                                color: theme.colors.windowForeground,
+                                color:
+                                    stateColor ?? theme.colors.windowForeground,
                               ),
                             ),
                       ),
