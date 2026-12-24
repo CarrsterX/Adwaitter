@@ -83,6 +83,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       ValueNotifier<MagnifierInfo>(MagnifierInfo.empty);
   final ContextMenuController _touchToolbarController = ContextMenuController();
   TextInputConnection? _textInputConnection;
+  TextEditingValue _textEditingValue = TextEditingValue.empty;
   ModalRoute<dynamic>? _observedRoute;
   Animation<double>? _routeAnimation;
   ValueNotifier<bool>? _userGestureNotifier;
@@ -253,7 +254,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
   void _handleFocusChanged() {
     if (_focusNode.hasFocus) {
       _cursorBlinkNotifier.value = true;
-      if (!widget.readOnly && _isTouchPlatform) {
+      if (!widget.readOnly && (_isTouchPlatform || _isDesktopImePlatform)) {
         _openTextInput();
       }
     } else {
@@ -267,8 +268,22 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  bool get _isDesktopImePlatform =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+  bool get _hasActiveComposition =>
+      _textEditingValue.composing.isValid &&
+      !_textEditingValue.composing.isCollapsed;
+
+  bool get _hasAttachedDesktopIme =>
+      _isDesktopImePlatform && (_textInputConnection?.attached ?? false);
+
   bool _canAttachTextInput() {
-    if (!mounted || widget.readOnly || !_isTouchPlatform) return false;
+    if (!mounted ||
+        widget.readOnly ||
+        (!_isTouchPlatform && !_isDesktopImePlatform)) {
+      return false;
+    }
     final route = _observedRoute ?? ModalRoute.of(context);
     if (route != null) {
       if (!route.isCurrent) return false;
@@ -302,9 +317,34 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
         inputAction: TextInputAction.newline,
       ),
     );
+    _textEditingValue = TextEditingValue.empty;
     _textInputConnection!
-      ..setEditingState(TextEditingValue.empty)
+      ..setEditingState(_textEditingValue)
       ..show();
+    if (_isDesktopImePlatform) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _syncTextInputCursorRect();
+      });
+    }
+  }
+
+  void _syncTextInputCursorRect() {
+    final conn = _textInputConnection;
+    if (conn == null || !conn.attached || !mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final transform = box.getTransformTo(null);
+    conn.setEditableSizeAndTransform(box.size, transform);
+    final double scrollY =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    final double cursorX =
+        widget.padding.left + widget.controller.cursorCol * _cellWidth;
+    final double cursorY = widget.padding.top +
+        widget.controller.cursorRow * _cellHeight -
+        scrollY;
+    conn.setComposingRect(
+      Rect.fromLTWH(cursorX, cursorY, _cellWidth, _cellHeight),
+    );
   }
 
   void _dismissSoftKeyboard() {
@@ -320,6 +360,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final conn = _textInputConnection;
     final bool hadConnection = conn != null;
     _textInputConnection = null;
+    _textEditingValue = TextEditingValue.empty;
     if (conn != null && conn.attached) {
       conn.close();
     }
@@ -369,6 +410,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     }
     if (structuralChanged) {
       setState(() {});
+    }
+    if (_hasAttachedDesktopIme) {
+      _syncTextInputCursorRect();
     }
   }
 
@@ -464,6 +508,24 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
 
     if (widget.readOnly) return KeyEventResult.ignored;
 
+    // While an IME (IBus/Fcitx) composition is active, let navigation,
+    // commit, and cancel keys stay with the input method.
+    if (_hasActiveComposition &&
+        !ctrl &&
+        !alt &&
+        !meta &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter ||
+            key == LogicalKeyboardKey.backspace ||
+            key == LogicalKeyboardKey.tab ||
+            key == LogicalKeyboardKey.escape ||
+            key == LogicalKeyboardKey.arrowUp ||
+            key == LogicalKeyboardKey.arrowDown ||
+            key == LogicalKeyboardKey.arrowRight ||
+            key == LogicalKeyboardKey.arrowLeft)) {
+      return KeyEventResult.ignored;
+    }
+
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       _sendInput('\r');
@@ -529,6 +591,12 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
 
     final String? ch = event.character;
     if (ch != null && ch.isNotEmpty && !ctrl && !meta) {
+      // On Linux desktop with an active TextInput/IME connection, plain text
+      // commits arrive via updateEditingValue (supporting dead keys and CJK
+      // preedit). Skip event.character when Alt is not held to avoid doubles.
+      if (_hasAttachedDesktopIme && !alt) {
+        return KeyEventResult.ignored;
+      }
       _sendInput(alt ? '\x1b$ch' : ch);
       return KeyEventResult.handled;
     }
@@ -1159,19 +1227,31 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     ];
   }
 
-  // --- TextInputClient (mobile soft keyboard) ---
+  // --- TextInputClient (mobile soft keyboard & desktop IME / IBus) ---
 
   @override
-  TextEditingValue? get currentTextEditingValue => TextEditingValue.empty;
+  TextEditingValue? get currentTextEditingValue => _textEditingValue;
 
   @override
   AutofillScope? get currentAutofillScope => null;
 
   @override
   void updateEditingValue(TextEditingValue value) {
+    final bool isComposing =
+        value.composing.isValid && !value.composing.isCollapsed;
+    if (isComposing) {
+      _textEditingValue = value;
+      if (_isDesktopImePlatform) {
+        _syncTextInputCursorRect();
+      }
+      return;
+    }
     if (value.text.isNotEmpty) {
       _sendInput(value.text);
-      _textInputConnection?.setEditingState(TextEditingValue.empty);
+      _textEditingValue = TextEditingValue.empty;
+      _textInputConnection?.setEditingState(_textEditingValue);
+    } else if (_textEditingValue != TextEditingValue.empty) {
+      _textEditingValue = TextEditingValue.empty;
     }
   }
 
@@ -1192,7 +1272,10 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
   void showAutocorrectionPromptRect(int start, int end) {}
 
   @override
-  void connectionClosed() => _textInputConnection = null;
+  void connectionClosed() {
+    _textInputConnection = null;
+    _textEditingValue = TextEditingValue.empty;
+  }
 
   @override
   void didChangeInputControl(

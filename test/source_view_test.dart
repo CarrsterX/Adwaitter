@@ -113,6 +113,53 @@ void main() {
     expect(controller.text, '  abc');
   });
 
+  testWidgets('AdwSourceView ignores Tab key while IME composing is active',
+      (tester) async {
+    final controller = AdwSourceEditingController(
+      text: 'abc',
+    );
+    final focusNode = FocusNode();
+    bool ancestorReceivedTab = false;
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      _wrapApp(
+        Focus(
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.tab) {
+              ancestorReceivedTab = true;
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: AdwSourceView(
+            controller: controller,
+            focusNode: focusNode,
+            autofocus: true,
+            tabWidth: 2,
+            insertSpacesInsteadOfTabs: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    controller.value = const TextEditingValue(
+      text: 'abc',
+      selection: TextSelection.collapsed(offset: 3),
+      composing: TextRange(start: 0, end: 3),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+
+    expect(controller.text, 'abc');
+    expect(ancestorReceivedTab, isTrue);
+    expect(controller.value.composing, const TextRange(start: 0, end: 3));
+  });
+
   testWidgets('AdwSourceView with wordWrap=false renders without layout errors',
       (tester) async {
     final controller = AdwSourceEditingController(

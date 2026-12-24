@@ -303,6 +303,10 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     }
 
     final value = _controller.value;
+    // Let active IME composition (IBus/Fcitx/CJK) handle Tab for candidate selection.
+    if (value.composing.isValid && !value.composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
     final selection = value.selection;
     if (!selection.isValid) return KeyEventResult.ignored;
 

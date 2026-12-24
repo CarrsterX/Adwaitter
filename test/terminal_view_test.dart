@@ -740,5 +740,73 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'Linux desktop IME defers composing preedit and commits finalized text once',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        final inputs = <String>[];
+        final controller = AdwTerminalController(cols: 40, rows: 10);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            SizedBox(
+              width: 600,
+              height: 400,
+              child: AdwTerminalView(
+                controller: controller,
+                autofocus: true,
+                onInput: inputs.add,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.testTextInput.isRegistered, isTrue);
+
+        // Preedit (active IME composing) must not leak to the PTY.
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'ni',
+            selection: TextSelection.collapsed(offset: 2),
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        await tester.pump();
+        expect(inputs, isEmpty);
+
+        // Enter during active composing belongs to the IME, not the shell.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(inputs, isEmpty);
+
+        // Plain KeyEvent.character is skipped while desktop IME is attached.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyA);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyA);
+        await tester.pump();
+        expect(inputs, isEmpty);
+
+        // Committed text (no composing range) is sent to the PTY once.
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: '你',
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+        );
+        await tester.pump();
+        expect(inputs, ['你']);
+
+        // Enter after commit goes to the shell normally.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(inputs, ['你', '\r']);
+      },
+    );
   });
 }
