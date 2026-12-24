@@ -89,7 +89,12 @@ export 'src/widgets/layout/adw_clamp_scrollable.dart';
 export 'src/widgets/layout/adw_header_bar.dart';
 export 'src/widgets/layout/adw_multi_layout_view.dart';
 export 'src/widgets/layout/adw_shortcut_scope.dart';
-export 'src/widgets/layout/adw_sub_window.dart';
+export 'src/widgets/layout/adw_sub_window.dart'
+    show
+        AdwSubWindowBuilder,
+        AdwSubWindowHandle,
+        AdwSubWindowManager,
+        AdwWindowPosition;
 export 'src/widgets/layout/adw_toolbar_view.dart';
 export 'src/widgets/layout/adw_window.dart';
 export 'src/widgets/layout/adw_window_controls.dart';

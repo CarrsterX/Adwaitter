@@ -111,6 +111,14 @@ class AdwApplication extends StatefulWidget {
   /// Defaults to `[Locale('en', 'US')]`.
   final Iterable<Locale> supportedLocales;
 
+  /// Whether to enable experimental native desktop multi-window and popup
+  /// windowing on Linux and Windows.
+  ///
+  /// When `null` (default), leaves [AdwSubWindowManager.nativeWindowingEnabled]
+  /// unchanged (which defaults to `false`, using in-app route and overlay
+  /// fallbacks like Android, iOS, macOS, and Web).
+  final bool? enableNativeWindowing;
+
   /// Creates the root Libadwaitter application widget.
   const AdwApplication({
     super.key,
@@ -131,6 +139,7 @@ class AdwApplication extends StatefulWidget {
     this.localeListResolutionCallback,
     this.localeResolutionCallback,
     this.supportedLocales = const <Locale>[Locale('en', 'US')],
+    this.enableNativeWindowing,
   });
 
   @override
@@ -148,6 +157,10 @@ class _AdwApplicationState extends State<AdwApplication>
   void initState() {
     super.initState();
     _appLifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (widget.enableNativeWindowing != null) {
+      AdwSubWindowManager.nativeWindowingEnabled =
+          widget.enableNativeWindowing!;
+    }
     AdwSubWindowManager.ensureInitialized();
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_onGlobalFocusChanged);
@@ -156,6 +169,19 @@ class _AdwApplicationState extends State<AdwApplication>
     AdwStyleManager.instance.addListener(_onStyleChanged);
     AdwDesktopSettings.contrastLevel.addListener(_onStyleChanged);
     AdwDesktopSettings.highTextContrast.addListener(_onStyleChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwApplication oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enableNativeWindowing != oldWidget.enableNativeWindowing &&
+        widget.enableNativeWindowing != null) {
+      AdwSubWindowManager.nativeWindowingEnabled =
+          widget.enableNativeWindowing!;
+      if (widget.enableNativeWindowing!) {
+        AdwSubWindowManager.ensureInitialized();
+      }
+    }
   }
 
   @override
@@ -451,10 +477,11 @@ class _AdwApplicationState extends State<AdwApplication>
                   builder: (context, appSubtree) {
                     final handles = AdwSubWindowManager.instance.windows
                         .where((handle) => handle.isNativeWindow);
-                    final popups = AdwSubWindowManager.instance.popups;
+                    final popups =
+                        adwInternalPopups(AdwSubWindowManager.instance);
                     final subViews = <Widget>[
                       ...handles.map((handle) {
-                        return AdwSubWindowManager.buildWindowView(
+                        return adwInternalBuildWindowView(
                           handle: handle,
                           child: _AdwSubWindowHost(
                             handle: handle,
@@ -467,7 +494,7 @@ class _AdwApplicationState extends State<AdwApplication>
                         );
                       }),
                       ...popups.map((entry) {
-                        return AdwSubWindowManager.buildPopupView(
+                        return adwInternalBuildPopupView(
                           entry: entry,
                           child: _AdwPopupWindowHost(
                             entry: entry,

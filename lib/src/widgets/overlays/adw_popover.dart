@@ -78,7 +78,9 @@ class AdwPopoverHandle {
     final stateListenable = windowController?.windowStateListenable;
 
     void onActiveChanged() {
-      if (!_isDismissed && activeListenable != null && !activeListenable.value) {
+      if (!_isDismissed &&
+          activeListenable != null &&
+          !activeListenable.value) {
         dismiss();
       }
     }
@@ -140,7 +142,7 @@ class AdwPopoverHandle {
     barrier?.remove();
 
     if (_popupEntry != null) {
-      AdwSubWindowManager.instance.unregisterPopup(_popupEntry!);
+      adwInternalUnregisterPopup(AdwSubWindowManager.instance, _popupEntry!);
       _popupEntry = null;
     }
     final ctrl = _popupController;
@@ -258,8 +260,10 @@ AdwPopoverHandle showAdwPopover({
   AdwPopoverHandle._activeOwner = effectiveOwner;
 
   if (AdwSubWindowManager.isNativeLinuxWindowingSupported) {
-    final parentController =
-        AdwSubWindowManager.instance.resolveParentController(context);
+    final parentController = adwInternalResolveParentController(
+      AdwSubWindowManager.instance,
+      context,
+    );
     if (parentController != null &&
         (AdwSubWindowManager.instance.isRootWindowRegistered ||
             parentController.rootView.viewId != 0)) {
@@ -306,7 +310,7 @@ AdwPopoverHandle showAdwPopover({
           ),
         );
 
-        AdwSubWindowManager.configureLinuxPopupWindow(popupController);
+        adwInternalConfigureLinuxPopupWindow(popupController);
 
         final linuxPlacement = _AdwPopoverPlacement();
         Offset parentViewOrigin = Offset.zero;
@@ -373,7 +377,7 @@ AdwPopoverHandle showAdwPopover({
 
         handle._popupController = popupController;
         handle._popupEntry = entry;
-        AdwSubWindowManager.instance.registerPopup(entry);
+        adwInternalRegisterPopup(AdwSubWindowManager.instance, entry);
 
         final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
         if (rootOverlay != null) {

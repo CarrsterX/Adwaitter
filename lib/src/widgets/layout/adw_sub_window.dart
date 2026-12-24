@@ -53,7 +53,7 @@ typedef AdwSubWindowBuilder = Widget Function(
 ///
 /// {@category Layout}
 class AdwSubWindowHandle {
-  final WindowController? windowController;
+  final WindowController? _windowController;
   final AdwWindowController adwController;
   final ValueNotifier<BorderRadius> borderRadiusNotifier =
       ValueNotifier<BorderRadius>(BorderRadius.zero);
@@ -64,32 +64,31 @@ class AdwSubWindowHandle {
   bool _isClosed = false;
 
   AdwSubWindowHandle._({
-    required this.windowController,
+    required WindowController? windowController,
     required this.adwController,
     required this.builder,
     required int fallbackViewId,
     this.onClosed,
-  }) : _fallbackViewId = fallbackViewId;
+  })  : _windowController = windowController,
+        _fallbackViewId = fallbackViewId;
 
-  bool get isNativeWindow => windowController != null;
+  bool get isNativeWindow => _windowController != null;
 
-  int get viewId => windowController?.rootView.viewId ?? _fallbackViewId;
+  int get viewId => _windowController?.rootView.viewId ?? _fallbackViewId;
 
-  String get title => windowController?.title ?? '';
+  String get title => _windowController?.title ?? '';
 
   void setTitle(String title) {
-    if (!_isClosed &&
-        windowController != null &&
-        !windowController!.isDestroyed) {
-      windowController!.setTitle(title);
+    final controller = _windowController;
+    if (!_isClosed && controller != null && !controller.isDestroyed) {
+      controller.setTitle(title);
     }
   }
 
   void activate() {
-    if (!_isClosed &&
-        windowController != null &&
-        !windowController!.isDestroyed) {
-      windowController!.activate();
+    final controller = _windowController;
+    if (!_isClosed && controller != null && !controller.isDestroyed) {
+      controller.activate();
     }
   }
 
@@ -238,11 +237,11 @@ class _ScreenWindowController implements AdwWindowController {
   void beginResizeDrag(AdwWindowEdge edge) {}
 }
 
-/// Manages native secondary desktop windows (Linux and Windows) and native
-/// Linux popup windows using Flutter's multi-window engine
-/// (`WindowController` / `PopupWindowController` / `ViewCollection`), and
+/// Manages secondary desktop windows (native on Linux and Windows when
+/// [nativeWindowingEnabled] is `true`) and native Linux popup windows using
+/// Flutter's experimental multi-window engine (`ViewCollection`), and
 /// automatically falls back to additional in-app screens
-/// ([AdwNavigationPageRoute]) on other platforms.
+/// ([AdwNavigationPageRoute]) by default and on other platforms.
 ///
 /// {@category Layout}
 class AdwSubWindowManager extends ChangeNotifier {
@@ -263,15 +262,23 @@ class AdwSubWindowManager extends ChangeNotifier {
   bool _rootWindowRegistered = false;
   static bool _nativeWindowingUnavailable = false;
 
+  /// Whether experimental native desktop multi-window and popup windowing
+  /// (backed by Flutter's internal desktop windowing API) is enabled on Linux
+  /// and Windows.
+  ///
+  /// Defaults to `false` to prioritize runtime stability and avoid activating
+  /// Flutter's experimental `isWindowingEnabled` flag globally. When `false`,
+  /// secondary windows and popovers use the same in-app route and overlay
+  /// fallbacks as Android, iOS, macOS, and Web.
+  static bool nativeWindowingEnabled = false;
+
   List<AdwSubWindowHandle> get windows =>
       List<AdwSubWindowHandle>.unmodifiable(_windows);
-
-  List<AdwPopupWindowEntry> get popups =>
-      List<AdwPopupWindowEntry>.unmodifiable(_popups);
 
   bool get isRootWindowRegistered => _rootWindowRegistered;
 
   static bool get isNativeLinuxWindowingSupported =>
+      nativeWindowingEnabled &&
       !_nativeWindowingUnavailable &&
       !kIsWeb &&
       sub_window_platform.isLinuxHost &&
@@ -279,6 +286,7 @@ class AdwSubWindowManager extends ChangeNotifier {
       WidgetsBinding.instance.platformDispatcher.engineId != null;
 
   static bool get isNativeWindowsWindowingSupported =>
+      nativeWindowingEnabled &&
       !_nativeWindowingUnavailable &&
       !kIsWeb &&
       sub_window_platform.isWindowsHost &&
@@ -289,7 +297,7 @@ class AdwSubWindowManager extends ChangeNotifier {
       isNativeLinuxWindowingSupported || isNativeWindowsWindowingSupported;
 
   /// Ensures Flutter's native desktop windowing subsystem is enabled on Linux
-  /// and Windows.
+  /// and Windows when [nativeWindowingEnabled] is `true`.
   static void ensureInitialized() {
     if (!isNativeDesktopWindowingSupported) return;
     try {
@@ -313,13 +321,8 @@ class AdwSubWindowManager extends ChangeNotifier {
     }
   }
 
-  /// Configures a native Linux popup window controller with Adwaita defaults.
-  static void configureLinuxPopupWindow(PopupWindowController controller) {
-    sub_window_platform.configureLinuxPopupWindow(controller);
-  }
-
-  /// Ensures the primary Linux GTK window (`viewId == 0`) is registered in
-  /// `WindowingOwnerLinux.registrar` so `PopupWindowController` can anchor to it.
+  /// Ensures the primary Linux GTK window (`viewId == 0`) is registered so
+  /// native popup windows can anchor to it.
   Future<bool> ensureRootWindowRegistered() async {
     if (!isNativeLinuxWindowingSupported) return false;
     if (_rootWindowRegistered) return true;
@@ -346,13 +349,6 @@ class AdwSubWindowManager extends ChangeNotifier {
       _rootRegistrationFuture = null;
     }
     return result;
-  }
-
-  /// Resolves the [BaseWindowController] for the window containing [context].
-  BaseWindowController? resolveParentController(BuildContext context) {
-    if (!isNativeLinuxWindowingSupported) return null;
-    ensureInitialized();
-    return WindowScope.maybeOf(context) ?? _rootWindowController;
   }
 
   /// Opens a secondary [AdwWindow]. On Linux and Windows this creates a native
@@ -490,7 +486,7 @@ class AdwSubWindowManager extends ChangeNotifier {
       adwCtrl.dispose();
     }
     handle.borderRadiusNotifier.dispose();
-    final winCtrl = handle.windowController;
+    final winCtrl = handle._windowController;
     if (winCtrl != null && !winCtrl.isDestroyed) {
       winCtrl.destroy();
     } else if (handle._fallbackRoute != null) {
@@ -523,19 +519,6 @@ class AdwSubWindowManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Registers a floating native [PopupWindow] entry to be rendered in [AdwApplication].
-  void registerPopup(AdwPopupWindowEntry entry) {
-    _popups.add(entry);
-    _notifyListenersSafely();
-  }
-
-  /// Unregisters a floating native [PopupWindow] entry.
-  void unregisterPopup(AdwPopupWindowEntry entry) {
-    if (_popups.remove(entry)) {
-      _notifyListenersSafely();
-    }
-  }
-
   /// Dismisses all active native floating popups.
   void dismissAllPopups() {
     if (_popups.isEmpty) return;
@@ -544,32 +527,68 @@ class AdwSubWindowManager extends ChangeNotifier {
       entry.onDismiss();
     }
   }
+}
 
-  /// Builds the [Window] view widget for a [handle] to be placed inside a
-  /// [ViewCollection].
-  static Widget buildWindowView({
-    required AdwSubWindowHandle handle,
-    required Widget child,
-  }) {
-    ensureInitialized();
-    return Window(
-      key: ValueKey<int>(handle.viewId),
-      controller: handle.windowController!,
-      child: child,
-    );
-  }
+/// Package-internal list of active native floating popups.
+List<AdwPopupWindowEntry> adwInternalPopups(AdwSubWindowManager manager) =>
+    List<AdwPopupWindowEntry>.unmodifiable(manager._popups);
 
-  /// Builds the [PopupWindow] view widget for a popup [entry] to be placed
-  /// inside a [ViewCollection].
-  static Widget buildPopupView({
-    required AdwPopupWindowEntry entry,
-    required Widget child,
-  }) {
-    ensureInitialized();
-    return PopupWindow(
-      key: ValueKey<int>(entry.controller.rootView.viewId),
-      controller: entry.controller,
-      child: child,
-    );
+/// Package-internal registration for a native floating popup entry.
+void adwInternalRegisterPopup(
+  AdwSubWindowManager manager,
+  AdwPopupWindowEntry entry,
+) {
+  manager._popups.add(entry);
+  manager._notifyListenersSafely();
+}
+
+/// Package-internal removal for a native floating popup entry.
+void adwInternalUnregisterPopup(
+  AdwSubWindowManager manager,
+  AdwPopupWindowEntry entry,
+) {
+  if (manager._popups.remove(entry)) {
+    manager._notifyListenersSafely();
   }
+}
+
+/// Package-internal Linux popup window configuration helper.
+void adwInternalConfigureLinuxPopupWindow(PopupWindowController controller) {
+  sub_window_platform.configureLinuxPopupWindow(controller);
+}
+
+/// Package-internal parent window controller lookup.
+BaseWindowController? adwInternalResolveParentController(
+  AdwSubWindowManager manager,
+  BuildContext context,
+) {
+  if (!AdwSubWindowManager.isNativeLinuxWindowingSupported) return null;
+  AdwSubWindowManager.ensureInitialized();
+  return WindowScope.maybeOf(context) ?? manager._rootWindowController;
+}
+
+/// Package-internal builder for a native secondary [Window] view.
+Widget adwInternalBuildWindowView({
+  required AdwSubWindowHandle handle,
+  required Widget child,
+}) {
+  AdwSubWindowManager.ensureInitialized();
+  return Window(
+    key: ValueKey<int>(handle.viewId),
+    controller: handle._windowController!,
+    child: child,
+  );
+}
+
+/// Package-internal builder for a native floating [PopupWindow] view.
+Widget adwInternalBuildPopupView({
+  required AdwPopupWindowEntry entry,
+  required Widget child,
+}) {
+  AdwSubWindowManager.ensureInitialized();
+  return PopupWindow(
+    key: ValueKey<int>(entry.controller.rootView.viewId),
+    controller: entry.controller,
+    child: child,
+  );
 }
