@@ -41,6 +41,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: '>=0.19.0 <0.21.0'
 
 dev_dependencies:
   flutter_test:
@@ -49,6 +52,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  generate: true
 
   fonts:
     - family: AdwaitaSans
