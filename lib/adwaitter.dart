@@ -39,9 +39,7 @@ export 'src/core/adw_glyphs.dart';
 export 'src/core/adw_insets.dart';
 export 'src/core/adw_scroll_behavior.dart';
 export 'src/core/adw_scrollbar.dart';
-export 'src/core/adw_shortcut_scope.dart';
 export 'src/core/adw_spring.dart';
-export 'src/core/adw_text_selection.dart';
 
 // Theme and design tokens
 export 'src/l10n/adw_localizations.dart';
@@ -63,11 +61,13 @@ export 'src/widgets/controls/adw_dropdown.dart';
 export 'src/widgets/controls/adw_entry.dart';
 export 'src/widgets/controls/adw_entry_row.dart';
 export 'src/widgets/controls/adw_search_bar.dart';
+export 'src/widgets/controls/adw_search_entry.dart';
 export 'src/widgets/controls/adw_slider.dart';
 export 'src/widgets/controls/adw_split_button.dart';
 export 'src/widgets/controls/adw_spin_row.dart';
 export 'src/widgets/controls/adw_switch.dart';
 export 'src/widgets/controls/adw_switch_row.dart';
+export 'src/widgets/controls/adw_text_selection.dart';
 export 'src/widgets/controls/adw_toggle_group.dart';
 
 // Widgets: Containers
@@ -88,6 +88,7 @@ export 'src/widgets/layout/adw_clamp.dart';
 export 'src/widgets/layout/adw_clamp_scrollable.dart';
 export 'src/widgets/layout/adw_header_bar.dart';
 export 'src/widgets/layout/adw_multi_layout_view.dart';
+export 'src/widgets/layout/adw_shortcut_scope.dart';
 export 'src/widgets/layout/adw_sub_window.dart';
 export 'src/widgets/layout/adw_toolbar_view.dart';
 export 'src/widgets/layout/adw_window.dart';
@@ -104,6 +105,7 @@ export 'src/widgets/navigation/adw_navigation_transition.dart';
 export 'src/widgets/navigation/adw_navigation_view.dart';
 export 'src/widgets/navigation/adw_overlay_split_view.dart';
 export 'src/widgets/navigation/adw_path_bar.dart';
+export 'src/widgets/navigation/adw_search_results.dart';
 export 'src/widgets/navigation/adw_sidebar.dart';
 export 'src/widgets/navigation/adw_sidebar_item.dart';
 export 'src/widgets/navigation/adw_tab_view.dart';

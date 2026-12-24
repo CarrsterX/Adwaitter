@@ -29,7 +29,7 @@ class AdwSplitButtonMenuItem {
 ///
 /// ```dart
 /// AdwSplitButton(
-///   label: const Text('Open'),
+///   label: 'Open',
 ///   onPressed: () {},
 ///   menuItems: [
 ///     AdwSplitButtonMenuItem(label: 'Open Recent', onPressed: () {}),
@@ -48,8 +48,8 @@ class AdwSplitButton extends StatefulWidget {
   /// Optional leading icon for the primary action side.
   final Widget? icon;
 
-  /// Optional label for the primary action side.
-  final Widget? label;
+  /// Optional text label for the primary action side.
+  final String? label;
 
   /// Optional custom child overriding [icon] and [label].
   final Widget? child;
@@ -219,9 +219,9 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                 const SizedBox(width: AdwMetrics.spacingSmall),
             ],
             if (widget.label != null)
-              DefaultTextStyle(
+              Text(
+                widget.label!,
                 style: theme.typography.heading,
-                child: widget.label!,
               ),
           ],
         );

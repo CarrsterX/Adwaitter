@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_text_selection.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_theme.dart';
 import '../overlays/adw_popover.dart';

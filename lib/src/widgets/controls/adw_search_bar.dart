@@ -1,37 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/adw_glyphs.dart';
-import '../../core/adw_text_selection.dart';
-import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
-import '../navigation/adw_sidebar.dart';
-import '../navigation/adw_sidebar_item.dart';
-
-/// A single search result item rendered by [AdwSearchBar] when
-/// [AdwSearchBar.showResults] is enabled.
-@immutable
-class AdwSearchResult {
-  final String title;
-  final String? subtitle;
-  final bool isSelected;
-  final VoidCallback? onTap;
-
-  const AdwSearchResult({
-    required this.title,
-    this.subtitle,
-    this.isSelected = false,
-    this.onTap,
-  });
-}
+import 'adw_search_entry.dart';
 
 /// Reusable Libadwaita / GTK4 revealable search bar (`GtkSearchBar`).
 ///
 /// Slides down smoothly via an internal revealer when [revealed] is `true`,
 /// includes a magnifying glass prefix, placeholder text, clear button, and
 /// Escape-to-close handling.
+///
+/// Pair with [AdwSearchResultsView] in a navigation container when displaying
+/// live sidebar search results beneath the bar.
 ///
 /// ```dart
 /// AdwSearchBar(
@@ -43,8 +25,10 @@ class AdwSearchResult {
 ///
 /// See also:
 ///
+/// * [AdwSearchEntry], the standalone search input atom inside this bar.
 /// * [AdwEntry], for standalone non-collapsible text fields.
 /// * [AdwToolbarView], where search bars are typically placed in `topBars`.
+/// * [AdwSearchResultsView], for rendering matching search results in a sidebar.
 ///
 /// {@category Controls}
 class AdwSearchBar extends StatefulWidget {
@@ -76,34 +60,6 @@ class AdwSearchBar extends StatefulWidget {
   /// Optional trailing widget rendered inside the search entry row (e.g., match count).
   final Widget? trailing;
 
-  /// Optional body widget displayed below the search bar.
-  ///
-  /// When non-null and [showResults] is `true`, [AdwSearchBar] replaces this
-  /// body with search results while [revealed] is `true` and the query is
-  /// non-empty.
-  final Widget? child;
-
-  /// Whether to replace [child] with search results when [revealed] is `true`
-  /// and the search query is non-empty. Defaults to `false`.
-  final bool showResults;
-
-  /// Results rendered when [showResults] is `true` and [resultsBuilder] is null.
-  final List<AdwSearchResult>? results;
-
-  /// Optional custom builder for the results view when [showResults] is `true`.
-  final WidgetBuilder? resultsBuilder;
-
-  /// Section title shown above [results]. Defaults to `'Search Results'`.
-  final String resultsTitle;
-
-  /// Message shown when [results] is empty and a query is entered.
-  /// Defaults to `'No results found'`.
-  final String emptyResultsText;
-
-  /// Message shown when [showResults] is `true` and the query is empty.
-  /// Defaults to `'Type to search'`.
-  final String emptyQueryText;
-
   /// Creates a collapsible Libadwaita search bar.
   const AdwSearchBar({
     super.key,
@@ -116,13 +72,6 @@ class AdwSearchBar extends StatefulWidget {
     this.onChanged,
     this.onClose,
     this.trailing,
-    this.child,
-    this.showResults = false,
-    this.results,
-    this.resultsBuilder,
-    this.resultsTitle = 'Search Results',
-    this.emptyResultsText = 'No results found',
-    this.emptyQueryText = 'Type to search',
   });
 
   @override
@@ -130,22 +79,10 @@ class AdwSearchBar extends StatefulWidget {
 }
 
 class _AdwSearchBarState extends State<AdwSearchBar> {
-  TextEditingController? _internalController;
   FocusNode? _internalFocusNode;
-  bool _focused = false;
-
-  TextEditingController get _controller =>
-      widget.controller ?? (_internalController ??= TextEditingController());
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_internalFocusNode ??= FocusNode());
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(_onFocusChange);
-    _controller.addListener(_onTextChange);
-  }
 
   @override
   void didUpdateWidget(covariant AdwSearchBar oldWidget) {
@@ -163,34 +100,15 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
 
   @override
   void dispose() {
-    _focusNode.removeListener(_onFocusChange);
-    _controller.removeListener(_onTextChange);
     _internalFocusNode?.dispose();
-    _internalController?.dispose();
     super.dispose();
-  }
-
-  void _onFocusChange() {
-    if (mounted) {
-      setState(() => _focused = _focusNode.hasFocus);
-    }
-  }
-
-  void _onTextChange() {
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final hasText = _controller.text.isNotEmpty;
-    final query = _controller.text.trim();
-    final isShowingResults =
-        widget.child != null && widget.showResults && widget.revealed;
 
-    final searchBar = ClipRect(
+    return ClipRect(
       child: AnimatedAlign(
         duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
         curve: AdwCurves.standard,
@@ -217,114 +135,30 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _focusNode.requestFocus(),
-                          child: AdwInputBounds(
-                            child: AnimatedContainer(
-                              duration: AdwCurves.resolve(
-                                  context, AdwCurves.shortDuration),
-                              curve: AdwCurves.standard,
-                              height: 34.0,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10.0),
-                              decoration: BoxDecoration(
-                                color: theme.colors.windowForeground
-                                    .withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(
-                                    AdwMetrics.entryRadius),
-                                border: _focused
-                                    ? Border.all(
-                                        color: theme.colors.accentColor
-                                            .withValues(alpha: 0.50),
-                                        width: 2.0,
-                                      )
-                                    : null,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  CustomPaint(
-                                    size: const Size(14, 14),
-                                    painter: AdwSearchGlyphPainter(
-                                      color: theme.colors.secondaryForeground,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Stack(
-                                      alignment: Alignment.centerLeft,
-                                      children: [
-                                        if (!hasText)
-                                          Text(
-                                            widget.placeholder ??
-                                                AdwLocalizations.of(context)
-                                                    .searchPlaceholder,
-                                            style:
-                                                theme.typography.body.copyWith(
-                                              color: theme
-                                                  .colors.secondaryForeground,
-                                              height: 1.0,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        AdwEditableText(
-                                          controller: _controller,
-                                          focusNode: _focusNode,
-                                          onTapOutside: (_) =>
-                                              _focusNode.unfocus(),
-                                          style: theme.typography.body.copyWith(
-                                            height: 1.0,
-                                            leadingDistribution:
-                                                TextLeadingDistribution.even,
-                                          ),
-                                          cursorColor: theme.colors.accentColor,
-                                          backgroundCursorColor:
-                                              theme.colors.dividerColor,
-                                          selectionColor: theme
-                                              .colors.accentColor
-                                              .withValues(alpha: 0.3),
-                                          onChanged: widget.onChanged,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (widget.trailing != null) ...[
-                                    const SizedBox(width: 6),
-                                    widget.trailing!,
-                                  ],
-                                  if (hasText) ...[
-                                    const SizedBox(width: 6),
-                                    MouseRegion(
-                                      cursor: SystemMouseCursors.click,
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          _controller.clear();
-                                          widget.onChanged?.call('');
-                                        },
-                                        child: SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: Center(
-                                            child: CustomPaint(
-                                              size: const Size(9, 9),
-                                              painter: AdwCloseGlyphPainter(
-                                                strokeWidth: 1.5,
-                                                insetFraction: 0.06,
-                                                color: theme
-                                                    .colors.secondaryForeground,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
+                        child: AdwSearchEntry(
+                          controller: widget.controller,
+                          focusNode: _focusNode,
+                          placeholder: widget.placeholder,
+                          placeholderStyle: theme.typography.body.copyWith(
+                            color: theme.colors.secondaryForeground,
+                            height: 1.0,
                           ),
+                          textStyle: theme.typography.body.copyWith(
+                            height: 1.0,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          cursorColor: theme.colors.accentColor,
+                          backgroundCursorColor: theme.colors.dividerColor,
+                          showBorder: false,
+                          compensateFocusBorderPadding: false,
+                          backgroundColor: theme.colors.windowForeground
+                              .withValues(alpha: 0.08),
+                          borderRadius: AdwMetrics.entryRadius,
+                          focusedBorderColor:
+                              theme.colors.accentColor.withValues(alpha: 0.50),
+                          leadingSize: 14.0,
+                          trailing: widget.trailing,
+                          onChanged: widget.onChanged,
                         ),
                       ),
                     ),
@@ -336,134 +170,5 @@ class _AdwSearchBarState extends State<AdwSearchBar> {
         ),
       ),
     );
-
-    if (widget.child == null) {
-      return searchBar;
-    }
-
-    final Widget body;
-    if (!isShowingResults) {
-      body = widget.child!;
-    } else if (widget.resultsBuilder != null) {
-      body = widget.resultsBuilder!(context);
-    } else {
-      final results = widget.results ?? const <AdwSearchResult>[];
-      final baseStyle = DefaultTextStyle.of(context).style;
-      final highlightStyle = baseStyle.copyWith(
-        backgroundColor: theme.colors.accentColor.withValues(alpha: 0.28),
-        fontWeight: FontWeight.w600,
-      );
-      body = AdwSidebar(
-        sections: [
-          AdwSidebarSection(
-            title: widget.resultsTitle,
-            items: results.isEmpty
-                ? [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
-                      ),
-                      child: Text(
-                        query.isEmpty
-                            ? widget.emptyQueryText
-                            : widget.emptyResultsText,
-                        style: theme.typography.caption.copyWith(
-                          color: theme.colors.windowForeground.withValues(
-                            alpha: 0.6,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ]
-                : [
-                    for (final result in results)
-                      AdwSidebarItem(
-                        title: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text.rich(
-                              TextSpan(
-                                children: _buildHighlightSpans(
-                                  result.title,
-                                  query,
-                                  baseStyle: baseStyle,
-                                  highlightStyle: highlightStyle,
-                                ),
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (result.subtitle != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  result.subtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.typography.caption.copyWith(
-                                    color: theme.colors.windowForeground
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        isSelected: result.isSelected,
-                        onTap: result.onTap,
-                      ),
-                  ],
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        searchBar,
-        Expanded(child: body),
-      ],
-    );
-  }
-
-  static List<InlineSpan> _buildHighlightSpans(
-    String text,
-    String query, {
-    required TextStyle baseStyle,
-    required TextStyle highlightStyle,
-  }) {
-    if (query.isEmpty || text.isEmpty) {
-      return [TextSpan(text: text, style: baseStyle)];
-    }
-    final lowerText = text.toLowerCase();
-    final lowerQuery = query.toLowerCase();
-    final spans = <InlineSpan>[];
-    var start = 0;
-
-    while (true) {
-      final index = lowerText.indexOf(lowerQuery, start);
-      if (index < 0) {
-        if (start < text.length) {
-          spans.add(TextSpan(text: text.substring(start), style: baseStyle));
-        }
-        break;
-      }
-      if (index > start) {
-        spans.add(
-          TextSpan(text: text.substring(start, index), style: baseStyle),
-        );
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(index, index + query.length),
-          style: highlightStyle,
-        ),
-      );
-      start = index + query.length;
-    }
-
-    return spans;
   }
 }

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/adw_text_selection.dart';
+import 'adw_text_selection.dart';
 
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';

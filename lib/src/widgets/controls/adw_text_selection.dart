@@ -14,18 +14,18 @@ import 'package:flutter/services.dart'
         TextInputFormatter;
 import 'package:flutter/widgets.dart';
 
-import '../theme/adw_colors.dart';
-import '../theme/adw_curves.dart';
-import '../theme/adw_theme.dart';
-import '../widgets/layout/adw_sub_window.dart';
-import '../widgets/layout/adw_window.dart';
-import '../widgets/overlays/adw_popover.dart';
+import '../../theme/adw_colors.dart';
+import '../../theme/adw_curves.dart';
+import '../../theme/adw_theme.dart';
+import '../layout/adw_sub_window.dart';
+import '../layout/adw_window.dart';
+import '../overlays/adw_popover.dart';
 
 /// Marker widget wrapping an input container (e.g. [AdwEntry], [AdwEntryRow],
 /// [AdwSearchBar]) so the touch magnifier aligns with the outer input border
 /// rather than the inner text line.
 ///
-/// {@category Core}
+/// {@category Controls}
 class AdwInputBounds extends StatelessWidget {
   /// Input widget subtree whose outer bounds are exposed to the magnifier.
   final Widget child;
@@ -69,6 +69,8 @@ class AdwInputBounds extends StatelessWidget {
 ///   for touch selection.
 /// - Libadwaita vertical `GtkPopoverMenu` inside a free native `PopupWindow`
 ///   for mouse right-click (`secondaryTap`).
+///
+/// {@category Controls}
 class AdwTextSelectionControls extends TextSelectionControls
     with TextSelectionHandleControls {
   final Color? accentColor;
@@ -2136,7 +2138,7 @@ class _AdwToolbarLayoutDelegate extends SingleChildLayoutDelegate {
 /// teardrop touch handles, OSD touch selection toolbar, vertical desktop
 /// popover menu, touch magnifier, and tap-outside unfocus handling.
 ///
-/// {@category Core}
+/// {@category Controls}
 class AdwSelectableRegion extends StatefulWidget {
   final Widget child;
   final FocusNode? focusNode;
@@ -2216,7 +2218,7 @@ class _AdwSelectableRegionState extends State<AdwSelectableRegion> {
 /// on touch, OSD `popover.touch-selection` on touch, and vertical
 /// `GtkPopoverMenu` on mouse right-click).
 ///
-/// {@category Core}
+/// {@category Controls}
 class AdwEditableText extends StatefulWidget {
   final GlobalKey<EditableTextState>? editableTextKey;
   final TextEditingController controller;

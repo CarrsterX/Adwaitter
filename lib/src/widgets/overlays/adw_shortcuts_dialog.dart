@@ -1,10 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_search_entry.dart';
 import '../../l10n/adw_localizations.dart';
-import '../../theme/adw_curves.dart';
-import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../containers/adw_preferences_group.dart';
 import '../containers/adw_preferences_page.dart';
@@ -403,25 +401,17 @@ class AdwShortcutsDialog extends StatefulWidget {
 class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  bool _searchFocused = false;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
-    _searchFocusNode.addListener(_onFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _searchFocusNode.requestFocus();
       }
     });
-  }
-
-  void _onFocusChanged() {
-    if (mounted) {
-      setState(() => _searchFocused = _searchFocusNode.hasFocus);
-    }
   }
 
   void _onSearchChanged() {
@@ -436,9 +426,7 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
     _searchController
       ..removeListener(_onSearchChanged)
       ..dispose();
-    _searchFocusNode
-      ..removeListener(_onFocusChanged)
-      ..dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -565,100 +553,11 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
           titleWidget: AdwClamp(
             maximumSize: 340,
             minimumMargin: 0,
-            child: TapRegion(
-              onTapOutside: (_) {
-                if (_searchFocusNode.hasFocus) {
-                  _searchFocusNode.unfocus();
-                }
-              },
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _searchFocusNode.requestFocus,
-                child: AnimatedContainer(
-                  duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                  curve: AdwCurves.standard,
-                  height: 34,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: _searchFocused ? 9.0 : 10.0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colors.dialogSearchBackground,
-                    borderRadius:
-                        BorderRadius.circular(AdwMetrics.buttonRadius),
-                    border: Border.all(
-                      color: _searchFocused
-                          ? theme.colors.accentColor.withValues(alpha: 0.75)
-                          : theme.colors.borderColor,
-                      width: _searchFocused ? 2.0 : 1.0,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      CustomPaint(
-                        size: const Size(15, 15),
-                        painter: AdwSearchGlyphPainter(
-                          color: theme.colors.secondaryForeground,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            if (_searchController.text.isEmpty)
-                              IgnorePointer(
-                                child: Text(
-                                  widget.searchPlaceholder,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.typography.body.copyWith(
-                                    height: 1,
-                                    leadingDistribution:
-                                        TextLeadingDistribution.even,
-                                    color: theme.colors.secondaryForeground
-                                        .withValues(alpha: 0.75),
-                                  ),
-                                ),
-                              ),
-                            AdwEditableText(
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              onTapOutside: (_) => _searchFocusNode.unfocus(),
-                              style: theme.typography.body.copyWith(
-                                height: 1,
-                                leadingDistribution:
-                                    TextLeadingDistribution.even,
-                                color: theme.colors.windowForeground,
-                              ),
-                              cursorColor: theme.colors.windowForeground,
-                              backgroundCursorColor: theme.colors.borderColor,
-                              selectionColor:
-                                  theme.colors.accentColor.withValues(
-                                alpha: 0.35,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_searchController.text.isNotEmpty) ...[
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: _searchController.clear,
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: CustomPaint(
-                              size: const Size(15, 15),
-                              painter: _ClearIconPainter(
-                                color: theme.colors.secondaryForeground,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+            child: AdwSearchEntry(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              placeholder: widget.searchPlaceholder,
+              useCircleClearIcon: true,
             ),
           ),
         ),
@@ -750,48 +649,6 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
         ),
       ),
     );
-  }
-}
-
-class _ClearIconPainter extends CustomPainter {
-  const _ClearIconPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fillPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final center = Offset(size.width / 2, size.height / 2);
-    canvas.drawCircle(center, size.width * 0.44, fillPaint);
-
-    final crossPaint = Paint()
-      ..color = const Color(0x00000000)
-      ..blendMode = BlendMode.clear
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-
-    canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.drawCircle(center, size.width * 0.44, fillPaint);
-    final r = size.width * 0.16;
-    canvas.drawLine(
-      Offset(center.dx - r, center.dy - r),
-      Offset(center.dx + r, center.dy + r),
-      crossPaint,
-    );
-    canvas.drawLine(
-      Offset(center.dx + r, center.dy - r),
-      Offset(center.dx - r, center.dy + r),
-      crossPaint,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _ClearIconPainter oldDelegate) {
-    return color != oldDelegate.color;
   }
 }
 

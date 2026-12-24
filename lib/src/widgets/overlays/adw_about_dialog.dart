@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_text_selection.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
 import '../containers/adw_action_row.dart';

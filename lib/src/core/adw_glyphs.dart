@@ -207,3 +207,49 @@ class AdwCloseGlyphPainter extends CustomPainter {
       oldDelegate.strokeWidth != strokeWidth ||
       oldDelegate.insetFraction != insetFraction;
 }
+
+/// Shared filled circle with a punched-out cross (`×`) glyph used for search
+/// clear buttons in dialogs.
+///
+/// {@category Core}
+class AdwClearCircleGlyphPainter extends CustomPainter {
+  /// Fill color of the circular badge.
+  final Color color;
+
+  /// Creates an [AdwClearCircleGlyphPainter].
+  const AdwClearCircleGlyphPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fillPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final center = Offset(size.width / 2, size.height / 2);
+
+    final crossPaint = Paint()
+      ..color = const Color(0x00000000)
+      ..blendMode = BlendMode.clear
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+
+    canvas.saveLayer(Offset.zero & size, Paint());
+    canvas.drawCircle(center, size.width * 0.44, fillPaint);
+    final r = size.width * 0.16;
+    canvas.drawLine(
+      Offset(center.dx - r, center.dy - r),
+      Offset(center.dx + r, center.dy + r),
+      crossPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx + r, center.dy - r),
+      Offset(center.dx - r, center.dy + r),
+      crossPaint,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant AdwClearCircleGlyphPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_search_entry.dart';
+import '../controls/adw_text_selection.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -789,76 +790,40 @@ class _AdwPathBarState extends State<AdwPathBar> {
 
   Widget _buildSearchEntry(AdwThemeData theme) {
     final textColor = theme.colors.windowForeground;
-    return AdwInputBounds(
-      child: TextFieldTapRegion(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _searchFocusNode.requestFocus(),
-          child: Row(
-            children: [
-              widget.searchPrefix ??
-                  CustomPaint(
-                    size: const Size(15, 15),
-                    painter: AdwSearchGlyphPainter(
-                      color: theme.colors.secondaryForeground,
-                    ),
+    return AdwSearchEntry(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      decorated: false,
+      placeholder: widget.searchPlaceholder ?? 'Search…',
+      placeholderStyle: theme.typography.body.copyWith(
+        color: textColor.withValues(alpha: 0.55),
+      ),
+      textStyle: theme.typography.body.copyWith(color: textColor),
+      cursorColor: textColor,
+      backgroundCursorColor: theme.colors.windowBackground,
+      leading: widget.searchPrefix,
+      leadingGap: 6.0,
+      showClearButton: false,
+      clearButton: widget.searchSuffix ??
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _exitSearchMode(),
+              child: Padding(
+                padding: const EdgeInsets.all(4.0),
+                child: CustomPaint(
+                  size: const Size(12, 12),
+                  painter: AdwCloseGlyphPainter(
+                    insetFraction: 0.20,
+                    color: theme.colors.secondaryForeground,
                   ),
-              const SizedBox(width: 6.0),
-              Expanded(
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    if (_searchController.text.isEmpty)
-                      Text(
-                        widget.searchPlaceholder ?? 'Search…',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.body.copyWith(
-                          color: textColor.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    AdwEditableText(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      style: theme.typography.body.copyWith(color: textColor),
-                      cursorColor: textColor,
-                      backgroundCursorColor: theme.colors.windowBackground,
-                      selectionColor:
-                          theme.colors.accentColor.withValues(alpha: 0.30),
-                      onTapOutside: (_) {
-                        if (_searchFocusNode.hasFocus) {
-                          _searchFocusNode.unfocus();
-                        }
-                      },
-                      onChanged: widget.onSearchChanged,
-                      onSubmitted: widget.onSearchSubmitted,
-                    ),
-                  ],
                 ),
               ),
-              const SizedBox(width: 4.0),
-              widget.searchSuffix ??
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _exitSearchMode(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: CustomPaint(
-                          size: const Size(12, 12),
-                          painter: AdwCloseGlyphPainter(
-                            insetFraction: 0.20,
-                            color: theme.colors.secondaryForeground,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-            ],
+            ),
           ),
-        ),
-      ),
+      onChanged: widget.onSearchChanged,
+      onSubmitted: widget.onSearchSubmitted,
     );
   }
 

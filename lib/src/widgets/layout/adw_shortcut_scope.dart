@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../widgets/layout/adw_window.dart';
+import 'adw_window.dart';
 
 /// Sentinel [ShortcutActivator] indicating that a shortcut slot should use its
 /// platform-aware default (`Cmd` on macOS, `Ctrl` on Linux, Windows, Android,
@@ -185,7 +185,7 @@ void addAdwZoomShortcuts(
 /// )
 /// ```
 ///
-/// {@category Core}
+/// {@category Layout}
 class AdwShortcutScope extends StatefulWidget {
   /// Primary shortcut bindings for this scope.
   final Map<ShortcutActivator, VoidCallback> bindings;

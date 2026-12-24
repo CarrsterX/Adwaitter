@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_scrollbar.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_text_selection.dart';
 import '../../theme/adw_theme.dart';
 
 /// Immutable text match range inside [AdwSourceEditingController].

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
-import '../../core/adw_text_selection.dart';
+import 'adw_search_entry.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -345,13 +345,11 @@ class _AdwComboPopover<T> extends StatefulWidget {
 class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  bool _searchFocused = false;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _searchFocusNode.addListener(_handleFocusChange);
     if (widget.enableSearch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _searchFocusNode.requestFocus();
@@ -359,15 +357,8 @@ class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
     }
   }
 
-  void _handleFocusChange() {
-    if (mounted) {
-      setState(() => _searchFocused = _searchFocusNode.hasFocus);
-    }
-  }
-
   @override
   void dispose() {
-    _searchFocusNode.removeListener(_handleFocusChange);
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
@@ -397,63 +388,27 @@ class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
           if (widget.enableSearch) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: searchBg,
-                  borderRadius: BorderRadius.circular(8.0),
-                  border: Border.all(
-                    color: _searchFocused
-                        ? theme.colors.accentColor.withValues(alpha: 0.75)
-                        : theme.colors.borderColor,
-                    width: _searchFocused ? 2.0 : 1.0,
-                  ),
+              child: AdwSearchEntry(
+                controller: _searchController,
+                focusNode: _searchFocusNode,
+                placeholder: widget.searchPlaceholder,
+                placeholderStyle: theme.typography.body.copyWith(
+                  fontSize: 14,
+                  color: theme.colors.secondaryForeground,
                 ),
-                child: Row(
-                  children: [
-                    CustomPaint(
-                      size: const Size(14, 14),
-                      painter: AdwSearchGlyphPainter(
-                        color: theme.colors.secondaryForeground,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          if (_query.isEmpty)
-                            Text(
-                              widget.searchPlaceholder,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.typography.body.copyWith(
-                                fontSize: 14,
-                                color: theme.colors.secondaryForeground,
-                              ),
-                            ),
-                          AdwEditableText(
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            cursorWidth: 1.0,
-                            onTapOutside: (_) => _searchFocusNode.unfocus(),
-                            style: theme.typography.body.copyWith(
-                              fontSize: 14,
-                              color: theme.colors.popoverForeground,
-                            ),
-                            cursorColor: theme.colors.windowForeground,
-                            backgroundCursorColor: theme.colors.windowForeground
-                                .withValues(alpha: 0.14),
-                            selectionColor: theme.colors.accentColor
-                                .withValues(alpha: 0.35),
-                            onChanged: (val) => setState(() => _query = val),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                textStyle: theme.typography.body.copyWith(
+                  fontSize: 14,
+                  color: theme.colors.popoverForeground,
                 ),
+                backgroundCursorColor:
+                    theme.colors.windowForeground.withValues(alpha: 0.14),
+                cursorWidth: 1.0,
+                backgroundColor: searchBg,
+                borderRadius: 8.0,
+                compensateFocusBorderPadding: false,
+                leadingSize: 14.0,
+                showClearButton: false,
+                onChanged: (val) => setState(() => _query = val),
               ),
             ),
           ],
