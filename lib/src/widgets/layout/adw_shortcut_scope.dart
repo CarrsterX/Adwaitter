@@ -42,6 +42,27 @@ SingleActivator adwPrimaryActivator(
   );
 }
 
+/// Human-readable label for the primary shortcut modifier (`'Cmd'` on macOS,
+/// `'Ctrl'` on Linux, Windows, Android, and Web).
+String get adwPrimaryModifierLabel =>
+    (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ? 'Cmd' : 'Ctrl';
+
+/// Formats a shortcut accelerator label using the platform-appropriate primary
+/// modifier (e.g. `adwFormatShortcut('T')` → `'Ctrl+T'` or `'Cmd+T'`).
+String adwFormatShortcut(
+  String key, {
+  bool shift = false,
+  bool alt = false,
+}) {
+  final parts = <String>[
+    if (shift) 'Shift',
+    if (alt) 'Alt',
+    adwPrimaryModifierLabel,
+    key,
+  ];
+  return parts.join('+');
+}
+
 /// Adds [callback] to [bindings] unless [configured] is `null`.
 ///
 /// When [configured] is [adwDefaultShortcut], [defaultActivator] is used;
