@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_scrollbar.dart';
-import '../../core/adw_text_selection.dart';
+import '../controls/adw_text_selection.dart';
 import '../../theme/adw_theme.dart';
 
 /// Immutable text match range inside [AdwSourceEditingController].
@@ -122,7 +122,7 @@ class AdwSourceEditingController extends TextEditingController {
       );
     }
 
-    final matchColor = const Color(0xFFF6D32D).withValues(alpha: 0.28);
+    final matchColor = theme.colors.searchMatchHighlightColor;
     final activeColor = theme.colors.accentColor.withValues(alpha: 0.42);
     final children = <InlineSpan>[];
     int cursor = 0;
@@ -303,6 +303,10 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     }
 
     final value = _controller.value;
+    // Let active IME composition (IBus/Fcitx/CJK) handle Tab for candidate selection.
+    if (value.composing.isValid && !value.composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
     final selection = value.selection;
     if (!selection.isValid) return KeyEventResult.ignored;
 

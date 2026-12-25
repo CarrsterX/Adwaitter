@@ -195,6 +195,17 @@ class _AdwButtonState extends State<AdwButton> {
   bool get _isEnabled => widget.onPressed != null;
 
   @override
+  void didUpdateWidget(covariant AdwButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onPressed != null && widget.onPressed == null) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+      _focusedByPointer = false;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.dispose();
     super.dispose();
@@ -209,7 +220,7 @@ class _AdwButtonState extends State<AdwButton> {
     Color foregroundColor;
     Color borderColor = const Color(0x00000000);
 
-    final bool isHighlighted = _isHovered || _isFocused;
+    final bool isHighlighted = _isEnabled && (_isHovered || _isFocused);
 
     switch (widget.style) {
       case AdwButtonStyle.suggested:

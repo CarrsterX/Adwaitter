@@ -2368,19 +2368,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final containers = tester
-          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
-          .where((c) => c.decoration is BoxDecoration)
-          .map((c) => c.decoration! as BoxDecoration)
-          .toList();
+      final containers =
+          tester.widgetList<AnimatedContainer>(find.byType(AnimatedContainer));
 
       expect(
         containers.any(
-          (d) =>
-              d.border is Border &&
-              (d.border! as Border).top.color != AdwColors.accentBlue &&
-              (d.border! as Border).top.width == 2.0 &&
-              d.color == const Color(0x00000000),
+          (c) =>
+              c.decoration is BoxDecoration &&
+              (c.decoration! as BoxDecoration).color ==
+                  const Color(0x00000000) &&
+              c.foregroundDecoration is BoxDecoration &&
+              (c.foregroundDecoration! as BoxDecoration).border is Border &&
+              ((c.foregroundDecoration! as BoxDecoration).border! as Border)
+                      .top
+                      .color !=
+                  AdwColors.accentBlue &&
+              ((c.foregroundDecoration! as BoxDecoration).border! as Border)
+                      .top
+                      .width ==
+                  2.0,
         ),
         isTrue,
       );
@@ -2407,8 +2413,8 @@ void main() {
 
       int highlightedCount() => tester
           .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
-          .where((c) => c.decoration is BoxDecoration)
-          .map((c) => c.decoration! as BoxDecoration)
+          .where((c) => c.foregroundDecoration is BoxDecoration)
+          .map((c) => c.foregroundDecoration! as BoxDecoration)
           .where((d) =>
               d.border is Border && (d.border! as Border).top.width == 2.0)
           .length;

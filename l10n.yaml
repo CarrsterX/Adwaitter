@@ -1,0 +1,6 @@
+arb-dir: lib/src/l10n
+template-arb-file: adw_en.arb
+output-class: AdwGeneratedLocalizations
+output-localization-file: adw_generated_localizations.dart
+output-dir: lib/src/l10n/generated
+nullable-getter: false

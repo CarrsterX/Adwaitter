@@ -12,9 +12,6 @@ import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
 import '../layout/adw_sub_window.dart';
 import '../layout/adw_window.dart';
-import '../layout/adw_sub_window_platform_stub.dart'
-    if (dart.library.io) '../layout/adw_sub_window_platform_io.dart'
-    as sub_window_platform;
 
 /// Anchor points for positioning a floating [AdwPopoverSurface] relative to
 /// an anchor rectangle in the parent window.
@@ -81,7 +78,9 @@ class AdwPopoverHandle {
     final stateListenable = windowController?.windowStateListenable;
 
     void onActiveChanged() {
-      if (!_isDismissed && activeListenable != null && !activeListenable.value) {
+      if (!_isDismissed &&
+          activeListenable != null &&
+          !activeListenable.value) {
         dismiss();
       }
     }
@@ -143,7 +142,7 @@ class AdwPopoverHandle {
     barrier?.remove();
 
     if (_popupEntry != null) {
-      AdwSubWindowManager.instance.unregisterPopup(_popupEntry!);
+      adwInternalUnregisterPopup(AdwSubWindowManager.instance, _popupEntry!);
       _popupEntry = null;
     }
     final ctrl = _popupController;
@@ -261,8 +260,10 @@ AdwPopoverHandle showAdwPopover({
   AdwPopoverHandle._activeOwner = effectiveOwner;
 
   if (AdwSubWindowManager.isNativeLinuxWindowingSupported) {
-    final parentController =
-        AdwSubWindowManager.instance.resolveParentController(context);
+    final parentController = adwInternalResolveParentController(
+      AdwSubWindowManager.instance,
+      context,
+    );
     if (parentController != null &&
         (AdwSubWindowManager.instance.isRootWindowRegistered ||
             parentController.rootView.viewId != 0)) {
@@ -309,7 +310,7 @@ AdwPopoverHandle showAdwPopover({
           ),
         );
 
-        sub_window_platform.configureLinuxPopupWindow(popupController);
+        adwInternalConfigureLinuxPopupWindow(popupController);
 
         final linuxPlacement = _AdwPopoverPlacement();
         Offset parentViewOrigin = Offset.zero;
@@ -376,7 +377,7 @@ AdwPopoverHandle showAdwPopover({
 
         handle._popupController = popupController;
         handle._popupEntry = entry;
-        AdwSubWindowManager.instance.registerPopup(entry);
+        adwInternalRegisterPopup(AdwSubWindowManager.instance, entry);
 
         final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
         if (rootOverlay != null) {
@@ -1100,6 +1101,8 @@ class _AdwPopoverMenuScopeData extends InheritedWidget {
 }
 
 /// Selectable menu item inside an [AdwPopoverSurface].
+///
+/// {@category Overlays}
 class AdwPopoverMenuItem extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
@@ -1284,6 +1287,8 @@ class _AdwPopoverMenuItemState extends State<AdwPopoverMenuItem> {
 
 /// Radio-selectable menu item inside an [AdwPopoverSurface], matching
 /// GNOME Libadwaita's monochrome `GtkPopoverMenu` radio indicator.
+///
+/// {@category Overlays}
 class AdwPopoverRadioItem extends StatelessWidget {
   final String label;
   final bool selected;
@@ -1345,6 +1350,8 @@ class AdwPopoverRadioItem extends StatelessWidget {
 }
 
 /// Horizontal separator inside an [AdwPopoverSurface].
+///
+/// {@category Overlays}
 class AdwPopoverDivider extends StatelessWidget {
   const AdwPopoverDivider({super.key});
 

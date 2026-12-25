@@ -224,11 +224,11 @@ class AdwToggleGroup<T> extends StatelessWidget {
         color: trackColor,
         borderRadius: BorderRadius.circular(outerRadius),
         boxShadow: isOsd
-            ? const [
+            ? [
                 BoxShadow(
-                  color: Color(0x2E000000),
+                  color: theme.colors.osdShadowColor,
                   blurRadius: 8.0,
-                  offset: Offset(0, 2),
+                  offset: const Offset(0, 2),
                 ),
               ]
             : null,

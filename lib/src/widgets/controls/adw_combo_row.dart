@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/adw_text_selection.dart';
+import '../../core/adw_glyphs.dart';
+import 'adw_search_entry.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -303,7 +304,9 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                     CustomPaint(
                       key: _chevronKey,
                       size: const Size(16, 16),
-                      painter: _ChevronDownPainter(
+                      painter: AdwChevronPainter(
+                        direction: AdwGlyphDirection.down,
+                        strokeWidth: 2.0,
                         color: theme.colors.windowForeground,
                       ),
                     ),
@@ -342,13 +345,11 @@ class _AdwComboPopover<T> extends StatefulWidget {
 class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  bool _searchFocused = false;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _searchFocusNode.addListener(_handleFocusChange);
     if (widget.enableSearch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _searchFocusNode.requestFocus();
@@ -356,15 +357,8 @@ class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
     }
   }
 
-  void _handleFocusChange() {
-    if (mounted) {
-      setState(() => _searchFocused = _searchFocusNode.hasFocus);
-    }
-  }
-
   @override
   void dispose() {
-    _searchFocusNode.removeListener(_handleFocusChange);
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
@@ -394,63 +388,27 @@ class _AdwComboPopoverState<T> extends State<_AdwComboPopover<T>> {
           if (widget.enableSearch) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: searchBg,
-                  borderRadius: BorderRadius.circular(8.0),
-                  border: Border.all(
-                    color: _searchFocused
-                        ? theme.colors.accentColor.withValues(alpha: 0.75)
-                        : theme.colors.borderColor,
-                    width: _searchFocused ? 2.0 : 1.0,
-                  ),
+              child: AdwSearchEntry(
+                controller: _searchController,
+                focusNode: _searchFocusNode,
+                placeholder: widget.searchPlaceholder,
+                placeholderStyle: theme.typography.body.copyWith(
+                  fontSize: 14,
+                  color: theme.colors.secondaryForeground,
                 ),
-                child: Row(
-                  children: [
-                    CustomPaint(
-                      size: const Size(14, 14),
-                      painter: _SearchIconPainter(
-                        color: theme.colors.secondaryForeground,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          if (_query.isEmpty)
-                            Text(
-                              widget.searchPlaceholder,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.typography.body.copyWith(
-                                fontSize: 14,
-                                color: theme.colors.secondaryForeground,
-                              ),
-                            ),
-                          AdwEditableText(
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            cursorWidth: 1.0,
-                            onTapOutside: (_) => _searchFocusNode.unfocus(),
-                            style: theme.typography.body.copyWith(
-                              fontSize: 14,
-                              color: theme.colors.popoverForeground,
-                            ),
-                            cursorColor: theme.colors.windowForeground,
-                            backgroundCursorColor: theme.colors.windowForeground
-                                .withValues(alpha: 0.14),
-                            selectionColor: theme.colors.accentColor
-                                .withValues(alpha: 0.35),
-                            onChanged: (val) => setState(() => _query = val),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                textStyle: theme.typography.body.copyWith(
+                  fontSize: 14,
+                  color: theme.colors.popoverForeground,
                 ),
+                backgroundCursorColor:
+                    theme.colors.windowForeground.withValues(alpha: 0.14),
+                cursorWidth: 1.0,
+                backgroundColor: searchBg,
+                borderRadius: 8.0,
+                compensateFocusBorderPadding: false,
+                leadingSize: 14.0,
+                showClearButton: false,
+                onChanged: (val) => setState(() => _query = val),
               ),
             ),
           ],
@@ -538,7 +496,7 @@ class _AdwPopoverItemState extends State<_AdwPopoverItem> {
                 const SizedBox(width: 8),
                 CustomPaint(
                   size: const Size(16, 16),
-                  painter: _CheckmarkPainter(
+                  painter: AdwCheckGlyphPainter(
                     color: theme.colors.popoverForeground,
                   ),
                 ),
@@ -548,92 +506,5 @@ class _AdwPopoverItemState extends State<_AdwPopoverItem> {
         ),
       ),
     );
-  }
-}
-
-class _ChevronDownPainter extends CustomPainter {
-  final Color color;
-
-  const _ChevronDownPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.25, size.height * 0.375)
-      ..lineTo(size.width * 0.5, size.height * 0.625)
-      ..lineTo(size.width * 0.75, size.height * 0.375);
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ChevronDownPainter oldDelegate) {
-    return color != oldDelegate.color;
-  }
-}
-
-class _CheckmarkPainter extends CustomPainter {
-  final Color color;
-
-  const _CheckmarkPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(2.0, size.height * 0.55)
-      ..lineTo(size.width * 0.42, size.height * 0.78)
-      ..lineTo(size.width - 1.5, size.height * 0.22);
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CheckmarkPainter oldDelegate) {
-    return color != oldDelegate.color;
-  }
-}
-
-class _SearchIconPainter extends CustomPainter {
-  final Color color;
-
-  const _SearchIconPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    final radius = size.width * 0.34;
-    final center = Offset(radius + 1.0, radius + 1.0);
-    canvas.drawCircle(center, radius, paint);
-
-    final handleStart = Offset(
-      center.dx + radius * 0.72,
-      center.dy + radius * 0.72,
-    );
-    final handleEnd = Offset(size.width - 1.0, size.height - 1.0);
-    canvas.drawLine(handleStart, handleEnd, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SearchIconPainter oldDelegate) {
-    return color != oldDelegate.color;
   }
 }

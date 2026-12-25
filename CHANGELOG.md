@@ -1,3 +1,13 @@
+## 1.0.0-alpha.30
+
+- **Breaking (alpha)**: Defaulted `AdwSubWindowManager.nativeWindowingEnabled` to `false` (prioritizing runtime stability and avoiding global `isWindowingEnabled = true`); added optional `AdwApplication.enableNativeWindowing` opt-in parameter.
+- **Breaking (alpha)**: Encapsulated internal Flutter windowing types (`WindowController`, `PopupWindowController`, `BaseWindowController`, `AdwPopupWindowEntry`) behind `AdwSubWindowHandle.isNativeWindow` and package-internal helpers via `show` exports.
+- **Breaking (alpha)**: Unified `AdwSplitButton.label` from `Widget?` to `String?` (matching `AdwButtonContent`, `AdwSplitButtonMenuItem`, and `AdwPopoverMenuItem`).
+- **Architecture & FDD cleanup**: Promoted `AdwDrilldownMenu`, `AdwPageHeader`, `AdwKeycap`, `AdwSearchEntry`, and `AdwSearchResultsView` to public atoms; fixed layer inversions (`core/` → `widgets/`, `controls/` → `navigation/`); extracted shared glyph painters (`adw_glyphs.dart`); replaced `_AdwMiniSpinner` with `AdwSpinner`; added platform-aware `adwPrimaryModifierLabel` and `adwFormatShortcut` helpers; split oversized widgets (`adw_tab_view`, `adw_text_selection`, `adw_item_view`, `adw_terminal_view`) into `part` files.
+- **Localization**: Migrated `AdwLocalizations` to standard `.arb` files (`adw_en.arb`, `adw_es.arb`) with `flutter gen-l10n` and excluded generated files in `analysis_options.yaml`.
+- **IME / IBus (Linux)**: Enabled desktop `TextInput` composing/preedit and cursor popup positioning in `AdwTerminalView` (avoiding duplicate `event.character` commits), and ignored `Tab` during active IME composition in `AdwSourceView`.
+- **Fixes & polish**: Added `hasWarning`/`hasError` styling on `AdwEntryRow`, nested `DefaultTextEditingShortcuts` inside `defaultShortcuts` in `AdwPopover`, prevented item shift on selection and marquee autoscroll issues, reset disabled button hover, tokenized colors/curves, and made `AdwSearchBar.placeholder` and `AdwTabButton.onPressed` nullable.
+
 ## 1.0.0-alpha.29
 
 - Fixed Web two-finger trackpad swipe-back hierarchy across `AdwNavigationPageRoute`, `AdwCarousel`, and `AdwZoomView`: ignored hidden background/offstage carousels, prevented momentum-tail pops, respected zoom pan/pinch and `Ctrl+scroll`, avoided touch gesture conflicts, and tuned sensitivity/release timing (`140ms`).

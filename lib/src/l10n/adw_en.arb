@@ -1,0 +1,99 @@
+{
+  "@@locale": "en",
+  "closeButtonTooltip": "Close",
+  "@closeButtonTooltip": {
+    "description": "Tooltip for the window close button."
+  },
+  "minimizeButtonTooltip": "Minimize",
+  "@minimizeButtonTooltip": {
+    "description": "Tooltip for the window minimize button."
+  },
+  "maximizeButtonTooltip": "Maximize",
+  "@maximizeButtonTooltip": {
+    "description": "Tooltip for the window maximize button."
+  },
+  "restoreButtonTooltip": "Restore",
+  "@restoreButtonTooltip": {
+    "description": "Tooltip for the window unmaximize/restore button."
+  },
+  "cancelLabel": "Cancel",
+  "@cancelLabel": {
+    "description": "Standard Cancel dialog action label."
+  },
+  "okLabel": "OK",
+  "@okLabel": {
+    "description": "Standard OK dialog action label."
+  },
+  "closeLabel": "Close",
+  "@closeLabel": {
+    "description": "Standard Close dialog action label."
+  },
+  "resetLabel": "Reset",
+  "@resetLabel": {
+    "description": "Standard Reset action label."
+  },
+  "copyLabel": "Copy",
+  "@copyLabel": {
+    "description": "Standard Copy action label."
+  },
+  "pasteLabel": "Paste",
+  "@pasteLabel": {
+    "description": "Standard Paste action label."
+  },
+  "selectAllLabel": "Select All",
+  "@selectAllLabel": {
+    "description": "Standard Select All action label."
+  },
+  "clearLabel": "Clear",
+  "@clearLabel": {
+    "description": "Standard Clear action label."
+  },
+  "openInFileManagerLabel": "Open in File Manager",
+  "@openInFileManagerLabel": {
+    "description": "Standard Open in File Manager action label."
+  },
+  "shareLabel": "Share…",
+  "@shareLabel": {
+    "description": "Standard Share action label."
+  },
+  "aboutDialogTitle": "About",
+  "@aboutDialogTitle": {
+    "description": "Default title for AdwAboutDialog."
+  },
+  "versionLabel": "Version",
+  "@versionLabel": {
+    "description": "Label for the version section in AdwAboutDialog."
+  },
+  "creditsLabel": "Credits",
+  "@creditsLabel": {
+    "description": "Label for the credits section in AdwAboutDialog."
+  },
+  "licenseLabel": "License",
+  "@licenseLabel": {
+    "description": "Label for the license section in AdwAboutDialog."
+  },
+  "websiteLabel": "Website",
+  "@websiteLabel": {
+    "description": "Label for the website link in AdwAboutDialog."
+  },
+  "searchPlaceholder": "Search",
+  "@searchPlaceholder": {
+    "description": "Default placeholder text for search inputs."
+  },
+  "searchTabsPlaceholder": "Search tabs",
+  "@searchTabsPlaceholder": {
+    "description": "Default placeholder text for tab search inputs."
+  },
+  "clearTextTooltip": "Clear text",
+  "@clearTextTooltip": {
+    "description": "Tooltip for clear-text buttons inside entries and search bars."
+  },
+  "noResultsTitle": "No Results Found",
+  "@noResultsTitle": {
+    "description": "Default title shown when a search query yields no results."
+  },
+  "noResultsDescription": "Try a different search",
+  "@noResultsDescription": {
+    "description": "Default description shown when a search query yields no results."
+  }
+}

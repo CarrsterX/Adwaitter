@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_glyphs.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -389,37 +390,12 @@ class _ExpanderChevron extends StatelessWidget {
       width: 16,
       height: 16,
       child: CustomPaint(
-        painter: _ChevronPainter(color: color),
+        painter: AdwChevronPainter(
+          direction: AdwGlyphDirection.down,
+          strokeWidth: 1.8,
+          color: color,
+        ),
       ),
     );
-  }
-}
-
-class _ChevronPainter extends CustomPainter {
-  final Color color;
-
-  const _ChevronPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path();
-    // Paints a down-pointing chevron 'v' that rotates 180deg to up-pointing '^'
-    path.moveTo(size.width * 0.18, size.height * 0.34);
-    path.lineTo(size.width * 0.50, size.height * 0.66);
-    path.lineTo(size.width * 0.82, size.height * 0.34);
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ChevronPainter oldDelegate) {
-    return color != oldDelegate.color;
   }
 }

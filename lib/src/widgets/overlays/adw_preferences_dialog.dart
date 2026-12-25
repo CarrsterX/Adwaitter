@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/adw_text_selection.dart';
+import '../../core/adw_glyphs.dart';
+import '../controls/adw_search_entry.dart';
 import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -265,7 +266,6 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
 
   late int _currentIndex;
   bool _isSearching = false;
-  bool _searchFocused = false;
   String _query = '';
 
   AdwPreferencesDialog get _dialog => widget.dialogWidget;
@@ -277,7 +277,6 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
         ? 0
         : _dialog.initialPageIndex.clamp(0, _dialog.pages.length - 1);
     _searchController.addListener(_onSearchChanged);
-    _searchFocusNode.addListener(_onSearchFocusChanged);
   }
 
   @override
@@ -285,9 +284,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
     _searchController
       ..removeListener(_onSearchChanged)
       ..dispose();
-    _searchFocusNode
-      ..removeListener(_onSearchFocusChanged)
-      ..dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -295,12 +292,6 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
     final next = _searchController.text;
     if (next != _query) {
       setState(() => _query = next);
-    }
-  }
-
-  void _onSearchFocusChanged() {
-    if (mounted) {
-      setState(() => _searchFocused = _searchFocusNode.hasFocus);
     }
   }
 
@@ -520,102 +511,11 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
               titleWidget = AdwClamp(
                 maximumSize: 400,
                 minimumMargin: 0,
-                child: TapRegion(
-                  onTapOutside: (_) {
-                    if (_searchFocusNode.hasFocus) {
-                      _searchFocusNode.unfocus();
-                    }
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _searchFocusNode.requestFocus,
-                    child: AnimatedContainer(
-                      duration:
-                          AdwCurves.resolve(context, AdwCurves.shortDuration),
-                      curve: AdwCurves.standard,
-                      height: 34,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: _searchFocused ? 9.0 : 10.0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colors.dialogSearchBackground,
-                        borderRadius: BorderRadius.circular(
-                          AdwMetrics.buttonRadius,
-                        ),
-                        border: Border.all(
-                          color: _searchFocused
-                              ? theme.colors.accentColor.withValues(alpha: 0.75)
-                              : theme.colors.borderColor,
-                          width: _searchFocused ? 2.0 : 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          CustomPaint(
-                            size: const Size(15, 15),
-                            painter: _PrefSearchIconPainter(
-                              color: theme.colors.secondaryForeground,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [
-                                if (_searchController.text.isEmpty)
-                                  IgnorePointer(
-                                    child: Text(
-                                      _dialog.searchPlaceholder,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.typography.body.copyWith(
-                                        height: 1,
-                                        leadingDistribution:
-                                            TextLeadingDistribution.even,
-                                        color: theme.colors.secondaryForeground
-                                            .withValues(alpha: 0.75),
-                                      ),
-                                    ),
-                                  ),
-                                AdwEditableText(
-                                  controller: _searchController,
-                                  focusNode: _searchFocusNode,
-                                  onTapOutside: (_) =>
-                                      _searchFocusNode.unfocus(),
-                                  style: theme.typography.body.copyWith(
-                                    height: 1,
-                                    leadingDistribution:
-                                        TextLeadingDistribution.even,
-                                    color: theme.colors.windowForeground,
-                                  ),
-                                  cursorColor: theme.colors.windowForeground,
-                                  backgroundCursorColor:
-                                      theme.colors.borderColor,
-                                  selectionColor: theme.colors.accentColor
-                                      .withValues(alpha: 0.35),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_searchController.text.isNotEmpty) ...[
-                            const SizedBox(width: 4),
-                            GestureDetector(
-                              onTap: _searchController.clear,
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: CustomPaint(
-                                  size: const Size(15, 15),
-                                  painter: _PrefClearIconPainter(
-                                    color: theme.colors.secondaryForeground,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
+                child: AdwSearchEntry(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  placeholder: _dialog.searchPlaceholder,
+                  useCircleClearIcon: true,
                 ),
               );
             } else if (showHeaderSwitcher) {
@@ -639,7 +539,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                 body = AdwStatusPage(
                   icon: CustomPaint(
                     size: const Size(128, 128),
-                    painter: _PrefSearchIconPainter(
+                    painter: AdwSearchGlyphPainter(
                       color: theme.colors.foreground.withValues(alpha: 0.45),
                       strokeWidth: 6.5,
                     ),
@@ -713,7 +613,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                         onPressed: _toggleSearch,
                         child: CustomPaint(
                           size: const Size(15, 15),
-                          painter: _PrefSearchIconPainter(
+                          painter: AdwSearchGlyphPainter(
                             color: theme.colors.foreground,
                           ),
                         ),
@@ -754,88 +654,6 @@ class _SearchMatch {
   final String breadcrumb;
   final int pageIndex;
   final VoidCallback? onActivated;
-}
-
-class _PrefSearchIconPainter extends CustomPainter {
-  const _PrefSearchIconPainter({
-    required this.color,
-    this.strokeWidth = 1.6,
-  });
-
-  final Color color;
-  final double strokeWidth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    final radius = size.width * 0.34;
-    final center = Offset(
-      radius + strokeWidth * 0.6,
-      radius + strokeWidth * 0.6,
-    );
-    canvas.drawCircle(center, radius, paint);
-
-    final handleStart = Offset(
-      center.dx + radius * 0.72,
-      center.dy + radius * 0.72,
-    );
-    final handleEnd = Offset(
-      size.width - strokeWidth * 0.6,
-      size.height - strokeWidth * 0.6,
-    );
-    canvas.drawLine(handleStart, handleEnd, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PrefSearchIconPainter oldDelegate) {
-    return color != oldDelegate.color || strokeWidth != oldDelegate.strokeWidth;
-  }
-}
-
-class _PrefClearIconPainter extends CustomPainter {
-  const _PrefClearIconPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fillPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final center = Offset(size.width / 2, size.height / 2);
-
-    final crossPaint = Paint()
-      ..color = const Color(0x00000000)
-      ..blendMode = BlendMode.clear
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-
-    canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.drawCircle(center, size.width * 0.44, fillPaint);
-    final r = size.width * 0.16;
-    canvas.drawLine(
-      Offset(center.dx - r, center.dy - r),
-      Offset(center.dx + r, center.dy + r),
-      crossPaint,
-    );
-    canvas.drawLine(
-      Offset(center.dx + r, center.dy - r),
-      Offset(center.dx - r, center.dy + r),
-      crossPaint,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _PrefClearIconPainter oldDelegate) {
-    return color != oldDelegate.color;
-  }
 }
 
 /// Displays an [AdwPreferencesDialog] as a modal overlay.

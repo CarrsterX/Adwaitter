@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/adw_text_selection.dart';
+import 'adw_text_selection.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';

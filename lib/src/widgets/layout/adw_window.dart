@@ -902,6 +902,8 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
 /// Overlays transparent edge/corner resize hit-test handles onto [child] so
 /// both [AdwWindow] and modal routes (`showAdwDialog`) keep window resizing
 /// active when the window is not maximized.
+///
+/// {@category Layout}
 class AdwWindowResizeOverlay extends StatelessWidget {
   final AdwWindowController controller;
   final bool enabled;
