@@ -321,9 +321,12 @@ class _AdwButtonState extends State<AdwButton> {
           foregroundColor.withValues(alpha: foregroundColor.a * 0.4);
     }
 
+    final buttonDefaults = AdwButtonDefaults.maybeOf(context);
     final borderRadius = widget.isCircular || widget.isPill
         ? BorderRadius.circular(AdwMetrics.pillRadius)
-        : BorderRadius.circular(AdwMetrics.buttonRadius);
+        : BorderRadius.circular(
+            buttonDefaults?.borderRadius ?? AdwMetrics.buttonRadius,
+          );
 
     final defaultPadding = widget.isCircular
         ? EdgeInsets.zero
@@ -438,7 +441,10 @@ class _AdwButtonState extends State<AdwButton> {
             minWidth: widget.width ?? 0.0,
             maxWidth: widget.width ?? double.infinity,
             minHeight: widget.height ??
-                (widget.isCircular ? 0.0 : AdwMetrics.buttonMinHeight),
+                (widget.isCircular
+                    ? 0.0
+                    : (AdwButtonDefaults.maybeOf(context)?.minHeight ??
+                        AdwMetrics.buttonMinHeight)),
             maxHeight: widget.height ?? double.infinity,
           ),
           padding: widget.padding ?? defaultPadding,
@@ -505,4 +511,32 @@ class _AdwButtonState extends State<AdwButton> {
       ],
     );
   }
+}
+
+/// Inherited default sizing overrides for descendant [AdwButton] widgets
+/// (used by [AdwAlertDialog] to apply native Libadwaita 44px response buttons).
+class AdwButtonDefaults extends InheritedWidget {
+  /// Default minimum button height when [AdwButton.height] is not set.
+  final double? minHeight;
+
+  /// Default corner radius when [AdwButton.borderRadius] is not set.
+  final double? borderRadius;
+
+  /// Creates an [AdwButtonDefaults] scope.
+  const AdwButtonDefaults({
+    super.key,
+    this.minHeight,
+    this.borderRadius,
+    required super.child,
+  });
+
+  /// Returns the nearest [AdwButtonDefaults], if any.
+  static AdwButtonDefaults? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AdwButtonDefaults>();
+  }
+
+  @override
+  bool updateShouldNotify(covariant AdwButtonDefaults oldWidget) =>
+      minHeight != oldWidget.minHeight ||
+      borderRadius != oldWidget.borderRadius;
 }

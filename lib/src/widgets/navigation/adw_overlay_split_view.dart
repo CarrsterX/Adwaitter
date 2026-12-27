@@ -10,6 +10,7 @@ import '../../core/adw_spring.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
+import '../layout/adw_toolbar_view.dart';
 import '../layout/adw_window.dart';
 import '../overlays/adw_bottom_sheet.dart';
 import '../overlays/adw_dialog.dart';
@@ -500,10 +501,14 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
             !_isCollapsed && widget.showSidebar && isPhysicalLeft;
         final bool sidebarDockedRight =
             !_isCollapsed && widget.showSidebar && !isPhysicalLeft;
+        final bool contentHandlesTopSafeArea =
+            widget.content is AdwToolbarView &&
+                (widget.content as AdwToolbarView).topSafeArea;
         final wrappedContent = wrapPaneSafeArea(
           widget.content,
           left: !sidebarDockedLeft,
           right: !sidebarDockedRight,
+          top: !contentHandlesTopSafeArea,
         );
 
         return PopScope(

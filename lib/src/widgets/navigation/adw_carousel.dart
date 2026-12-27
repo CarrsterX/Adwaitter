@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
@@ -828,25 +829,38 @@ class _AdwCarouselState extends State<AdwCarousel> {
       ),
     );
 
-    Widget carouselContent = pageView;
-    if (widget.showNavigationButtons && count > 1) {
-      final duration = AdwCurves.resolve(context, AdwCurves.shortDuration);
+    final bool isTouchPlatform = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    final bool isVertical = widget.scrollDirection == Axis.vertical;
+    final duration = AdwCurves.resolve(context, AdwCurves.shortDuration);
 
-      carouselContent = MouseRegion(
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            pageView,
+    // Always keep MouseRegion + Stack mounted around pageView so toggling
+    // showNavigationButtons never unmounts PageView (which would reset the
+    // page to 0) and so _isHovered is already tracked on desktop.
+    final Widget carouselContent = MouseRegion(
+      onEnter: (_) {
+        if (!_isHovered) setState(() => _isHovered = true);
+      },
+      onExit: (_) {
+        if (_isHovered) setState(() => _isHovered = false);
+      },
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          pageView,
+          if (widget.showNavigationButtons && count > 1) ...[
             // Previous button overlay
             Positioned(
-              left: 12,
+              left: isVertical ? null : 12,
+              top: isVertical ? 12 : null,
               child: AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) {
                   final canGoBack = _controller.currentPage > 0;
-                  final isVisible = (_isHovered || _isFocused) && canGoBack;
+                  final isVisible =
+                      (isTouchPlatform || _isHovered || _isFocused) &&
+                          canGoBack;
 
                   return AnimatedOpacity(
                     opacity: isVisible ? 1.0 : 0.0,
@@ -856,6 +870,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
                       ignoring: !isVisible,
                       child: _CarouselNavButton(
                         direction: _NavDirection.previous,
+                        axis: widget.scrollDirection,
                         onPressed: () => _controller.previousPage(
                           duration: AdwCurves.resolve(
                               context, AdwCurves.normalDuration),
@@ -868,12 +883,15 @@ class _AdwCarouselState extends State<AdwCarousel> {
             ),
             // Next button overlay
             Positioned(
-              right: 12,
+              right: isVertical ? null : 12,
+              bottom: isVertical ? 12 : null,
               child: AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) {
                   final canGoForward = _controller.currentPage < count - 1;
-                  final isVisible = (_isHovered || _isFocused) && canGoForward;
+                  final isVisible =
+                      (isTouchPlatform || _isHovered || _isFocused) &&
+                          canGoForward;
 
                   return AnimatedOpacity(
                     opacity: isVisible ? 1.0 : 0.0,
@@ -883,6 +901,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
                       ignoring: !isVisible,
                       child: _CarouselNavButton(
                         direction: _NavDirection.next,
+                        axis: widget.scrollDirection,
                         onPressed: () => _controller.nextPage(
                           duration: AdwCurves.resolve(
                               context, AdwCurves.normalDuration),
@@ -894,9 +913,9 @@ class _AdwCarouselState extends State<AdwCarousel> {
               ),
             ),
           ],
-        ),
-      );
-    }
+        ],
+      ),
+    );
 
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final canNavigate = widget.interactive && count > 1;
@@ -986,10 +1005,12 @@ enum _NavDirection { previous, next }
 
 class _CarouselNavButton extends StatefulWidget {
   final _NavDirection direction;
+  final Axis axis;
   final VoidCallback onPressed;
 
   const _CarouselNavButton({
     required this.direction,
+    required this.axis,
     required this.onPressed,
   });
 
@@ -1035,11 +1056,16 @@ class _CarouselNavButtonState extends State<_CarouselNavButton> {
           ),
           child: Center(
             child: CustomPaint(
-              size: const Size(12, 12),
+              size: const Size(18, 18),
               painter: AdwChevronPainter(
                 direction: (() {
-                  final isRtl = Directionality.of(context) == TextDirection.rtl;
                   final isPrev = widget.direction == _NavDirection.previous;
+                  if (widget.axis == Axis.vertical) {
+                    return isPrev
+                        ? AdwGlyphDirection.up
+                        : AdwGlyphDirection.down;
+                  }
+                  final isRtl = Directionality.of(context) == TextDirection.rtl;
                   return (isPrev ^ isRtl)
                       ? AdwGlyphDirection.left
                       : AdwGlyphDirection.right;

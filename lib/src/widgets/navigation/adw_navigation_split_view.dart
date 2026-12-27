@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_theme.dart';
+import '../layout/adw_toolbar_view.dart';
 import '../layout/adw_window.dart';
 import '../overlays/adw_bottom_sheet.dart';
 import '../overlays/adw_dialog.dart';
@@ -278,8 +279,12 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
         ? theme.colors.sidebarBackground
         : theme.colors.sidebarBackdropBackground;
 
-    Widget wrapPaneSafeArea(Widget child,
-        {bool left = true, bool right = true}) {
+    Widget wrapPaneSafeArea(
+      Widget child, {
+      bool left = true,
+      bool right = true,
+      bool top = true,
+    }) {
       if (!isMobile) return child;
       return MediaQuery.removeViewInsets(
         context: context,
@@ -287,7 +292,7 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: SafeArea(
-            top: applyTop && !inOverlay,
+            top: applyTop && !inOverlay && top,
             bottom: false,
             left: left,
             right: right,
@@ -414,6 +419,9 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                               ),
                               left: isRtl,
                               right: !isRtl,
+                              top: !(widget.content is AdwToolbarView &&
+                                  (widget.content as AdwToolbarView)
+                                      .topSafeArea),
                             ),
                           ),
                         ),

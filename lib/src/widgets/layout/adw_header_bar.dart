@@ -135,7 +135,7 @@ class AdwHeaderBar extends StatelessWidget {
         padding: EdgeInsets.zero,
         onPressed: () => navScope!.controller.pop(),
         child: CustomPaint(
-          size: const Size(16, 16),
+          size: const Size(22, 22),
           painter: AdwChevronPainter(
             direction: isRtl ? AdwGlyphDirection.right : AdwGlyphDirection.left,
             strokeWidth: 2.0,

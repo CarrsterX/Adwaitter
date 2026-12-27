@@ -391,8 +391,11 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
         (widget.initialPages != null && widget.initialPages!.isNotEmpty)
             ? widget.initialPages!
             : <AdwNavigationPage>[widget.initialPage];
-    final allowParentPop = _controller.navigationStack.length <= 1 &&
-        (_controller.visiblePage?.canPop ?? true);
+    // When at the root page (stack length <= 1), AdwNavigationView has nothing
+    // to pop internally — allow the enclosing route (e.g. AdwAboutDialog /
+    // AdwPreferencesDialog) to handle close buttons, scrim taps, and back
+    // gestures even if the root AdwNavigationPage sets canPop: false.
+    final allowParentPop = _controller.navigationStack.length <= 1;
 
     return ClipRect(
       child: PopScope(
