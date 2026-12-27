@@ -100,6 +100,16 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'AdwButtonRow');
 
   @override
+  void didUpdateWidget(covariant AdwButtonRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onPressed == null && oldWidget.onPressed != null) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.dispose();
     super.dispose();
@@ -205,7 +215,7 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
                   widget.startIcon!,
                   const SizedBox(width: 8),
                 ],
-                widget.title,
+                Flexible(child: widget.title),
                 if (widget.endIcon != null) ...[
                   const SizedBox(width: 8),
                   widget.endIcon!,
@@ -227,11 +237,15 @@ class _AdwButtonRowState extends State<AdwButtonRow> {
         mouseCursor:
             isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onShowHoverHighlight: (hovered) {
-          if (isEnabled && _isHovered != hovered) {
-            setState(() {
-              _isHovered = hovered;
-              if (!hovered) _isPressed = false;
-            });
+          if (!hovered) {
+            if (_isHovered || _isPressed) {
+              setState(() {
+                _isHovered = false;
+                _isPressed = false;
+              });
+            }
+          } else if (isEnabled && !_isHovered) {
+            setState(() => _isHovered = true);
           }
         },
         onShowFocusHighlight: (focused) {

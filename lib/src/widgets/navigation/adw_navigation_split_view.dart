@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/adw_theme.dart';
@@ -141,6 +141,8 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
   final GlobalKey _sidebarSubtreeKey = GlobalKey();
   GlobalKey _contentSubtreeKey = GlobalKey();
   AdwNavigationViewController? _collapsedNavController;
+  final List<AdwNavigationViewController> _pendingControllerDisposals =
+      <AdwNavigationViewController>[];
   late bool _preferContentOnCollapse;
 
   @override
@@ -152,12 +154,39 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
   @override
   void didUpdateWidget(covariant AdwNavigationSplitView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.showContent != oldWidget.showContent) {
+      _preferContentOnCollapse = widget.showContent;
+      final nav = _collapsedNavController;
+      if (nav != null) {
+        if (widget.showContent && nav.visiblePage?.tag != 'content') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                _collapsedNavController == nav &&
+                widget.showContent) {
+              _showContentPage();
+            }
+          });
+        } else if (!widget.showContent && nav.visiblePage?.tag == 'content') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                _collapsedNavController == nav &&
+                !widget.showContent) {
+              _showSidebarPage();
+            }
+          });
+        }
+      }
+    }
     _slotNotifier.notify();
   }
 
   @override
   void dispose() {
     _collapsedNavController?.dispose();
+    for (final ctrl in _pendingControllerDisposals) {
+      ctrl.dispose();
+    }
+    _pendingControllerDisposals.clear();
     _slotNotifier.dispose();
     super.dispose();
   }
@@ -236,12 +265,15 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
     final theme = AdwTheme.of(context);
     final windowScope = AdwWindowScope.maybeOf(context);
     final isWindowActive = windowScope?.isActive ?? true;
-    final bool isMobile = defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
+    final bool isMobile = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final bool applyTop = windowScope?.applyTopSafeArea ?? true;
     final bool inOverlay = AdwDialogScope.maybeOf(context) != null ||
         AdwBottomSheetScope.maybeOf(context) != null;
-    final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
+    final double bottomInset =
+        inOverlay ? 0.0 : (windowScope?.bottomSafeInset ?? 0.0);
+    final bool isRtl = Directionality.of(context) == TextDirection.rtl;
     final effectiveSidebarBg = isWindowActive
         ? theme.colors.sidebarBackground
         : theme.colors.sidebarBackdropBackground;
@@ -292,10 +324,17 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
           );
         }
 
-        // Dispose collapsed controller when returning to expanded dual-pane layout
+        // Defer disposing the collapsed controller until after the current
+        // frame so the outgoing AdwNavigationView finishes unmount cleanly.
         if (_collapsedNavController != null) {
-          _collapsedNavController!.dispose();
+          final staleController = _collapsedNavController!;
           _collapsedNavController = null;
+          _pendingControllerDisposals.add(staleController);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_pendingControllerDisposals.remove(staleController)) {
+              staleController.dispose();
+            }
+          });
         }
 
         final double sidebarMax =
@@ -329,13 +368,15 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                         child: Container(
                           width: computedSidebarWidth +
                               (isMobile
-                                  ? MediaQuery.paddingOf(context).left
+                                  ? (isRtl
+                                      ? MediaQuery.paddingOf(context).right
+                                      : MediaQuery.paddingOf(context).left)
                                   : 0.0),
                           decoration: BoxDecoration(
                             color: effectiveSidebarBg,
                             border: widget.showBorder
-                                ? Border(
-                                    right: BorderSide(
+                                ? BorderDirectional(
+                                    end: BorderSide(
                                       color: theme.colors.sidebarBorder,
                                       width: 1,
                                     ),
@@ -348,7 +389,8 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                                 key: _sidebarSubtreeKey,
                                 child: widget.sidebar,
                               ),
-                              right: false,
+                              left: !isRtl,
+                              right: isRtl,
                             ),
                           ),
                         ),
@@ -370,7 +412,8 @@ class _AdwNavigationSplitViewState extends State<AdwNavigationSplitView> {
                                 key: _contentSubtreeKey,
                                 child: widget.content,
                               ),
-                              left: false,
+                              left: isRtl,
+                              right: !isRtl,
                             ),
                           ),
                         ),

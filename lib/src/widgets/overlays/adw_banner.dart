@@ -58,7 +58,7 @@ class AdwBanner extends StatefulWidget {
 class _AdwBannerState extends State<AdwBanner>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animController;
-  late final Animation<double> _expandAnimation;
+  late final CurvedAnimation _expandAnimation;
 
   @override
   void initState() {
@@ -78,7 +78,11 @@ class _AdwBannerState extends State<AdwBanner>
   void didUpdateWidget(covariant AdwBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.revealed != oldWidget.revealed) {
-      if (widget.revealed) {
+      final duration = AdwCurves.resolve(context, AdwCurves.windowDuration);
+      _animController.duration = duration;
+      if (duration == Duration.zero) {
+        _animController.value = widget.revealed ? 1.0 : 0.0;
+      } else if (widget.revealed) {
         _animController.forward();
       } else {
         _animController.reverse();
@@ -88,6 +92,7 @@ class _AdwBannerState extends State<AdwBanner>
 
   @override
   void dispose() {
+    _expandAnimation.dispose();
     _animController.dispose();
     super.dispose();
   }
@@ -103,6 +108,7 @@ class _AdwBannerState extends State<AdwBanner>
         excluding: !widget.revealed,
         child: SizeTransition(
           sizeFactor: _expandAnimation,
+          alignment: const AlignmentDirectional(-1.0, 1.0),
           child: AnimatedContainer(
             duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
             curve: AdwCurves.standard,
@@ -150,6 +156,7 @@ class _AdwBannerState extends State<AdwBanner>
 
                   // Estimate button width (label + padding + border + gap) to decide layout.
                   final textScaler = MediaQuery.textScalerOf(context);
+                  final textDirection = Directionality.of(context);
                   final buttonPainter = TextPainter(
                     text: TextSpan(
                       text: widget.buttonLabel!,
@@ -159,20 +166,34 @@ class _AdwBannerState extends State<AdwBanner>
                     ),
                     maxLines: 1,
                     textScaler: textScaler,
-                    textDirection: Directionality.of(context),
-                  )..layout();
-                  final buttonWidth = buttonPainter.width + 44;
+                    textDirection: textDirection,
+                  );
+                  late final double buttonWidth;
+                  try {
+                    buttonPainter.layout();
+                    buttonWidth = buttonPainter.width + 44;
+                  } finally {
+                    buttonPainter.dispose();
+                  }
 
                   final titleText = widget.title is Text
-                      ? (widget.title as Text).data ?? ''
+                      ? ((widget.title as Text).data ??
+                          (widget.title as Text).textSpan?.toPlainText() ??
+                          '')
                       : '';
                   final titlePainter = TextPainter(
                     text: TextSpan(text: titleText, style: titleStyle),
                     maxLines: 1,
                     textScaler: textScaler,
-                    textDirection: Directionality.of(context),
-                  )..layout();
-                  final titleWidth = titlePainter.width;
+                    textDirection: textDirection,
+                  );
+                  late final double titleWidth;
+                  try {
+                    titlePainter.layout();
+                    titleWidth = titlePainter.width;
+                  } finally {
+                    titlePainter.dispose();
+                  }
 
                   final maxW = constraints.maxWidth;
                   final canCenterTitle =
@@ -241,7 +262,6 @@ class _AdwBannerState extends State<AdwBanner>
               ),
             ),
           ),
-          alignment: AlignmentDirectional(-1.0, 1.0),
         ),
       ),
     );
@@ -269,6 +289,16 @@ class _AdwBannerButtonState extends State<_AdwBannerButton> {
   bool get _enabled => widget.onPressed != null;
 
   @override
+  void didUpdateWidget(covariant _AdwBannerButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_enabled) {
+      _hovered = false;
+      _pressed = false;
+      _focused = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     Color bg;
@@ -280,7 +310,7 @@ class _AdwBannerButtonState extends State<_AdwBannerButton> {
       bg = theme.colors.bannerButtonBackground;
     }
     if (!_enabled) {
-      bg = bg.withValues(alpha: 0.5);
+      bg = bg.withValues(alpha: bg.a * 0.5);
     }
     final fg = _enabled
         ? theme.colors.windowForeground

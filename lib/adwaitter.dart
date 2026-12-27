@@ -91,6 +91,10 @@ export 'src/widgets/layout/adw_multi_layout_view.dart';
 export 'src/widgets/layout/adw_shortcut_scope.dart';
 export 'src/widgets/layout/adw_sub_window.dart'
     show
+        AdwNativePopupHandle,
+        AdwNativePopupPlacementCallback,
+        AdwNativeSubWindow,
+        AdwNativeWindowingDelegate,
         AdwSubWindowBuilder,
         AdwSubWindowHandle,
         AdwSubWindowManager,

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderOffstage;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -20,6 +21,8 @@ import '../../theme/adw_theme.dart';
 class AdwCarouselController extends ChangeNotifier {
   late final PageController _pageController;
   final bool _ownsController;
+  bool _disposed = false;
+  bool _deferredNotifyScheduled = false;
   int _itemCount = 0;
   double? _lastKnownPage;
   bool _allowLongSwipes = false;
@@ -35,8 +38,13 @@ class AdwCarouselController extends ChangeNotifier {
     bool isTrackpad,
   })? _onStartExternalDrag;
 
-  AdwCarouselController({int initialPage = 0})
-      : _pageController = PageController(initialPage: initialPage),
+  AdwCarouselController({
+    int initialPage = 0,
+    double viewportFraction = 1.0,
+  })  : _pageController = PageController(
+          initialPage: initialPage,
+          viewportFraction: viewportFraction,
+        ),
         _ownsController = true {
     _pageController.addListener(_onPageControllerNotify);
   }
@@ -67,7 +75,21 @@ class AdwCarouselController extends ChangeNotifier {
   void updateItemCount(int count) {
     if (_itemCount != count) {
       _itemCount = count;
-      notifyListeners();
+      final phase = SchedulerBinding.instance.schedulerPhase;
+      if (phase == SchedulerPhase.persistentCallbacks ||
+          phase == SchedulerPhase.midFrameMicrotasks) {
+        if (!_deferredNotifyScheduled) {
+          _deferredNotifyScheduled = true;
+          SchedulerBinding.instance.addPostFrameCallback((_) {
+            _deferredNotifyScheduled = false;
+            if (!_disposed) {
+              notifyListeners();
+            }
+          });
+        }
+      } else if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -87,6 +109,8 @@ class AdwCarouselController extends ChangeNotifier {
   int get currentPage =>
       page.round().clamp(0, _itemCount > 0 ? _itemCount - 1 : 0);
 
+  int _animationEpoch = 0;
+
   /// Animate smoothly to a specific target [page] index.
   Future<void> animateToPage(
     int page, {
@@ -94,12 +118,17 @@ class AdwCarouselController extends ChangeNotifier {
     Curve curve = AdwCurves.standard,
   }) {
     if (!_pageController.hasClients) return Future.value();
+    final int epoch = ++_animationEpoch;
     _onProgrammaticNavigation?.call();
     _onProgrammaticAnimationChanged?.call(true);
     final target = page.clamp(0, _itemCount > 0 ? _itemCount - 1 : 0);
     return _pageController
         .animateToPage(target, duration: duration, curve: curve)
-        .whenComplete(() => _onProgrammaticAnimationChanged?.call(false));
+        .whenComplete(() {
+      if (!_disposed && _animationEpoch == epoch) {
+        _onProgrammaticAnimationChanged?.call(false);
+      }
+    });
   }
 
   /// Advance to the next page if available.
@@ -198,6 +227,7 @@ class AdwCarouselController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _pageController.removeListener(_onPageControllerNotify);
     if (_ownsController) {
       _pageController.dispose();
@@ -407,12 +437,15 @@ class _AdwCarouselState extends State<AdwCarousel> {
     return hasItemsBeforeStart;
   }
 
-  void _initController() {
+  void _initController({int initialPage = 0}) {
     if (widget.controller != null) {
       _controller = widget.controller!;
       _isLocalController = false;
     } else {
-      _controller = AdwCarouselController();
+      _controller = AdwCarouselController(
+        initialPage: initialPage,
+        viewportFraction: widget.viewportFraction,
+      );
       _isLocalController = true;
     }
     _controller._onProgrammaticNavigation = () {
@@ -443,15 +476,31 @@ class _AdwCarouselState extends State<AdwCarousel> {
     _controller.updateItemCount(widget._effectiveItemCount);
   }
 
+  void _detachController(AdwCarouselController controller) {
+    _activeDirectDrag?.cancel();
+    _activeDirectDrag = null;
+    _webScrollIdleTimer?.cancel();
+    _webScrollIdleTimer = null;
+    _webScrollDrag?.cancel();
+    _webScrollDrag = null;
+    controller._onProgrammaticNavigation = null;
+    controller._onProgrammaticAnimationChanged = null;
+    controller._onStartExternalDrag = null;
+  }
+
   @override
   void didUpdateWidget(covariant AdwCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
     _dragSession.allowLongSwipes = widget.allowLongSwipes;
-    if (widget.controller != oldWidget.controller) {
+    if (widget.controller != oldWidget.controller ||
+        (_isLocalController &&
+            widget.viewportFraction != oldWidget.viewportFraction)) {
+      final int preservedPage = _controller.currentPage;
+      _detachController(_controller);
       if (_isLocalController) {
         _controller.dispose();
       }
-      _initController();
+      _initController(initialPage: preservedPage);
     } else {
       _controller._allowLongSwipes = widget.allowLongSwipes;
       _controller.updateItemCount(widget._effectiveItemCount);
@@ -460,13 +509,8 @@ class _AdwCarouselState extends State<AdwCarousel> {
 
   @override
   void dispose() {
-    _webScrollIdleTimer?.cancel();
-    _webScrollDrag?.cancel();
-    _webScrollDrag = null;
     _activeCarousels.remove(this);
-    _controller._onProgrammaticNavigation = null;
-    _controller._onProgrammaticAnimationChanged = null;
-    _controller._onStartExternalDrag = null;
+    _detachController(_controller);
     if (_isLocalController) {
       _controller.dispose();
     }
@@ -536,10 +580,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
         final dragDelta = -delta;
         if (_webScrollDrag == null) {
           final isRtl = Directionality.of(context) == TextDirection.rtl;
-          final count = widget._effectiveItemCount;
-          final atStartEdge = isRtl
-              ? _controller.page >= count - 1 - 0.01
-              : _controller.page <= 0.01;
+          final atStartEdge = _controller.page <= 0.01;
           final pushingPastStart = isRtl ? dragDelta < 0 : dragDelta > 0;
           if (isHorizontal && atStartEdge && pushingPastStart) {
             return;
@@ -720,9 +761,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
                             ..shouldRejectDirection = (dx) {
                               final isRtl = Directionality.of(context) ==
                                   TextDirection.rtl;
-                              final atStartEdge = isRtl
-                                  ? _controller.page >= count - 1 - 0.01
-                                  : _controller.page <= 0.01;
+                              final atStartEdge = _controller.page <= 0.01;
                               if (!atStartEdge) return false;
                               return isRtl ? dx < 0 : dx > 0;
                             }
@@ -998,9 +1037,13 @@ class _CarouselNavButtonState extends State<_CarouselNavButton> {
             child: CustomPaint(
               size: const Size(12, 12),
               painter: AdwChevronPainter(
-                direction: widget.direction == _NavDirection.previous
-                    ? AdwGlyphDirection.left
-                    : AdwGlyphDirection.right,
+                direction: (() {
+                  final isRtl = Directionality.of(context) == TextDirection.rtl;
+                  final isPrev = widget.direction == _NavDirection.previous;
+                  return (isPrev ^ isRtl)
+                      ? AdwGlyphDirection.left
+                      : AdwGlyphDirection.right;
+                })(),
                 strokeWidth: 2.0,
                 color: AdwColors.light1,
               ),

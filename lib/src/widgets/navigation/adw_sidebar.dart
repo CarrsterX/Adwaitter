@@ -154,7 +154,9 @@ class _AdwSidebarFocusGroupState extends State<AdwSidebarFocusGroup> {
     if (target.context != null) {
       Scrollable.ensureVisible(
         target.context!,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        alignmentPolicy: delta < 0
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
         duration: AdwCurves.resolve(
           target.context!,
           const Duration(milliseconds: 120),

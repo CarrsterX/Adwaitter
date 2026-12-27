@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_desktop_settings.dart';
 import '../../theme/adw_theme.dart';
+import '../overlays/adw_tooltip.dart';
 import 'adw_window.dart';
 
 /// Optional hook allowing host packages (such as `libadwaitter`) to replace
@@ -52,7 +56,7 @@ enum AdwWindowControlsSide {
 
 /// Individual GNOME window control button (Close, Maximize, Minimize, Fullscreen).
 ///
-/// Follows upstream Libadwaita metrics (`34Ã—34px` hitbox, `24Ã—24px` circular
+/// Follows upstream Libadwaita metrics (`34×34px` hitbox, `24×24px` circular
 /// glyph) and dispatches pointer events directly for immediate desktop response.
 ///
 /// {@category Layout}
@@ -102,6 +106,7 @@ class _AdwWindowControlButtonState extends State<AdwWindowControlButton>
     with WidgetsBindingObserver {
   bool _isHovered = false;
   bool _isPressed = false;
+  int? _pressedPointer;
   AdwWindowController? _boundController;
   bool _nativeHovered = false;
   bool _nativePressed = false;
@@ -289,7 +294,19 @@ class _AdwWindowControlButtonState extends State<AdwWindowControlButton>
   Widget build(BuildContext context) {
     _scheduleMaximizeRectSync();
     final theme = AdwTheme.of(context);
+    final l10n = AdwLocalizations.of(context);
     final Color currentColor = theme.colors.windowForeground;
+
+    final String tooltip = switch (widget.type) {
+      AdwWindowButtonType.close => l10n.closeButtonTooltip,
+      AdwWindowButtonType.minimize => l10n.minimizeButtonTooltip,
+      AdwWindowButtonType.maximize => widget.isMaximized
+          ? l10n.restoreButtonTooltip
+          : l10n.maximizeButtonTooltip,
+      AdwWindowButtonType.fullscreen => widget.isFullscreen
+          ? l10n.restoreButtonTooltip
+          : l10n.maximizeButtonTooltip,
+    };
 
     // Upstream Libadwaita CSS:
     // windowcontrols > button > image: background-color: color-mix(in srgb, currentColor 10%, transparent);
@@ -297,103 +314,129 @@ class _AdwWindowControlButtonState extends State<AdwWindowControlButton>
     // windowcontrols > button:active > image: background-color: color-mix(in srgb, currentColor 30%, transparent);
     final bool effectiveHovered = _isHovered || _nativeHovered;
     final bool effectivePressed = _isPressed || _nativePressed;
-    Color bg;
+    final Color bg;
     if (effectivePressed) {
-      bg = currentColor.withValues(alpha: 0.30);
+      bg = theme.colors.buttonActiveBackground;
     } else if (effectiveHovered) {
-      bg = currentColor.withValues(alpha: 0.15);
+      bg = theme.colors.buttonHoverBackground;
     } else {
-      bg = currentColor.withValues(alpha: 0.10);
+      bg = theme.colors.buttonBackground;
     }
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.basic,
-      onEnter: (_) {
-        setState(() => _isHovered = true);
-      },
-      onExit: (_) {
-        setState(() {
-          _isHovered = false;
-        });
-      },
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
-          setState(() => _isPressed = true);
-        },
-        onPointerUp: (event) {
-          final wasPressed = _isPressed;
-          setState(() => _isPressed = false);
-          const double slop = 12.0;
-          final inBounds = event.localPosition.dx >= -slop &&
-              event.localPosition.dx <= widget.buttonSize + slop &&
-              event.localPosition.dy >= -slop &&
-              event.localPosition.dy <= widget.buttonSize + slop;
-          if (wasPressed && inBounds) {
-            widget.onPressed?.call();
-          }
-        },
-        onPointerCancel: (_) {
-          setState(() => _isPressed = false);
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {},
-          onVerticalDragStart: (_) {},
-          onHorizontalDragStart: (_) {},
-          child: SizedBox(
-            width: widget.buttonSize,
-            height: widget.buttonSize,
-            child: Center(
-              child: AnimatedContainer(
-                duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-                curve: AdwCurves.standard,
-                width: widget.circleSize,
-                height: widget.circleSize,
-                decoration: BoxDecoration(
-                  color: bg,
-                  shape: BoxShape.circle,
-                  border: theme.colors.isHighContrast
-                      ? Border.all(color: theme.colors.borderColor, width: 1.0)
-                      : null,
-                ),
+    return Semantics(
+      button: true,
+      enabled: widget.onPressed != null,
+      label: tooltip,
+      onTap: widget.onPressed,
+      child: AdwTooltip(
+        message: tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.basic,
+          onEnter: (_) {
+            setState(() => _isHovered = true);
+          },
+          onExit: (_) {
+            setState(() {
+              _isHovered = false;
+            });
+          },
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (event) {
+              final isMouseLike = event.kind == PointerDeviceKind.mouse ||
+                  event.kind == PointerDeviceKind.trackpad;
+              if (isMouseLike && (event.buttons & kPrimaryMouseButton) == 0) {
+                return;
+              }
+              _pressedPointer = event.pointer;
+              setState(() => _isPressed = true);
+            },
+            onPointerUp: (event) {
+              if (_pressedPointer != event.pointer) return;
+              _pressedPointer = null;
+              final wasPressed = _isPressed;
+              setState(() => _isPressed = false);
+              const double slop = 12.0;
+              final inBounds = event.localPosition.dx >= -slop &&
+                  event.localPosition.dx <= widget.buttonSize + slop &&
+                  event.localPosition.dy >= -slop &&
+                  event.localPosition.dy <= widget.buttonSize + slop;
+              if (wasPressed && inBounds) {
+                widget.onPressed?.call();
+              }
+            },
+            onPointerCancel: (event) {
+              if (_pressedPointer == event.pointer) {
+                _pressedPointer = null;
+                setState(() => _isPressed = false);
+              }
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              onVerticalDragStart: (_) {},
+              onHorizontalDragStart: (_) {},
+              child: SizedBox(
+                width: widget.buttonSize,
+                height: widget.buttonSize,
                 child: Center(
-                  child: Builder(
-                    builder: (iconContext) {
-                      final fallback = SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CustomPaint(
-                          painter: _GnomeWindowControlSvgPainter(
-                            type: widget.type,
-                            color: currentColor,
-                            isMaximized: widget.isMaximized,
-                            isFullscreen: widget.isFullscreen,
-                          ),
-                        ),
-                      );
-                      final resolver = AdwWindowControlButton.iconResolver;
-                      if (resolver == null) return fallback;
-                      final iconName = switch (widget.type) {
-                        AdwWindowButtonType.close => 'window-close-symbolic',
-                        AdwWindowButtonType.minimize =>
-                          'window-minimize-symbolic',
-                        AdwWindowButtonType.maximize => widget.isMaximized
-                            ? 'window-restore-symbolic'
-                            : 'window-maximize-symbolic',
-                        AdwWindowButtonType.fullscreen => widget.isFullscreen
-                            ? 'view-restore-symbolic'
-                            : 'view-fullscreen-symbolic',
-                      };
-                      return resolver(
-                            iconContext,
-                            iconName,
-                            size: 16,
-                            color: currentColor,
-                            fallback: fallback,
-                          ) ??
-                          fallback;
-                    },
+                  child: AnimatedContainer(
+                    duration:
+                        AdwCurves.resolve(context, AdwCurves.shortDuration),
+                    curve: AdwCurves.standard,
+                    width: widget.circleSize,
+                    height: widget.circleSize,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      shape: BoxShape.circle,
+                      border: theme.colors.isHighContrast
+                          ? Border.all(
+                              color: theme.colors.borderColor,
+                              width: 1.0,
+                            )
+                          : null,
+                    ),
+                    child: Center(
+                      child: Builder(
+                        builder: (iconContext) {
+                          final fallback = SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CustomPaint(
+                              painter: _GnomeWindowControlSvgPainter(
+                                type: widget.type,
+                                color: currentColor,
+                                isMaximized: widget.isMaximized,
+                                isFullscreen: widget.isFullscreen,
+                              ),
+                            ),
+                          );
+                          final resolver = AdwWindowControlButton.iconResolver;
+                          if (resolver == null) return fallback;
+                          final iconName = switch (widget.type) {
+                            AdwWindowButtonType.close =>
+                              'window-close-symbolic',
+                            AdwWindowButtonType.minimize =>
+                              'window-minimize-symbolic',
+                            AdwWindowButtonType.maximize => widget.isMaximized
+                                ? 'window-restore-symbolic'
+                                : 'window-maximize-symbolic',
+                            AdwWindowButtonType.fullscreen =>
+                              widget.isFullscreen
+                                  ? 'view-restore-symbolic'
+                                  : 'view-fullscreen-symbolic',
+                          };
+                          return resolver(
+                                iconContext,
+                                iconName,
+                                size: 16,
+                                color: currentColor,
+                                fallback: fallback,
+                              ) ??
+                              fallback;
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -543,12 +586,12 @@ class _GnomeWindowControlSvgPainter extends CustomPainter {
   }
 }
 
-/// Official in-app GNOME window control buttons container (`-`, `â–¡`, `âœ•`).
+/// Official in-app GNOME window control buttons container (`−`, `□`, `✕`).
 ///
 /// Follows upstream Libadwaita CSS (`windowcontrols { border-spacing: 3px; }`)
 /// and synchronizes button visibility and order with the host desktop shell
 /// (`org.gnome.desktop.wm.preferences` `button-layout`) when explicit overrides
-/// are not provided. Automatically hides itself on Android and iOS.
+/// are not provided. Automatically hides itself on Android, iOS, and Web.
 ///
 /// ```dart
 /// const AdwWindowControls(side: AdwWindowControlsSide.end)
@@ -604,7 +647,8 @@ class AdwWindowControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.android ||
+    if (kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS) {
       return const SizedBox.shrink();
     }

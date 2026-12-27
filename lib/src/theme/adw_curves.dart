@@ -195,6 +195,7 @@ enum AdwEasing {
         const p = 0.3;
         const s = p / 4.0;
         var q = value;
+        if (q <= 1e-12) return 0.0;
         if ((q - 1.0).abs() <= 1e-12) return 1.0;
         q -= 1.0;
         return -(math.pow(2.0, 10.0 * q) *
@@ -204,6 +205,7 @@ enum AdwEasing {
         const p = 0.3;
         const s = p / 4.0;
         final q = value;
+        if (q <= 1e-12) return 0.0;
         if ((q - 1.0).abs() <= 1e-12) return 1.0;
         return (math.pow(2.0, -10.0 * q) *
                     math.sin((q - s) * (2.0 * math.pi) / p) +
@@ -212,6 +214,7 @@ enum AdwEasing {
       case AdwEasing.easeInOutElastic:
         const p = 0.3 * 1.5;
         const s = p / 4.0;
+        if (value <= 1e-12) return 0.0;
         var q = value * 2.0;
         if ((q - 2.0).abs() <= 1e-12) return 1.0;
         if (q < 1.0) {

@@ -98,153 +98,173 @@ class _AdwTabBarState extends State<AdwTabBar> {
               curve: AdwCurves.standard,
               alignment: Alignment.topCenter,
               heightFactor: shouldShow ? 1.0 : 0.0,
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 40),
-                decoration: widget.isInline
-                    ? null
-                    : BoxDecoration(
-                        color: theme.colors.headerBarBackground,
-                        border: theme.colors.isHighContrast
-                            ? Border(
-                                bottom: BorderSide(
-                                  color: theme.colors.borderColor,
-                                  width: 1.0,
-                                ),
-                              )
-                            : null,
-                      ),
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (widget.startActionWidget != null)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 5),
-                        child: widget.startActionWidget!,
-                      ),
-                    // Pinned tabs box
-                    if (pinned.isNotEmpty) ...[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (int i = 0; i < pinned.length; i++) ...[
-                            if (i > 0)
-                              _buildTabSeparator(
-                                theme: theme,
-                                leftPage: pinned[i - 1],
-                                rightPage: pinned[i],
-                              ),
-                            _AdwTabItem(
-                              page: pinned[i],
-                              isSelected:
-                                  widget.controller.selectedPage == pinned[i],
-                              isSingleTab: false,
-                              inverted: widget.inverted,
-                              onSelect: () =>
-                                  widget.controller.selectPage(pinned[i]),
-                              onClose: () =>
-                                  widget.controller.closePage(pinned[i]),
-                              onIndicatorTap: () => widget
-                                  .controller.onIndicatorActivated
-                                  ?.call(pinned[i]),
-                              onHoverChanged: (hovered) => setState(() {
-                                if (hovered) {
-                                  _hoveredPage = pinned[i];
-                                } else if (_hoveredPage == pinned[i]) {
-                                  _hoveredPage = null;
-                                }
-                              }),
-                              onContextMenu: widget.onContextMenu != null
-                                  ? (pos) => widget.onContextMenu!(
-                                        context,
-                                        pinned[i],
-                                        pos,
-                                      )
+              child: IgnorePointer(
+                ignoring: !shouldShow,
+                child: ExcludeFocus(
+                  excluding: !shouldShow,
+                  child: ExcludeSemantics(
+                    excluding: !shouldShow,
+                    child: Container(
+                      width: double.infinity,
+                      constraints: const BoxConstraints(minHeight: 40),
+                      decoration: widget.isInline
+                          ? null
+                          : BoxDecoration(
+                              color: theme.colors.headerBarBackground,
+                              border: theme.colors.isHighContrast
+                                  ? Border(
+                                      bottom: BorderSide(
+                                        color: theme.colors.borderColor,
+                                        width: 1.0,
+                                      ),
+                                    )
                                   : null,
                             ),
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (widget.startActionWidget != null)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 5),
+                              child: widget.startActionWidget!,
+                            ),
+                          // Pinned tabs box
+                          if (pinned.isNotEmpty) ...[
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (int i = 0; i < pinned.length; i++) ...[
+                                  if (i > 0)
+                                    _buildTabSeparator(
+                                      theme: theme,
+                                      leftPage: pinned[i - 1],
+                                      rightPage: pinned[i],
+                                    ),
+                                  _AdwTabItem(
+                                    key: ValueKey<Key>(pinned[i].pageKey),
+                                    page: pinned[i],
+                                    isSelected:
+                                        widget.controller.selectedPage ==
+                                            pinned[i],
+                                    isSingleTab: false,
+                                    inverted: widget.inverted,
+                                    onSelect: () =>
+                                        widget.controller.selectPage(pinned[i]),
+                                    onClose: () =>
+                                        widget.controller.closePage(pinned[i]),
+                                    onIndicatorTap: () => widget
+                                        .controller.onIndicatorActivated
+                                        ?.call(pinned[i]),
+                                    onHoverChanged: (hovered) => setState(() {
+                                      if (hovered) {
+                                        _hoveredPage = pinned[i];
+                                      } else if (_hoveredPage == pinned[i]) {
+                                        _hoveredPage = null;
+                                      }
+                                    }),
+                                    onContextMenu: widget.onContextMenu != null
+                                        ? (pos) => widget.onContextMenu!(
+                                              context,
+                                              pinned[i],
+                                              pos,
+                                            )
+                                        : null,
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (unpinned.isNotEmpty)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                child: _buildTabSeparator(
+                                  theme: theme,
+                                  leftPage: pinned.last,
+                                  rightPage: unpinned.first,
+                                ),
+                              ),
                           ],
+                          // Unpinned tabs box
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                if (unpinned.isEmpty) {
+                                  return const SizedBox(height: 34);
+                                }
+                                final count = unpinned.length;
+                                final double rawTabWidth =
+                                    (constraints.maxWidth - (count - 1) * 3.0) /
+                                        count;
+                                final bool needsScroll = rawTabWidth < 130.0;
+                                final double tabWidth = widget.expandTabs
+                                    ? rawTabWidth.clamp(130.0, 2000.0)
+                                    : rawTabWidth.clamp(130.0, 240.0);
+
+                                final tabRow = Row(
+                                  mainAxisSize:
+                                      widget.expandTabs && !needsScroll
+                                          ? MainAxisSize.max
+                                          : MainAxisSize.min,
+                                  children: [
+                                    for (int i = 0;
+                                        i < unpinned.length;
+                                        i++) ...[
+                                      if (i > 0)
+                                        _buildTabSeparator(
+                                          theme: theme,
+                                          leftPage: unpinned[i - 1],
+                                          rightPage: unpinned[i],
+                                        ),
+                                      if (widget.expandTabs && !needsScroll)
+                                        Expanded(
+                                          key: ValueKey<Key>(
+                                              unpinned[i].pageKey),
+                                          child: _buildDraggableUnpinnedTab(
+                                            context: context,
+                                            page: unpinned[i],
+                                            index: i,
+                                            tabWidth: tabWidth,
+                                            isSingleTab: isSingleTab,
+                                          ),
+                                        )
+                                      else
+                                        SizedBox(
+                                          key: ValueKey<Key>(
+                                              unpinned[i].pageKey),
+                                          width: tabWidth,
+                                          child: _buildDraggableUnpinnedTab(
+                                            context: context,
+                                            page: unpinned[i],
+                                            index: i,
+                                            tabWidth: tabWidth,
+                                            isSingleTab: isSingleTab,
+                                          ),
+                                        ),
+                                    ],
+                                  ],
+                                );
+
+                                if (needsScroll) {
+                                  return SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: tabRow,
+                                  );
+                                }
+                                return tabRow;
+                              },
+                            ),
+                          ),
+                          if (widget.endActionWidget != null)
+                            Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(start: 5),
+                              child: widget.endActionWidget!,
+                            ),
                         ],
                       ),
-                      if (unpinned.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: _buildTabSeparator(
-                            theme: theme,
-                            leftPage: pinned.last,
-                            rightPage: unpinned.first,
-                          ),
-                        ),
-                    ],
-                    // Unpinned tabs box
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          if (unpinned.isEmpty) {
-                            return const SizedBox(height: 34);
-                          }
-                          final count = unpinned.length;
-                          final double rawTabWidth =
-                              (constraints.maxWidth - (count - 1) * 3.0) /
-                                  count;
-                          final bool needsScroll = rawTabWidth < 130.0;
-                          final double tabWidth = widget.expandTabs
-                              ? rawTabWidth.clamp(130.0, 2000.0)
-                              : rawTabWidth.clamp(130.0, 240.0);
-
-                          final tabRow = Row(
-                            mainAxisSize: widget.expandTabs && !needsScroll
-                                ? MainAxisSize.max
-                                : MainAxisSize.min,
-                            children: [
-                              for (int i = 0; i < unpinned.length; i++) ...[
-                                if (i > 0)
-                                  _buildTabSeparator(
-                                    theme: theme,
-                                    leftPage: unpinned[i - 1],
-                                    rightPage: unpinned[i],
-                                  ),
-                                if (widget.expandTabs && !needsScroll)
-                                  Expanded(
-                                    child: _buildDraggableUnpinnedTab(
-                                      context: context,
-                                      page: unpinned[i],
-                                      index: i,
-                                      tabWidth: tabWidth,
-                                      isSingleTab: isSingleTab,
-                                    ),
-                                  )
-                                else
-                                  SizedBox(
-                                    width: tabWidth,
-                                    child: _buildDraggableUnpinnedTab(
-                                      context: context,
-                                      page: unpinned[i],
-                                      index: i,
-                                      tabWidth: tabWidth,
-                                      isSingleTab: isSingleTab,
-                                    ),
-                                  ),
-                              ],
-                            ],
-                          );
-
-                          if (needsScroll) {
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: tabRow,
-                            );
-                          }
-                          return tabRow;
-                        },
-                      ),
                     ),
-                    if (widget.endActionWidget != null)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 5),
-                        child: widget.endActionWidget!,
-                      ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -310,7 +330,9 @@ class _AdwTabBarState extends State<AdwTabBar> {
         _dragAccumulatedDx += details.delta.dx;
         final step = math.max(80.0, tabWidth * 0.65);
         if (_dragAccumulatedDx.abs() >= step) {
-          final deltaIdx = _dragAccumulatedDx > 0 ? 1 : -1;
+          final isRtl = Directionality.of(context) == TextDirection.rtl;
+          final rawDeltaIdx = _dragAccumulatedDx > 0 ? 1 : -1;
+          final deltaIdx = isRtl ? -rawDeltaIdx : rawDeltaIdx;
           final currentIdx = widget.controller.pages.indexOf(page);
           if (currentIdx != -1) {
             final moved =
@@ -322,10 +344,22 @@ class _AdwTabBarState extends State<AdwTabBar> {
         }
       },
       onPanEnd: (_) {
-        setState(() {
-          _draggingPage = null;
-          _dragAccumulatedDx = 0.0;
-        });
+        if (_draggingPage == page) {
+          setState(() {
+            _draggingPage = null;
+            _dragAccumulatedDx = 0.0;
+            _detachedDuringDrag = false;
+          });
+        }
+      },
+      onPanCancel: () {
+        if (_draggingPage == page) {
+          setState(() {
+            _draggingPage = null;
+            _dragAccumulatedDx = 0.0;
+            _detachedDuringDrag = false;
+          });
+        }
       },
       child: _AdwTabItem(
         page: page,
@@ -363,6 +397,7 @@ class _AdwTabItem extends StatefulWidget {
   final void Function(Offset globalPosition)? onContextMenu;
 
   const _AdwTabItem({
+    super.key,
     required this.page,
     required this.isSelected,
     required this.isSingleTab,
@@ -409,7 +444,7 @@ class _AdwTabItemState extends State<_AdwTabItem> {
         final showClose = !widget.page.pinned &&
             (_isHovered || _isFocused || widget.isSelected);
 
-        return Listener(
+        final tabBody = Listener(
           onPointerDown: (event) {
             if (event.buttons == kMiddleMouseButton && !widget.page.pinned) {
               widget.onClose();
@@ -510,6 +545,12 @@ class _AdwTabItemState extends State<_AdwTabItem> {
             ),
           ),
         );
+
+        final tooltip = widget.page.tooltip;
+        if (tooltip != null && tooltip.isNotEmpty) {
+          return AdwTooltip(message: tooltip, child: tabBody);
+        }
+        return tabBody;
       },
     );
   }
@@ -642,13 +683,17 @@ class _AdwTabItemState extends State<_AdwTabItem> {
       data: IconThemeData(size: 16, color: fg),
       child: widget.page.indicatorIcon!,
     );
-    if (!widget.page.indicatorActivates) {
-      return SizedBox(width: 24, height: 24, child: Center(child: icon));
+    final Widget result = !widget.page.indicatorActivates
+        ? SizedBox(width: 24, height: 24, child: Center(child: icon))
+        : _TabCircleIconButton(
+            onTap: widget.onIndicatorTap,
+            child: icon,
+          );
+    final indicatorTooltip = widget.page.indicatorTooltip;
+    if (indicatorTooltip != null && indicatorTooltip.isNotEmpty) {
+      return AdwTooltip(message: indicatorTooltip, child: result);
     }
-    return _TabCircleIconButton(
-      onTap: widget.onIndicatorTap,
-      child: icon,
-    );
+    return result;
   }
 }
 
@@ -917,7 +962,7 @@ class AdwTabBottomBar extends StatelessWidget {
                   if (showTabButton)
                     AdwTabButton(
                       controller: controller,
-                      onPressed: onOverviewPressed ?? () {},
+                      onPressed: onOverviewPressed,
                     ),
                   for (int i = 0; i < endActions.length; i++) ...[
                     const SizedBox(width: 4.0),

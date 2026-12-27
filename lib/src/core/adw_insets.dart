@@ -4,14 +4,16 @@ import 'package:flutter/widgets.dart';
 /// [MediaQuery], robust to ancestors that consumed `padding` but kept
 /// `viewPadding` (and vice-versa). Excludes the virtual keyboard.
 double adwBottomSystemInset(BuildContext context) {
-  final data = MediaQuery.maybeOf(context);
-  if (data == null) return 0.0;
-  final double inset = data.padding.bottom > data.viewPadding.bottom
-      ? data.padding.bottom
-      : data.viewPadding.bottom;
-  final double keyboard = data.viewInsets.bottom;
-  // When the keyboard is open it already covers the navbar area.
-  return keyboard > 0.0 ? 0.0 : inset;
+  final paddingBottom = MediaQuery.maybePaddingOf(context)?.bottom ?? 0.0;
+  final viewPaddingBottom =
+      MediaQuery.maybeViewPaddingOf(context)?.bottom ?? 0.0;
+  final inset =
+      paddingBottom > viewPaddingBottom ? paddingBottom : viewPaddingBottom;
+  final keyboard = MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0.0;
+  // Smoothly reduce the reserved navbar inset as the virtual keyboard slides
+  // over it, reaching 0.0 once the keyboard fully covers the navbar area.
+  final remaining = inset - keyboard;
+  return remaining > 0.0 ? remaining : 0.0;
 }
 
 /// Marks the bottom system inset as consumed (padding and viewPadding) so

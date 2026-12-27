@@ -98,14 +98,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AdwPopoverSurface), findsOneWidget);
-      expect(find.byType(AdwPopoverMenuItem), findsAtLeastNWidgets(5));
-      expect(find.byType(AdwPopoverDivider), findsNWidgets(2));
+      expect(find.byType(AdwPopoverMenuItem), findsNWidgets(4));
+      expect(find.byType(AdwPopoverDivider), findsOneWidget);
       expect(find.text('Cut'), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
       expect(find.text('Paste'), findsOneWidget);
       expect(find.text('Select All'), findsOneWidget);
+      expect(find.text('Insert Emoji'), findsNothing);
+
+      // Dismiss and verify that registering a platform emoji delegate adds
+      // "Insert Emoji" and inserts the selected emoji into the text field.
+      ContextMenuController.removeAny();
+      await tester.pumpAndSettle();
+
+      AdwTextSelectionControls.platformDelegate = _FakeEmojiTextDelegate();
+      addTearDown(() => AdwTextSelectionControls.platformDelegate = null);
+
+      await gesture.down(entryCenter);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdwPopoverMenuItem), findsAtLeastNWidgets(5));
+      expect(find.byType(AdwPopoverDivider), findsNWidgets(2));
       expect(find.text('Insert Emoji'), findsOneWidget);
+
+      await tester.tap(find.text('Insert Emoji'));
+      await tester.pumpAndSettle();
+      expect(controller.text, contains('🎉'));
     } finally {
+      AdwTextSelectionControls.platformDelegate = null;
       debugDefaultTargetPlatformOverride = null;
     }
   });
@@ -237,4 +259,12 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+}
+
+class _FakeEmojiTextDelegate extends AdwTextPlatformDelegate {
+  @override
+  bool get supportsEmojiPicker => true;
+
+  @override
+  Future<String?> pickEmoji({Offset? anchor}) async => '🎉';
 }

@@ -155,7 +155,7 @@ class _AdwSpinnerPainter extends CustomPainter {
     final radius = math.min(
         (math.min(size.width, size.height) / 2).floorToDouble(), _kMaxRadius);
     final lineWidth = (radius * 2) / 10.0;
-    if (radius < lineWidth / 2) return;
+    if (radius <= 0.0 || lineWidth <= 0.0 || radius < lineWidth / 2) return;
 
     final center = Offset(
       (size.width / 2).roundToDouble(),

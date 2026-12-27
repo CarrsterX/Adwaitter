@@ -90,11 +90,15 @@ class _AdwClampScrollableState extends State<AdwClampScrollable> {
         controller: _controller,
         physics: widget.physics,
         padding: resolvedPadding,
-        child: AdwClamp(
-          maximumSize: widget.maximumSize,
-          tighteningThreshold: widget.tighteningThreshold,
-          unit: widget.unit,
-          child: widget.child,
+        child: AdwBottomInsetConsumer(
+          enabled: bottomInset > 0.0,
+          child: AdwClamp(
+            maximumSize: widget.maximumSize,
+            tighteningThreshold: widget.tighteningThreshold,
+            unit: widget.unit,
+            minimumMargin: 0.0,
+            child: widget.child,
+          ),
         ),
       ),
     );

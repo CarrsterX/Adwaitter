@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
 
 import 'adw_web_settings_stub.dart'
@@ -23,16 +21,20 @@ class AdwAnimationSettings {
     this.enableAnimations = true,
     this.durationFactor = 1.0,
     this.desktop = 'GNOME',
-  });
+  }) : assert(durationFactor >= 0.0, 'durationFactor must be non-negative');
 
   /// Resolves a requested baseline animation [duration] against desktop preferences:
   /// - Returns [Duration.zero] immediately if animations are disabled (Reduced Motion).
   /// - Applies [durationFactor] scaling when custom animation speed is configured.
   Duration resolve(Duration duration) {
-    if (!enableAnimations) return Duration.zero;
+    if (!enableAnimations ||
+        !durationFactor.isFinite ||
+        durationFactor <= 0.0) {
+      return Duration.zero;
+    }
     if (durationFactor == 1.0 || duration == Duration.zero) return duration;
     final int scaledMs = (duration.inMilliseconds * durationFactor).round();
-    return Duration(milliseconds: scaledMs);
+    return Duration(milliseconds: scaledMs < 0 ? 0 : scaledMs);
   }
 
   @override
@@ -138,9 +140,34 @@ class AdwWindowButtonLayout {
       Object.hash(Object.hashAll(startButtons), Object.hashAll(endButtons));
 }
 
-/// Native desktop integration service querying host settings (GNOME, Qt/KDE, XFCE).
+/// Optional platform bridge delegate supplying host desktop/OS settings
+/// to [AdwDesktopSettings].
+///
+/// Implemented and registered automatically by `libadwaitter`. When `null`,
+/// [AdwDesktopSettings] uses cross-platform defaults (plus CSS Media Queries
+/// on Web).
+///
+/// {@category Theming & Localization}
+abstract class AdwDesktopSettingsDelegate {
+  /// Starts listening for host settings changes and fetches initial values.
+  void initialize();
+
+  /// Re-queries host animation and contrast settings (for example on Android
+  /// app resume).
+  Future<void> refreshAnimationSettings();
+
+  /// Releases platform listeners and observers.
+  void dispose() {}
+}
+
+/// Reactive desktop and accessibility settings service (`AdwDesktopSettings`).
+///
+/// Pure-UI state holder in `adwaitter`. Native platform integration (Linux,
+/// Windows, Android) is provided via [delegate], registered automatically by
+/// `libadwaitter`.
+///
+/// {@category Theming & Localization}
 class AdwDesktopSettings {
-  static const MethodChannel _channel = MethodChannel('libadwaitter/settings');
   static final ValueNotifier<AdwAnimationSettings> animationSettings =
       ValueNotifier(const AdwAnimationSettings());
   static final ValueNotifier<AdwWindowButtonLayout> windowButtonLayout =
@@ -160,16 +187,37 @@ class AdwDesktopSettings {
   static final ValueNotifier<bool> highTextContrast =
       ValueNotifier<bool>(false);
 
+  static AdwDesktopSettingsDelegate? _delegate;
   static bool _initialized = false;
-  static _AndroidSettingsLifecycleObserver? _lifecycleObserver;
 
-  /// Initializes platform channel bindings for desktop/Android animation and shell preferences,
-  /// or browser CSS Media Queries (`prefers-reduced-motion`, `prefers-contrast`) on Web.
+  /// Active platform settings bridge delegate, or `null` in pure-UI mode.
+  static AdwDesktopSettingsDelegate? get delegate => _delegate;
+
+  /// Registers or replaces the platform settings bridge delegate.
+  static set delegate(AdwDesktopSettingsDelegate? value) {
+    if (identical(_delegate, value)) return;
+    if (_initialized) {
+      _delegate?.dispose();
+    }
+    _delegate = value;
+    if (_initialized && value != null) {
+      value.initialize();
+    }
+  }
+
+  /// Initializes platform settings bindings via [delegate], or browser CSS
+  /// Media Queries (`prefers-reduced-motion`, `prefers-contrast`) on Web.
   static void initialize() {
     if (_initialized) return;
+    _initialized = true;
+
+    final activeDelegate = _delegate;
+    if (activeDelegate != null) {
+      activeDelegate.initialize();
+      return;
+    }
 
     if (kIsWeb) {
-      _initialized = true;
       initializeWebAccessibilitySettings(
         onReducedMotionChanged: (reduced) {
           animationSettings.value = AdwAnimationSettings(
@@ -182,152 +230,71 @@ class AdwDesktopSettings {
           contrastLevel.value = highContrast ? 1.0 : 0.0;
         },
       );
-      return;
     }
-
-    if (defaultTargetPlatform != TargetPlatform.linux &&
-        defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.windows) {
-      return;
-    }
-    _initialized = true;
-
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onAnimationSettingsChanged') {
-        final Map<dynamic, dynamic>? args =
-            call.arguments as Map<dynamic, dynamic>?;
-        if (args != null) {
-          _updateFromMap(args);
-        }
-      } else if (call.method == 'onWindowButtonLayoutChanged') {
-        final String? layout = call.arguments as String?;
-        if (layout != null) {
-          windowButtonLayout.value = AdwWindowButtonLayout.parse(layout);
-        }
-      } else if (call.method == 'onAccessibilitySettingsChanged') {
-        final Map<dynamic, dynamic>? args =
-            call.arguments as Map<dynamic, dynamic>?;
-        if (args != null) {
-          _updateAccessibilityFromMap(args);
-        }
-      } else if (call.method == 'onContrastSettingsChanged') {
-        final Map<dynamic, dynamic>? args =
-            call.arguments as Map<dynamic, dynamic>?;
-        if (args != null) {
-          _updateContrastFromMap(args);
-        }
-      }
-    });
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      _lifecycleObserver ??= _AndroidSettingsLifecycleObserver();
-      WidgetsBinding.instance.addObserver(_lifecycleObserver!);
-    }
-
-    _fetchInitialSettings();
   }
 
-  /// Re-queries the host animation & Android contrast settings (useful on
-  /// Android resume when Developer Options or Display settings changed in the background).
+  /// Re-queries the host animation and contrast settings via [delegate].
   static Future<void> refreshAnimationSettings() async {
-    try {
-      final Map<dynamic, dynamic>? result = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getAnimationSettings');
-      if (result != null) {
-        _updateFromMap(result);
-      }
-    } catch (_) {
-      // Gracefully retain current animation settings if channel is unavailable
-    }
+    await _delegate?.refreshAnimationSettings();
+  }
 
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        final Map<dynamic, dynamic>? contrast = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getContrastSettings');
-        if (contrast != null) {
-          _updateContrastFromMap(contrast);
-        }
-      } catch (_) {
-        // Gracefully retain current contrast settings if channel is unavailable
-      }
+  /// Applies updated animation settings pushed by a platform delegate.
+  static void updateAnimationSettings(AdwAnimationSettings settings) {
+    animationSettings.value = settings;
+  }
+
+  /// Applies an updated window decoration button layout pushed by a platform
+  /// delegate.
+  static void updateWindowButtonLayout(AdwWindowButtonLayout layout) {
+    windowButtonLayout.value = layout;
+  }
+
+  /// Applies updated desktop accessibility settings pushed by a platform
+  /// delegate.
+  static void updateAccessibilitySettings({
+    double? textScalingFactor,
+    bool? overlayScrolling,
+    bool? showStatusShapes,
+  }) {
+    if (textScalingFactor != null) {
+      AdwDesktopSettings.textScalingFactor.value =
+          textScalingFactor.clamp(0.5, 3.0);
+    }
+    if (overlayScrolling != null) {
+      AdwDesktopSettings.overlayScrolling.value = overlayScrolling;
+    }
+    if (showStatusShapes != null) {
+      AdwDesktopSettings.showStatusShapes.value = showStatusShapes;
     }
   }
 
-  static void _fetchInitialSettings() async {
-    await refreshAnimationSettings();
-
-    if (defaultTargetPlatform == TargetPlatform.linux) {
-      try {
-        final String? layout =
-            await _channel.invokeMethod<String>('getWindowButtonLayout');
-        if (layout != null) {
-          windowButtonLayout.value = AdwWindowButtonLayout.parse(layout);
-        }
-      } catch (_) {
-        // Gracefully retain default button layout if channel is unavailable
-      }
+  /// Applies updated contrast settings pushed by a platform delegate.
+  static void updateContrastSettings({
+    double? contrastLevel,
+    bool? highTextContrast,
+  }) {
+    if (contrastLevel != null) {
+      AdwDesktopSettings.contrastLevel.value = contrastLevel.clamp(0.0, 1.0);
     }
-
-    if (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.windows) {
-      try {
-        final Map<dynamic, dynamic>? a11y = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getAccessibilitySettings');
-        if (a11y != null) {
-          _updateAccessibilityFromMap(a11y);
-        }
-      } catch (_) {
-        // Gracefully retain accessibility defaults if channel is unavailable
-      }
+    if (highTextContrast != null) {
+      AdwDesktopSettings.highTextContrast.value = highTextContrast;
     }
   }
 
-  static void _updateAccessibilityFromMap(Map<dynamic, dynamic> map) {
-    final num? scaleNum = map['textScalingFactor'] as num?;
-    if (scaleNum != null) {
-      textScalingFactor.value = scaleNum.toDouble().clamp(0.5, 3.0);
+  /// Resets internal state for unit and widget tests.
+  @visibleForTesting
+  static void resetForTesting({bool clearDelegate = false}) {
+    _initialized = false;
+    _delegate?.dispose();
+    if (clearDelegate) {
+      _delegate = null;
     }
-    final bool? overlay = map['overlayScrolling'] as bool?;
-    if (overlay != null) {
-      overlayScrolling.value = overlay;
-    }
-    final bool? shapes = map['showStatusShapes'] as bool?;
-    if (shapes != null) {
-      showStatusShapes.value = shapes;
-    }
-  }
-
-  static void _updateContrastFromMap(Map<dynamic, dynamic> map) {
-    final num? levelNum = map['contrastLevel'] as num?;
-    if (levelNum != null) {
-      contrastLevel.value = levelNum.toDouble().clamp(0.0, 1.0);
-    }
-    final bool? highText = map['highTextContrast'] as bool?;
-    if (highText != null) {
-      highTextContrast.value = highText;
-    }
-  }
-
-  static void _updateFromMap(Map<dynamic, dynamic> map) {
-    final bool enabled = map['enableAnimations'] as bool? ?? true;
-    final num? factorNum = map['durationFactor'] as num?;
-    final double factor =
-        (factorNum != null ? factorNum.toDouble() : 1.0).clamp(0.0, 10.0);
-    final String desktop = map['desktop'] as String? ?? 'GNOME';
-
-    animationSettings.value = AdwAnimationSettings(
-      enableAnimations: enabled,
-      durationFactor: factor,
-      desktop: desktop,
-    );
-  }
-}
-
-class _AndroidSettingsLifecycleObserver with WidgetsBindingObserver {
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      AdwDesktopSettings.refreshAnimationSettings();
-    }
+    animationSettings.value = const AdwAnimationSettings();
+    windowButtonLayout.value = const AdwWindowButtonLayout();
+    textScalingFactor.value = 1.0;
+    overlayScrolling.value = true;
+    showStatusShapes.value = false;
+    contrastLevel.value = 0.0;
+    highTextContrast.value = false;
   }
 }

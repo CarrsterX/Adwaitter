@@ -138,11 +138,11 @@ void main() {
     addTearDown(tester.view.resetSystemGestureInsets);
 
     await tester.pumpWidget(
-      AdwApplication(
+      const AdwApplication(
         home: AdwNavigationSplitView(
           breakpoint: 540,
-          sidebar: const Center(child: Text('Sidebar')),
-          content: const Center(child: Text('Content')),
+          sidebar: Center(child: Text('Sidebar')),
+          content: Center(child: Text('Content')),
         ),
       ),
     );
@@ -204,11 +204,11 @@ void main() {
     });
 
     await tester.pumpWidget(
-      AdwApplication(
+      const AdwApplication(
         home: AdwNavigationSplitView(
           breakpoint: 540,
-          sidebar: const Center(child: Text('Sidebar')),
-          content: const Center(child: Text('Content')),
+          sidebar: Center(child: Text('Sidebar')),
+          content: Center(child: Text('Content')),
         ),
       ),
     );
@@ -278,11 +278,11 @@ void main() {
     });
 
     await tester.pumpWidget(
-      AdwApplication(
+      const AdwApplication(
         home: AdwNavigationSplitView(
           breakpoint: 540,
-          sidebar: const Center(child: Text('Sidebar')),
-          content: const Center(child: Text('Content')),
+          sidebar: Center(child: Text('Sidebar')),
+          content: Center(child: Text('Content')),
         ),
       ),
     );

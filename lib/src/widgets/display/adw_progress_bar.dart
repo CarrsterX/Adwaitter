@@ -87,7 +87,10 @@ class _AdwProgressBarState extends State<AdwProgressBar>
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final effectiveHeight = widget.height ?? (widget.isOsd ? 2.0 : 6.0);
+    final defaultHeight = widget.isOsd ? 2.0 : 6.0;
+    final rawHeight = widget.height ?? defaultHeight;
+    final effectiveHeight =
+        rawHeight.isFinite && rawHeight > 0 ? rawHeight : defaultHeight;
     final effectiveRadius =
         widget.isOsd ? BorderRadius.zero : BorderRadius.circular(99.0);
     final effectiveTrack = widget.trackColor ??
@@ -99,13 +102,15 @@ class _AdwProgressBarState extends State<AdwProgressBar>
     final effectiveFill = widget.color ?? theme.colors.accentColor;
 
     if (widget.value != null) {
-      final fraction = widget.value!.clamp(0.0, 1.0);
+      final rawValue = widget.value!;
+      final double fraction =
+          rawValue.isFinite ? rawValue.clamp(0.0, 1.0).toDouble() : 0.0;
       return ClipRRect(
         borderRadius: effectiveRadius,
         child: Container(
           height: effectiveHeight,
           color: effectiveTrack,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: AnimatedFractionallySizedBox(
             duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
             curve: AdwCurves.standard,
@@ -133,6 +138,7 @@ class _AdwProgressBarState extends State<AdwProgressBar>
             trackColor: effectiveTrack,
             fillColor: effectiveFill,
             isOsd: widget.isOsd,
+            textDirection: Directionality.of(context),
           ),
         ),
       ),
@@ -146,16 +152,23 @@ class _AdwIndeterminateProgressPainter extends CustomPainter {
     required this.trackColor,
     required this.fillColor,
     required this.isOsd,
+    required this.textDirection,
   }) : super(repaint: animation);
 
   final Animation<double> animation;
   final Color trackColor;
   final Color fillColor;
   final bool isOsd;
+  final TextDirection textDirection;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
 
     final radius = isOsd ? Radius.zero : Radius.circular(size.height / 2);
     final trackRect = Offset.zero & size;
@@ -169,7 +182,8 @@ class _AdwIndeterminateProgressPainter extends CustomPainter {
 
     final barWidth = size.width * 0.30;
     final t = Curves.easeInOut.transform(animation.value);
-    final left = (size.width - barWidth) * t;
+    final effectiveT = textDirection == TextDirection.rtl ? 1.0 - t : t;
+    final left = (size.width - barWidth) * effectiveT;
     final fillRect = Rect.fromLTWH(left, 0, barWidth, size.height);
     final fillPaint = Paint()..color = fillColor;
 
@@ -185,5 +199,6 @@ class _AdwIndeterminateProgressPainter extends CustomPainter {
       oldDelegate.animation != animation ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.fillColor != fillColor ||
-      oldDelegate.isOsd != isOsd;
+      oldDelegate.isOsd != isOsd ||
+      oldDelegate.textDirection != textDirection;
 }

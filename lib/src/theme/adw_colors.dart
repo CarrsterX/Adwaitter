@@ -229,7 +229,10 @@ abstract final class AdwColors {
   /// Neutral bottom gradient stop for an `AdwAvatar` with no text or custom image.
   static const Color avatarFallbackBottom = Color(0xFF5E5E64);
 
-  // --- Theme-independent Fallbacks ---
+  // --- Theme-independent Fallbacks & Shared Surface Tokens ---
+  /// Libadwaita `--shade-color` / `--dimming-color` cool-black base (`rgb(0 0 6)`).
+  static const Color dimmingBase = Color(0xFF000006);
+
   /// Fallback light modal dimming scrim when no `AdwTheme` is in scope.
   static const Color fallbackDimmingLight = Color(0x29000006);
 
@@ -238,6 +241,59 @@ abstract final class AdwColors {
 
   /// Fallback light page background when no `AdwTheme` is in scope.
   static const Color fallbackLightWindow = Color(0xFFFAFAFA);
+
+  /// Libadwaita OSD magnifier frame fill (`rgb(0 0 0 / 80%)`).
+  static const Color osdMagnifierFrameColor = Color(0xCC000000);
+
+  /// Libadwaita OSD magnifier outer hairline border (`rgb(255 255 255 / 10%)`).
+  static const Color osdMagnifierBorderColor = Color(0x1AFFFFFF);
+
+  /// Touch selection toolbar button-bar surface color (`popover.touch-selection`).
+  static const Color touchSelectionSurfaceColor = Color(0xFF35353A);
+
+  /// Touch selection toolbar vertical divider color.
+  static const Color touchSelectionDividerColor = Color(0xFF45454B);
+
+  /// Touch selection toolbar horizontal scrollbar thumb color.
+  static const Color touchSelectionScrollbarColor = Color(0x66FFFFFF);
+
+  /// Touch selection toolbar button hover fill color.
+  static const Color touchSelectionHoverColor = Color(0x1CFFFFFF);
+
+  /// Touch selection toolbar button pressed/active fill color.
+  static const Color touchSelectionActiveColor = Color(0x2EFFFFFF);
+
+  /// Touch selection toolbar symbolic icon foreground color.
+  static const Color touchSelectionForegroundColor = Color(0xE6FFFFFF);
+
+  /// Drop shadow for touch text selection droplet handles.
+  static const List<BoxShadow> selectionHandleShadows = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x33000000),
+      blurRadius: 3,
+      offset: Offset(0, 1),
+    ),
+  ];
+
+  /// Standard 16-color xterm-256 base palette (indices `0..15`) for ANSI terminals.
+  static const List<Color> xtermBasePalette = <Color>[
+    Color(0xFF000000),
+    Color(0xFFCD0000),
+    Color(0xFF00CD00),
+    Color(0xFFCDCD00),
+    Color(0xFF0000EE),
+    Color(0xFFCD00CD),
+    Color(0xFF00CDCD),
+    Color(0xFFE5E5E5),
+    Color(0xFF7F7F7F),
+    Color(0xFFFF0000),
+    Color(0xFF00FF00),
+    Color(0xFFFFFF00),
+    Color(0xFF5C5CFF),
+    Color(0xFFFF00FF),
+    Color(0xFF00FFFF),
+    Color(0xFFFFFFFF),
+  ];
 }
 
 /// The 9 official accent colors introduced in GNOME 47 and Libadwaita.

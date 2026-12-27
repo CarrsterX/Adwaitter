@@ -115,8 +115,8 @@ void main() {
       for (final width in [1000.0, 360.0]) {
         await tester.pumpWidget(
           _wrapWithApp(
-            AdwToolbarView(
-              topBar: const AdwHeaderBar(
+            const AdwToolbarView(
+              topBar: AdwHeaderBar(
                 showWindowControls: false,
                 titleWidget: AdwPathBar(
                   mode: AdwPathBarMode.locationEntry,
@@ -124,7 +124,7 @@ void main() {
                   progress: 0.5,
                 ),
               ),
-              content: const SizedBox.expand(),
+              content: SizedBox.expand(),
             ),
             size: Size(width, 700),
           ),
@@ -577,15 +577,22 @@ void main() {
       await tester.pumpWidget(
         StatefulBuilder(
           builder: (context, setState) => _wrapWithApp(
-            AdwItemView<String>(
-              items: manyItems,
-              itemKey: (item) => item,
-              titleBuilder: (item) => item,
-              iconBuilder: (context, item, size) =>
-                  SizedBox(width: size, height: size),
-              scrollController: scrollController,
-              selectedKeys: selected,
-              onSelectionChanged: (keys) => setState(() => selected = keys),
+            Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 800,
+                height: 400,
+                child: AdwItemView<String>(
+                  items: manyItems,
+                  itemKey: (item) => item,
+                  titleBuilder: (item) => item,
+                  iconBuilder: (context, item, size) =>
+                      SizedBox(width: size, height: size),
+                  scrollController: scrollController,
+                  selectedKeys: selected,
+                  onSelectionChanged: (keys) => setState(() => selected = keys),
+                ),
+              ),
             ),
             size: const Size(800, 400),
           ),
@@ -1165,7 +1172,7 @@ void main() {
         'trackpad primary drag from empty space selects items without scrolling',
         (tester) async {
       final scrollController = ScrollController();
-      final items = const ['Item 0', 'Item 1'];
+      const items = ['Item 0', 'Item 1'];
       Set<Object> selected = {};
 
       await tester.pumpWidget(
@@ -2167,22 +2174,30 @@ void main() {
     });
 
     testWidgets(
-        'AdwTabOverview thumbnail uses exact live body dimensions on portrait mobile',
+        'AdwTabOverview thumbnail uses exact live body dimensions on portrait mobile without double-mounting child',
         (tester) async {
       Size? liveBodySize;
+      int childBuildCount = 0;
       final previewSizes = <Size>[];
+      final uniqueKey = GlobalKey();
       final controller = AdwTabViewController(
         initialPages: [
           AdwTabPage(
             title: 'Home',
-            child: LayoutBuilder(
+            thumbnailBuilder: (context) => LayoutBuilder(
               builder: (context, constraints) {
-                final size = Size(constraints.maxWidth, constraints.maxHeight);
-                if (liveBodySize == null) {
-                  liveBodySize = size;
-                } else {
-                  previewSizes.add(size);
-                }
+                previewSizes.add(
+                  Size(constraints.maxWidth, constraints.maxHeight),
+                );
+                return const SizedBox.expand();
+              },
+            ),
+            child: LayoutBuilder(
+              key: uniqueKey,
+              builder: (context, constraints) {
+                childBuildCount++;
+                liveBodySize =
+                    Size(constraints.maxWidth, constraints.maxHeight);
                 return const SizedBox.expand();
               },
             ),
@@ -2217,10 +2232,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(liveBodySize, isNotNull);
+      final buildsBeforeOpen = childBuildCount;
 
       await tester.tap(find.text('OpenOverview'));
       await tester.pumpAndSettle();
 
+      expect(childBuildCount, buildsBeforeOpen);
       expect(previewSizes, isNotEmpty);
       expect(previewSizes.last.width, closeTo(liveBodySize!.width, 0.5));
       expect(previewSizes.last.height, closeTo(liveBodySize!.height, 0.5));

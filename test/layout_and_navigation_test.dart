@@ -486,12 +486,12 @@ void main() {
       'AdwWindow delegates safe area to AdwOverlaySplitView on Android for edge-to-edge',
       (WidgetTester tester) async {
         await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(
+          const MediaQuery(
+            data: MediaQueryData(
               size: Size(400, 800),
               padding: EdgeInsets.only(top: 32.0),
             ),
-            child: const AdwApplication(
+            child: AdwApplication(
               home: AdwWindow(
                 child: AdwOverlaySplitView(
                   showSidebar: true,
@@ -711,8 +711,8 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
         await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(
+          const MediaQuery(
+            data: MediaQueryData(
               size: Size(400, 800),
               padding: EdgeInsets.only(bottom: 48.0),
               viewPadding: EdgeInsets.only(bottom: 48.0),
@@ -721,17 +721,17 @@ void main() {
               home: AdwWindow(
                 child: AdwBottomSheet(
                   initialOpen: true,
-                  content: const SizedBox.shrink(),
+                  content: SizedBox.shrink(),
                   sheet: AdwOverlaySplitView(
                     collapsed: true,
                     collapsedMode: AdwSplitViewCollapsedMode.bottom,
                     autoHideOnCollapse: false,
                     showSidebar: true,
-                    sidebar: const Align(
+                    sidebar: Align(
                       alignment: Alignment.bottomCenter,
                       child: Text('Bottom Queue'),
                     ),
-                    content: const Center(child: Text('Player Stage')),
+                    content: Center(child: Text('Player Stage')),
                   ),
                 ),
               ),
@@ -759,6 +759,7 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(400, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
+        double? observedDialogInset;
         double? observedBottomInset;
         await tester.pumpWidget(
           MediaQuery(
@@ -775,19 +776,26 @@ void main() {
                       showAdwDialog<void>(
                         context: context,
                         builder: (_) => AdwDialog(
-                          child: AdwToolbarView(
-                            bottomBarStyle: AdwToolbarStyle.raised,
-                            bottomBar: const SizedBox(
-                              height: 40.0,
-                              child: Center(child: Text('Dialog Bottom Bar')),
-                            ),
-                            content: Builder(
-                              builder: (inner) {
-                                observedBottomInset =
-                                    adwBottomSystemInset(inner);
-                                return const SizedBox.shrink();
-                              },
-                            ),
+                          child: Builder(
+                            builder: (dialogInner) {
+                              observedDialogInset =
+                                  adwBottomSystemInset(dialogInner);
+                              return AdwToolbarView(
+                                bottomBarStyle: AdwToolbarStyle.raised,
+                                bottomBar: const SizedBox(
+                                  height: 40.0,
+                                  child:
+                                      Center(child: Text('Dialog Bottom Bar')),
+                                ),
+                                content: Builder(
+                                  builder: (inner) {
+                                    observedBottomInset =
+                                        adwBottomSystemInset(inner);
+                                    return const SizedBox.shrink();
+                                  },
+                                ),
+                              );
+                            },
                           ),
                         ),
                       );
@@ -805,7 +813,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Dialog Bottom Bar'), findsOneWidget);
-        expect(observedBottomInset, 48.0);
+        expect(observedDialogInset, 48.0);
+        // Bottom bar consumes the bottom inset so content does not double-pad.
+        expect(observedBottomInset, 0.0);
         final barRect = tester.getRect(find.text('Dialog Bottom Bar'));
         expect(barRect.bottom, lessThanOrEqualTo(800.0 - 48.0));
 

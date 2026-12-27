@@ -241,16 +241,23 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
     debugLabel: widget.debugLabel ?? 'AdwShortcutScope',
   );
   bool _wasWindowActive = false;
+  bool _isWindowActive = true;
+  ModalRoute<dynamic>? _route;
 
   void _ensureFocusIfIdle() {
     if (!widget.autofocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _focusNode.hasFocus) return;
+      if (!mounted || _focusNode.hasFocus || !_focusNode.canRequestFocus) {
+        return;
+      }
+      if (!_isWindowActive || (_route != null && !_route!.isCurrent)) {
+        return;
+      }
       final primary = FocusManager.instance.primaryFocus;
-      final inEditable =
-          primary?.context?.findAncestorWidgetOfExactType<EditableText>() !=
-              null;
-      if (!inEditable) {
+      final scope = _focusNode.enclosingScope;
+      // Only claim focus when focus is genuinely idle (not held by a modal
+      // dialog, popover, button, or editable text field).
+      if (primary == null || primary == scope) {
         _focusNode.requestFocus();
       }
     });
@@ -265,21 +272,20 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
 
   void _onGlobalFocusChange() {
     if (!mounted || _focusNode.hasFocus || !widget.autofocus) return;
+    if (!_isWindowActive || (_route != null && !_route!.isCurrent)) return;
     final primary = FocusManager.instance.primaryFocus;
     final scope = _focusNode.enclosingScope;
     if (primary == null || primary == scope) {
-      final isActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
-      final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-      if (isActive && isCurrentRoute) {
-        _ensureFocusIfIdle();
-      }
+      _ensureFocusIfIdle();
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = ModalRoute.of(context);
     final isActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
+    _isWindowActive = isActive;
     if (isActive && !_wasWindowActive) {
       _ensureFocusIfIdle();
     }

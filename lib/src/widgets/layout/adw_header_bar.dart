@@ -121,6 +121,9 @@ class AdwHeaderBar extends StatelessWidget {
     final controller = windowScope?.controller;
     final isWindowActive = windowScope?.isActive ?? true;
 
+    final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final isRtl = textDirection == TextDirection.rtl;
+
     Widget? effectiveStart = start;
     if (effectiveStart == null &&
         showBackButton &&
@@ -134,7 +137,7 @@ class AdwHeaderBar extends StatelessWidget {
         child: CustomPaint(
           size: const Size(16, 16),
           painter: AdwChevronPainter(
-            direction: AdwGlyphDirection.left,
+            direction: isRtl ? AdwGlyphDirection.right : AdwGlyphDirection.left,
             strokeWidth: 2.0,
             color: theme.colors.foreground,
           ),
@@ -146,12 +149,7 @@ class AdwHeaderBar extends StatelessWidget {
     final hideTitle = !showTitle || (bottomSheetScope?.hideTitle ?? false);
     Widget? effectiveTitle = hideTitle ? null : titleWidget;
     if (effectiveTitle == null && !hideTitle) {
-      if (title is String || subtitle is String) {
-        effectiveTitle = AdwWindowTitle(
-          title: title is String ? title as String : '',
-          subtitle: subtitle is String ? subtitle as String : null,
-        );
-      } else if (title == null &&
+      if (title == null &&
           subtitle == null &&
           navScope?.visiblePageTitle != null) {
         effectiveTitle = AdwWindowTitle(title: navScope!.visiblePageTitle!);
@@ -184,7 +182,7 @@ class AdwHeaderBar extends StatelessWidget {
       }
     }
 
-    final resolvedPadding = padding.resolve(Directionality.of(context));
+    final resolvedPadding = padding.resolve(textDirection);
 
     return ValueListenableBuilder<AdwWindowButtonLayout>(
       valueListenable: AdwDesktopSettings.windowButtonLayout,
@@ -198,18 +196,20 @@ class AdwHeaderBar extends StatelessWidget {
 
         if (showWindowControls) {
           if (dialogScope != null) {
-            final closeOnStart = layout.startButtons.contains('close') &&
-                !layout.endButtons.contains('close');
-            if (closeOnStart && showStartWindowControls) {
-              startControls = AdwWindowControlButton(
-                type: AdwWindowButtonType.close,
-                onPressed: dialogScope.close,
-              );
-            } else if (!closeOnStart && showEndWindowControls) {
-              endControls = AdwWindowControlButton(
-                type: AdwWindowButtonType.close,
-                onPressed: dialogScope.close,
-              );
+            if (dialogScope.canClose) {
+              final closeOnStart = layout.startButtons.contains('close') &&
+                  !layout.endButtons.contains('close');
+              if (closeOnStart && showStartWindowControls) {
+                startControls = AdwWindowControlButton(
+                  type: AdwWindowButtonType.close,
+                  onPressed: dialogScope.close,
+                );
+              } else if (!closeOnStart && showEndWindowControls) {
+                endControls = AdwWindowControlButton(
+                  type: AdwWindowButtonType.close,
+                  onPressed: dialogScope.close,
+                );
+              }
             }
           } else if (!hideWindowControls) {
             if (windowControls != null) {
@@ -312,8 +312,7 @@ class AdwHeaderBar extends StatelessWidget {
                   if (effectiveTitle != null)
                     LayoutId(
                       id: _AdwHeaderBarLayoutDelegate.titleId,
-                      child: (titleWidget != null ||
-                              (title != null && title is! String))
+                      child: (titleWidget != null || title != null)
                           ? effectiveTitle
                           : IgnorePointer(child: effectiveTitle),
                     ),
@@ -325,7 +324,13 @@ class AdwHeaderBar extends StatelessWidget {
                 ],
               ),
             );
-            if (bottomSheetScope == null) {
+            final bool isDesktopWindow = !kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.linux ||
+                    defaultTargetPlatform == TargetPlatform.windows ||
+                    defaultTargetPlatform == TargetPlatform.macOS);
+            if (isDesktopWindow &&
+                bottomSheetScope == null &&
+                !(dialogScope?.isBottomSheet ?? false)) {
               headerContent = _AdwHeaderBarDragArea(
                 onStartDrag: () => controller?.startDragging(),
                 onDoubleTap: () => controller?.maximize(),
@@ -509,6 +514,7 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final bool isRtl = textDirection == TextDirection.rtl;
+    final double contentHeight = math.max(0.0, size.height - padding.vertical);
 
     double startWidth = 0.0;
     if (hasChild(startId)) {
@@ -516,7 +522,7 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         startId,
         BoxConstraints(
           maxWidth: math.max(0.0, size.width - padding.horizontal),
-          maxHeight: size.height,
+          maxHeight: contentHeight,
         ),
       );
       startWidth = startSize.width;
@@ -524,7 +530,7 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
           isRtl ? size.width - padding.right - startWidth : padding.left;
       positionChild(
         startId,
-        Offset(startX, (size.height - startSize.height) / 2),
+        Offset(startX, padding.top + (contentHeight - startSize.height) / 2),
       );
     }
 
@@ -534,7 +540,7 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
         endId,
         BoxConstraints(
           maxWidth: math.max(0.0, size.width - padding.horizontal - startWidth),
-          maxHeight: size.height,
+          maxHeight: contentHeight,
         ),
       );
       endWidth = endSize.width;
@@ -542,7 +548,7 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
           isRtl ? padding.left : size.width - padding.right - endWidth;
       positionChild(
         endId,
-        Offset(endX, (size.height - endSize.height) / 2),
+        Offset(endX, padding.top + (contentHeight - endSize.height) / 2),
       );
     }
 
@@ -561,6 +567,9 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
           (rightGroupWidth > 0 ? titleSideMargin : 0.0);
       final double availableWidth = math.max(0.0, rightBound - leftBound);
 
+      // Title widgets (e.g. AdwWindowTitle with subtitle at ~39px or
+      // AdwViewSwitcher) span the full header-bar height matching upstream
+      // Libadwaita, while respecting asymmetric vertical padding offsets.
       final titleSize = layoutChild(
         titleId,
         BoxConstraints(
@@ -575,10 +584,14 @@ class _AdwHeaderBarLayoutDelegate extends MultiChildLayoutDelegate {
       final double idealLeft = (size.width - titleSize.width) / 2;
       final double maxLeft = math.max(leftBound, rightBound - titleSize.width);
       final double actualLeft = idealLeft.clamp(leftBound, maxLeft);
+      final double actualTop =
+          (padding.top + (contentHeight - titleSize.height) / 2)
+              .clamp(0.0, math.max(0.0, size.height - titleSize.height))
+              .toDouble();
 
       positionChild(
         titleId,
-        Offset(actualLeft, (size.height - titleSize.height) / 2),
+        Offset(actualLeft, actualTop),
       );
     }
   }

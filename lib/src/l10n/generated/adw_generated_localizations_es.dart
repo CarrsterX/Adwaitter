@@ -79,4 +79,72 @@ class AdwGeneratedLocalizationsEs extends AdwGeneratedLocalizations {
 
   @override
   String get noResultsDescription => 'Pruebe una búsqueda diferente';
+
+  @override
+  String get applyLabel => 'Aplicar';
+
+  @override
+  String get insertEmojiLabel => 'Insertar emoji';
+
+  @override
+  String get copiedLabel => 'Copiado';
+
+  @override
+  String get alertNoteLabel => 'Nota';
+
+  @override
+  String get alertTipLabel => 'Consejo';
+
+  @override
+  String get alertImportantLabel => 'Importante';
+
+  @override
+  String get alertWarningLabel => 'Advertencia';
+
+  @override
+  String get alertCautionLabel => 'Precaución';
+
+  @override
+  String get searchEllipsisPlaceholder => 'Buscar…';
+
+  @override
+  String get newTabLabel => 'Nueva pestaña';
+
+  @override
+  String tabCountLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pestañas',
+      one: '1 pestaña',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchResultsTitle => 'Resultados de búsqueda';
+
+  @override
+  String get emptySearchResultsText => 'No se encontraron resultados';
+
+  @override
+  String get emptySearchQueryText => 'Escriba para buscar';
+
+  @override
+  String get preferencesDialogTitle => 'Preferencias';
+
+  @override
+  String get searchPreferencesPlaceholder => 'Buscar preferencias';
+
+  @override
+  String get shortcutsDialogTitle => 'Atajos de teclado';
+
+  @override
+  String get searchShortcutsPlaceholder => 'Buscar atajos';
+
+  @override
+  String get dismissLabel => 'Descartar';
+
+  @override
+  String get nameColumnLabel => 'Nombre';
 }

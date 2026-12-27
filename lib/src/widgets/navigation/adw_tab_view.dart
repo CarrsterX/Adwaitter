@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -19,6 +21,7 @@ import '../controls/adw_search_bar.dart';
 import '../display/adw_spinner.dart';
 import '../layout/adw_header_bar.dart';
 import '../layout/adw_toolbar_view.dart';
+import '../overlays/adw_tooltip.dart';
 
 part 'adw_tab_bar.dart';
 part 'adw_tab_overview.dart';
@@ -38,7 +41,10 @@ class AdwTabPage extends ChangeNotifier {
   Color? _thumbnailColor;
   Object? userData;
   final Widget child;
+  final WidgetBuilder? thumbnailBuilder;
   final Key pageKey;
+  final GlobalKey _repaintBoundaryKey = GlobalKey();
+  ui.Image? _thumbnailSnapshot;
 
   AdwTabPage({
     Key? key,
@@ -53,6 +59,7 @@ class AdwTabPage extends ChangeNotifier {
     bool needsAttention = false,
     Color? thumbnailColor,
     this.userData,
+    this.thumbnailBuilder,
     required this.child,
   })  : pageKey = key ?? UniqueKey(),
         _title = title,
@@ -135,12 +142,34 @@ class AdwTabPage extends ChangeNotifier {
     _thumbnailColor = value;
     notifyListeners();
   }
+
+  /// Most recent rasterized snapshot of this page captured from its live
+  /// [RepaintBoundary], or `null` if not yet captured.
+  ui.Image? get thumbnailSnapshot => _thumbnailSnapshot;
+
+  void _setThumbnailSnapshot(ui.Image? image, {bool notify = true}) {
+    if (identical(_thumbnailSnapshot, image)) return;
+    final previous = _thumbnailSnapshot;
+    _thumbnailSnapshot = image;
+    previous?.dispose();
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _thumbnailSnapshot?.dispose();
+    _thumbnailSnapshot = null;
+    super.dispose();
+  }
 }
 
 /// Controller for [AdwTabView], [AdwTabBar], [AdwTabButton], and [AdwTabOverview].
 class AdwTabViewController extends ChangeNotifier {
   final List<AdwTabPage> _pages = <AdwTabPage>[];
   AdwTabPage? _selectedPage;
+  bool _suppressPageNotifications = false;
 
   /// Optional callback invoked when the last page is closed or detached.
   final GlobalKey _viewKey = GlobalKey();
@@ -166,11 +195,14 @@ class AdwTabViewController extends ChangeNotifier {
   }) {
     if (initialPages != null && initialPages.isNotEmpty) {
       for (final page in initialPages) {
+        if (_pages.contains(page)) continue;
         page.addListener(_onPageMutated);
         _pages.add(page);
       }
       _sortPinnedFirst();
-      _selectedPage = _pages.first;
+      if (_pages.isNotEmpty) {
+        _selectedPage = _pages.first;
+      }
     }
   }
 
@@ -183,8 +215,42 @@ class AdwTabViewController extends ChangeNotifier {
   }
 
   void _onPageMutated() {
-    // Clear needsAttention if the selected page requests it? No, keep until selected or toggled
+    if (_suppressPageNotifications) return;
     notifyListeners();
+  }
+
+  /// Captures a live snapshot of [page] from its mounted [RepaintBoundary]
+  /// when available so [AdwTabOverview] renders thumbnails without
+  /// double-mounting [AdwTabPage.child].
+  bool capturePageThumbnail(
+    AdwTabPage page, {
+    double maxDimension = 720.0,
+    bool notify = true,
+  }) {
+    final renderObject =
+        page._repaintBoundaryKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary ||
+        !renderObject.attached ||
+        !renderObject.hasSize ||
+        renderObject.debugNeedsPaint) {
+      return false;
+    }
+    final size = renderObject.size;
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return false;
+    }
+    final longest = math.max(size.width, size.height);
+    final pixelRatio = (maxDimension / longest).clamp(0.25, 1.5);
+    try {
+      final snapshot = renderObject.toImageSync(pixelRatio: pixelRatio);
+      page._setThumbnailSnapshot(snapshot, notify: notify);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   List<AdwTabPage> get pages => List<AdwTabPage>.unmodifiable(_pages);
@@ -217,6 +283,15 @@ class AdwTabViewController extends ChangeNotifier {
   }
 
   AdwTabPage addPage(AdwTabPage page, {bool select = true}) {
+    if (_pages.contains(page)) {
+      if (select) {
+        selectPage(page);
+      }
+      return page;
+    }
+    if (select && _selectedPage != null) {
+      capturePageThumbnail(_selectedPage!, notify: false);
+    }
     page.addListener(_onPageMutated);
     if (page.pinned) {
       _pages.insert(nPinnedPages, page);
@@ -231,6 +306,16 @@ class AdwTabViewController extends ChangeNotifier {
   }
 
   AdwTabPage insertPage(AdwTabPage page, int index, {bool select = true}) {
+    if (_pages.contains(page)) {
+      reorderPage(page, index);
+      if (select) {
+        selectPage(page);
+      }
+      return page;
+    }
+    if (select && _selectedPage != null) {
+      capturePageThumbnail(_selectedPage!, notify: false);
+    }
     page.addListener(_onPageMutated);
     final int minIdx = page.pinned ? 0 : nPinnedPages;
     final int maxIdx = page.pinned ? nPinnedPages : _pages.length;
@@ -246,9 +331,17 @@ class AdwTabViewController extends ChangeNotifier {
   void selectPage(AdwTabPage page) {
     if (!_pages.contains(page)) return;
     if (_selectedPage == page && !page.needsAttention) return;
+    if (_selectedPage != null && _selectedPage != page) {
+      capturePageThumbnail(_selectedPage!, notify: false);
+    }
     _selectedPage = page;
     if (page.needsAttention) {
-      page.needsAttention = false;
+      _suppressPageNotifications = true;
+      try {
+        page.needsAttention = false;
+      } finally {
+        _suppressPageNotifications = false;
+      }
     }
     notifyListeners();
   }
@@ -273,12 +366,13 @@ class AdwTabViewController extends ChangeNotifier {
   void setPagePinned(AdwTabPage page, bool pinned) {
     if (!_pages.contains(page) || page.pinned == pinned) return;
     _pages.remove(page);
-    page.pinned = pinned;
-    if (pinned) {
-      _pages.insert(nPinnedPages, page);
-    } else {
-      _pages.insert(nPinnedPages, page);
+    _suppressPageNotifications = true;
+    try {
+      page.pinned = pinned;
+    } finally {
+      _suppressPageNotifications = false;
     }
+    _pages.insert(nPinnedPages, page);
     notifyListeners();
   }
 
@@ -302,6 +396,7 @@ class AdwTabViewController extends ChangeNotifier {
       return false;
     }
     page.removeListener(_onPageMutated);
+    page._setThumbnailSnapshot(null, notify: false);
     _pages.removeAt(idx);
     if (_selectedPage == page) {
       if (_pages.isEmpty) {
@@ -318,17 +413,35 @@ class AdwTabViewController extends ChangeNotifier {
     return true;
   }
 
-  void closeOtherPages(AdwTabPage keepPage) {
-    final toClose =
-        _pages.where((p) => p != keepPage && !p.pinned).toList(growable: false);
-    for (final p in toClose) {
+  void _closeBulkPages(List<AdwTabPage> candidates, AdwTabPage fallbackPage) {
+    bool changed = false;
+    for (final p in candidates) {
+      if (onClosePage != null && !onClosePage!(p)) {
+        continue;
+      }
       p.removeListener(_onPageMutated);
-      _pages.remove(p);
+      p._setThumbnailSnapshot(null, notify: false);
+      if (_pages.remove(p)) {
+        changed = true;
+      }
     }
+    if (!changed) return;
     if (!_pages.contains(_selectedPage)) {
-      _selectedPage = keepPage;
+      _selectedPage = _pages.contains(fallbackPage)
+          ? fallbackPage
+          : (_pages.isEmpty ? null : _pages.first);
     }
     notifyListeners();
+    if (_pages.isEmpty) {
+      onEmpty?.call();
+    }
+  }
+
+  void closeOtherPages(AdwTabPage keepPage) {
+    if (!_pages.contains(keepPage)) return;
+    final toClose =
+        _pages.where((p) => p != keepPage && !p.pinned).toList(growable: false);
+    _closeBulkPages(toClose, keepPage);
   }
 
   void closePagesBefore(AdwTabPage referencePage) {
@@ -340,14 +453,7 @@ class AdwTabViewController extends ChangeNotifier {
         toClose.add(_pages[i]);
       }
     }
-    for (final p in toClose) {
-      p.removeListener(_onPageMutated);
-      _pages.remove(p);
-    }
-    if (!_pages.contains(_selectedPage)) {
-      _selectedPage = referencePage;
-    }
-    notifyListeners();
+    _closeBulkPages(toClose, referencePage);
   }
 
   void closePagesAfter(AdwTabPage referencePage) {
@@ -359,14 +465,7 @@ class AdwTabViewController extends ChangeNotifier {
         toClose.add(_pages[i]);
       }
     }
-    for (final p in toClose) {
-      p.removeListener(_onPageMutated);
-      _pages.remove(p);
-    }
-    if (!_pages.contains(_selectedPage)) {
-      _selectedPage = referencePage;
-    }
-    notifyListeners();
+    _closeBulkPages(toClose, referencePage);
   }
 
   /// Transfers [page] from this controller to [targetController] without
@@ -463,6 +562,12 @@ class AdwTabView extends StatelessWidget {
   /// Defaults to `true`.
   final bool showMobileTabButton;
 
+  /// Whether `Ctrl+W` closes the selected unpinned page automatically.
+  ///
+  /// Disable when an enclosing view defines its own close-tab shortcut binding
+  /// (for example `Ctrl+Shift+W` in a terminal or custom bindings in an editor).
+  final bool enableCloseShortcut;
+
   /// Creates a dynamic Libadwaita tab view.
   const AdwTabView({
     super.key,
@@ -476,6 +581,7 @@ class AdwTabView extends StatelessWidget {
     this.mobileEndActions = const <Widget>[],
     this.showMobileNewTabButton = false,
     this.showMobileTabButton = true,
+    this.enableCloseShortcut = true,
   });
 
   @override
@@ -497,13 +603,14 @@ class AdwTabView extends StatelessWidget {
               if (onNewWindowShortcut != null)
                 const SingleActivator(LogicalKeyboardKey.keyN, control: true):
                     onNewWindowShortcut!,
-              const SingleActivator(LogicalKeyboardKey.keyW, control: true):
-                  () {
-                final current = controller.selectedPage;
-                if (current != null && !current.pinned) {
-                  controller.closePage(current);
-                }
-              },
+              if (enableCloseShortcut)
+                const SingleActivator(LogicalKeyboardKey.keyW, control: true):
+                    () {
+                  final current = controller.selectedPage;
+                  if (current != null && !current.pinned) {
+                    controller.closePage(current);
+                  }
+                },
               const SingleActivator(LogicalKeyboardKey.tab, control: true):
                   controller.selectNextPage,
               const SingleActivator(
@@ -584,9 +691,12 @@ class AdwTabView extends StatelessWidget {
                                     enabled: i == clampedIndex,
                                     child: ExcludeFocus(
                                       excluding: i != clampedIndex,
-                                      child: KeyedSubtree(
-                                        key: pages[i].pageKey,
-                                        child: pages[i].child,
+                                      child: RepaintBoundary(
+                                        key: pages[i]._repaintBoundaryKey,
+                                        child: KeyedSubtree(
+                                          key: pages[i].pageKey,
+                                          child: pages[i].child,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -601,21 +711,24 @@ class AdwTabView extends StatelessWidget {
 
                   return LayoutBuilder(
                     builder: (context, constraints) {
-                      if (constraints.maxWidth > mobileBreakpoint) {
-                        return body;
-                      }
+                      final showBottomBar =
+                          constraints.maxWidth <= mobileBreakpoint;
+                      // Keep Column -> Expanded -> body tree structure stable
+                      // across breakpoint transitions so tab child state is
+                      // never destroyed on window resize.
                       return Column(
                         children: [
                           Expanded(child: body),
-                          AdwTabBottomBar(
-                            controller: controller,
-                            onOverviewPressed: onOverviewPressed,
-                            startActions: mobileStartActions,
-                            endActions: mobileEndActions,
-                            showTabButton: showMobileTabButton,
-                            showNewTabButton: showMobileNewTabButton,
-                            onNewTabPressed: onNewTabShortcut,
-                          ),
+                          if (showBottomBar)
+                            AdwTabBottomBar(
+                              controller: controller,
+                              onOverviewPressed: onOverviewPressed,
+                              startActions: mobileStartActions,
+                              endActions: mobileEndActions,
+                              showTabButton: showMobileTabButton,
+                              showNewTabButton: showMobileNewTabButton,
+                              onNewTabPressed: onNewTabShortcut,
+                            ),
                         ],
                       );
                     },

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/physics.dart';
+import 'package:flutter/widgets.dart';
 
 import '../theme/adw_desktop_settings.dart';
 
@@ -87,14 +88,25 @@ class AdwSpringParams {
 
   /// Creates a [Simulation] from [start] to [end] with initial [velocity],
   /// automatically scaled by the active desktop/Android animation duration
-  /// factor (`AdwDesktopSettings.animationSettings`).
+  /// factor (`AdwDesktopSettings.animationSettings`) and, when [context] is
+  /// provided, `MediaQuery.disableAnimations` and [AdwAnimationScope].
   Simulation createSimulation({
     required double start,
     required double end,
     double velocity = 0.0,
+    BuildContext? context,
   }) {
-    final settings = AdwDesktopSettings.animationSettings.value;
-    final factor = settings.enableAnimations ? settings.durationFactor : 0.0;
+    final bool reducedMotion =
+        context != null && MediaQuery.maybeDisableAnimationsOf(context) == true;
+    final settings = context != null
+        ? (AdwAnimationScope.maybeOf(context)?.settings ??
+            AdwDesktopSettings.animationSettings.value)
+        : AdwDesktopSettings.animationSettings.value;
+    final double factor = (reducedMotion || !settings.enableAnimations)
+        ? 0.0
+        : (settings.durationFactor.isFinite && settings.durationFactor > 0.0
+            ? settings.durationFactor
+            : 0.0);
     final base = SpringSimulation(
       toSpringDescription(),
       start,
@@ -149,6 +161,7 @@ class AdwSpringParams {
     double epsilon = 0.001,
     bool clamp = false,
   }) {
+    final safeEpsilon = epsilon.isFinite && epsilon > 0.0 ? epsilon : 0.001;
     final m = mass <= 0.0 ? 0.001 : mass;
     final b = 2.0 * dampingRatio * math.sqrt(m * stiffness);
     final beta = b / (2.0 * m);
@@ -162,8 +175,8 @@ class AdwSpringParams {
         end: end,
         initialVelocity: initialVelocity,
       );
-      while ((end - y).abs() > epsilon) {
-        if (i > 20000) return 0.0;
+      while ((end - y).abs() > safeEpsilon) {
+        if (i >= 20000) return 20000.0;
         i++;
         y = _oscillate(
           i.toDouble(),
@@ -176,10 +189,10 @@ class AdwSpringParams {
     }
 
     final omega0 = math.sqrt(stiffness / m);
-    var x0 = -math.log(epsilon) / beta;
+    var x0 = math.max(0.0, -math.log(safeEpsilon) / beta);
 
     if ((beta - omega0).abs() <= 1.19209290e-7 || beta < omega0) {
-      return x0 * 1000.0;
+      return math.max(1.0, x0 * 1000.0);
     }
 
     const delta = 0.001;
@@ -197,8 +210,9 @@ class AdwSpringParams {
             ) -
             y0) /
         delta;
-    if (slope.abs() <= 1e-12) return x0 * 1000.0;
+    if (slope.abs() <= 1e-12) return math.max(1.0, x0 * 1000.0);
     var x1 = (end - y0 + slope * x0) / slope;
+    if (!x1.isFinite || x1 <= 0.0) return math.max(1.0, x0 * 1000.0);
     var y1 = _oscillate(
       x1 * 1000.0,
       start: start,
@@ -207,8 +221,8 @@ class AdwSpringParams {
     );
 
     var i = 0;
-    while ((end - y1).abs() > epsilon) {
-      if (i > 1000) return 0.0;
+    while ((end - y1).abs() > safeEpsilon) {
+      if (i > 1000) return math.max(1.0, x0 * 1000.0);
       x0 = x1;
       y0 = y1;
       slope = (_oscillate(
@@ -220,7 +234,11 @@ class AdwSpringParams {
               y0) /
           delta;
       if (slope.abs() <= 1e-12) break;
-      x1 = (end - y0 + slope * x0) / slope;
+      final nextX1 = (end - y0 + slope * x0) / slope;
+      if (!nextX1.isFinite || nextX1 <= 0.0) {
+        return math.max(1.0, x0 * 1000.0);
+      }
+      x1 = nextX1;
       y1 = _oscillate(
         x1 * 1000.0,
         start: start,
@@ -229,7 +247,7 @@ class AdwSpringParams {
       );
       i++;
     }
-    return x1 * 1000.0;
+    return math.max(1.0, x1 * 1000.0);
   }
 
   double _oscillate(

@@ -312,10 +312,13 @@ class _AdwButtonState extends State<AdwButton> {
     }
 
     if (!_isEnabled) {
-      if (widget.style != AdwButtonStyle.flat) {
-        backgroundColor = backgroundColor.withValues(alpha: 0.5);
+      if (widget.style != AdwButtonStyle.flat &&
+          widget.style != AdwButtonStyle.osdFlat) {
+        backgroundColor =
+            backgroundColor.withValues(alpha: backgroundColor.a * 0.5);
       }
-      foregroundColor = foregroundColor.withValues(alpha: 0.4);
+      foregroundColor =
+          foregroundColor.withValues(alpha: foregroundColor.a * 0.4);
     }
 
     final borderRadius = widget.isCircular || widget.isPill

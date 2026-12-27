@@ -100,7 +100,7 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
     if (widget.isDropTarget) {
       border = Border.all(
         color: theme.colors.isDark
-            ? const Color(0xFFFFFFFF)
+            ? AdwColors.light1
             : theme.colors.windowForeground,
         width: 2.0,
       );
@@ -148,7 +148,7 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
               _dragOrigin != null &&
               (event.position - _dragOrigin!).distance >= 8.0) {
             _dragTriggered = true;
-            widget.onDragStart!(event.position);
+            widget.onDragStart?.call(event.position);
           }
         },
         onPointerUp: (event) {
@@ -323,7 +323,7 @@ class _AdwItemTileState<T> extends State<_AdwItemTile<T>> {
   }
 }
 
-class _AdwFilenameLabel extends StatelessWidget {
+class _AdwFilenameLabel extends StatefulWidget {
   final String text;
   final TextStyle style;
   final int maxLines;
@@ -338,6 +338,11 @@ class _AdwFilenameLabel extends StatelessWidget {
     required this.preserveExtension,
   });
 
+  @override
+  State<_AdwFilenameLabel> createState() => _AdwFilenameLabelState();
+}
+
+class _AdwFilenameLabelState extends State<_AdwFilenameLabel> {
   static const List<String> _compoundExtensions = [
     '.tar.gz',
     '.tar.xz',
@@ -346,6 +351,15 @@ class _AdwFilenameLabel extends StatelessWidget {
     '.tar.lz',
     '.tar.lzma',
   ];
+
+  String? _cachedText;
+  TextStyle? _cachedStyle;
+  int? _cachedMaxLines;
+  bool? _cachedPreserveExtension;
+  double? _cachedMaxWidth;
+  TextDirection? _cachedTextDirection;
+  TextScaler? _cachedTextScaler;
+  String? _cachedDisplay;
 
   static (String stem, String ext) _splitFileExtension(String filename) {
     final lower = filename.toLowerCase();
@@ -378,8 +392,13 @@ class _AdwFilenameLabel extends StatelessWidget {
       maxLines: maxLines,
       textDirection: textDirection,
       textScaler: textScaler,
-    )..layout(maxWidth: maxWidth);
-    return !painter.didExceedMaxLines;
+    );
+    try {
+      painter.layout(maxWidth: maxWidth);
+      return !painter.didExceedMaxLines;
+    } finally {
+      painter.dispose();
+    }
   }
 
   static String _insertCharWrapOpportunities(
@@ -407,21 +426,20 @@ class _AdwFilenameLabel extends StatelessWidget {
       )) {
         buffer.write(token);
       } else {
-        final runes = token.runes.toList(growable: false);
-        for (int i = 0; i < runes.length; i++) {
+        final clusters = token.characters.toList(growable: false);
+        for (int i = 0; i < clusters.length; i++) {
           if (i > 0) buffer.write('\u200B');
-          buffer.writeCharCode(runes[i]);
+          buffer.write(clusters[i]);
         }
       }
     }
 
-    for (final rune in input.runes) {
-      final ch = String.fromCharCode(rune);
-      if (ch == ' ' || ch == '\t' || ch == '\n') {
+    for (final cluster in input.characters) {
+      if (cluster == ' ' || cluster == '\t' || cluster == '\n') {
         flushToken();
-        buffer.write(ch);
+        buffer.write(cluster);
       } else {
-        tokenBuffer.write(ch);
+        tokenBuffer.write(cluster);
       }
     }
     flushToken();
@@ -433,7 +451,34 @@ class _AdwFilenameLabel extends StatelessWidget {
     required TextDirection textDirection,
     required TextScaler textScaler,
   }) {
+    final text = widget.text;
+    final style = widget.style;
+    final maxLines = widget.maxLines;
+    final preserveExtension = widget.preserveExtension;
     if (text.isEmpty || maxWidth <= 0) return text;
+
+    if (_cachedDisplay != null &&
+        _cachedText == text &&
+        _cachedStyle == style &&
+        _cachedMaxLines == maxLines &&
+        _cachedPreserveExtension == preserveExtension &&
+        _cachedMaxWidth == maxWidth &&
+        _cachedTextDirection == textDirection &&
+        _cachedTextScaler == textScaler) {
+      return _cachedDisplay!;
+    }
+
+    String cacheAndReturn(String value) {
+      _cachedText = text;
+      _cachedStyle = style;
+      _cachedMaxLines = maxLines;
+      _cachedPreserveExtension = preserveExtension;
+      _cachedMaxWidth = maxWidth;
+      _cachedTextDirection = textDirection;
+      _cachedTextScaler = textScaler;
+      _cachedDisplay = value;
+      return value;
+    }
 
     final wrappedFull = _insertCharWrapOpportunities(
       text,
@@ -450,18 +495,19 @@ class _AdwFilenameLabel extends StatelessWidget {
       textDirection: textDirection,
       textScaler: textScaler,
     )) {
-      return wrappedFull;
+      return cacheAndReturn(wrappedFull);
     }
 
     final (stem, ext) =
         preserveExtension ? _splitFileExtension(text) : (text, '');
 
     if (ext.isNotEmpty) {
-      final stemRunes = stem.runes.toList(growable: false);
-      final String tail = stemRunes.length > 8
-          ? String.fromCharCodes(stemRunes.sublist(stemRunes.length - 3))
+      final stemClusters = stem.characters.toList(growable: false);
+      final String tail = stemClusters.length > 8
+          ? stemClusters.sublist(stemClusters.length - 3).join()
           : '';
-      final int maxHead = stemRunes.length - tail.length;
+      final int maxHead =
+          stemClusters.length - (stemClusters.length > 8 ? 3 : 0);
 
       int low = 0;
       int high = maxHead;
@@ -469,7 +515,7 @@ class _AdwFilenameLabel extends StatelessWidget {
 
       while (low <= high) {
         final mid = (low + high) >> 1;
-        final head = String.fromCharCodes(stemRunes.sublist(0, mid));
+        final head = stemClusters.sublist(0, mid).join();
         final rawCandidate = '$head…$tail$ext';
         final wrappedCandidate = _insertCharWrapOpportunities(
           rawCandidate,
@@ -493,14 +539,14 @@ class _AdwFilenameLabel extends StatelessWidget {
         }
       }
 
-      if (best != null) return best;
+      if (best != null) return cacheAndReturn(best);
 
       // Retry without stem tail if tight.
       low = 0;
-      high = stemRunes.length;
+      high = stemClusters.length;
       while (low <= high) {
         final mid = (low + high) >> 1;
-        final head = String.fromCharCodes(stemRunes.sublist(0, mid));
+        final head = stemClusters.sublist(0, mid).join();
         final rawCandidate = '$head…$ext';
         final wrappedCandidate = _insertCharWrapOpportunities(
           rawCandidate,
@@ -524,18 +570,18 @@ class _AdwFilenameLabel extends StatelessWidget {
         }
       }
 
-      if (best != null) return best;
-      return '…$ext';
+      if (best != null) return cacheAndReturn(best);
+      return cacheAndReturn('…$ext');
     }
 
     // Extensionless file or folder: binary-search maximum fitting prefix + '…'.
-    final runes = text.runes.toList(growable: false);
+    final clusters = text.characters.toList(growable: false);
     int low = 0;
-    int high = runes.length;
+    int high = clusters.length;
     String best = '…';
     while (low <= high) {
       final mid = (low + high) >> 1;
-      final rawCandidate = '${String.fromCharCodes(runes.sublist(0, mid))}…';
+      final rawCandidate = '${clusters.sublist(0, mid).join()}…';
       final wrappedCandidate = _insertCharWrapOpportunities(
         rawCandidate,
         style,
@@ -557,7 +603,7 @@ class _AdwFilenameLabel extends StatelessWidget {
         high = mid - 1;
       }
     }
-    return best;
+    return cacheAndReturn(best);
   }
 
   @override
@@ -570,11 +616,11 @@ class _AdwFilenameLabel extends StatelessWidget {
         final maxWidth = constraints.maxWidth;
         if (!maxWidth.isFinite || maxWidth <= 0) {
           return Text(
-            text,
-            maxLines: maxLines,
-            textAlign: textAlign,
+            widget.text,
+            maxLines: widget.maxLines,
+            textAlign: widget.textAlign,
             overflow: TextOverflow.ellipsis,
-            style: style,
+            style: widget.style,
           );
         }
 
@@ -586,11 +632,11 @@ class _AdwFilenameLabel extends StatelessWidget {
 
         return Text(
           display,
-          maxLines: maxLines,
-          textAlign: textAlign,
-          softWrap: maxLines > 1,
+          maxLines: widget.maxLines,
+          textAlign: widget.textAlign,
+          softWrap: widget.maxLines > 1,
           overflow: TextOverflow.clip,
-          style: style,
+          style: widget.style,
         );
       },
     );

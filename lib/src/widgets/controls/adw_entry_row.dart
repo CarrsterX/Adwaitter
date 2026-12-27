@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'adw_text_selection.dart';
 
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
@@ -124,9 +125,11 @@ class AdwEntryRow extends StatefulWidget {
 
 class _AdwEntryRowState extends State<AdwEntryRow>
     with TickerProviderStateMixin {
-  late final TextEditingController _controller;
+  TextEditingController? _internalController;
+  TextEditingController get _controller =>
+      widget.controller ?? _internalController!;
   late final AnimationController _labelController;
-  late final Animation<double> _labelAnimation;
+  late final CurvedAnimation _labelAnimation;
   late final AnimationController _cursorController;
   late final Animation<double> _cursorOpacity;
   final GlobalKey<EditableTextState> _editableKey =
@@ -142,8 +145,9 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   @override
   void initState() {
     super.initState();
-    _controller =
-        widget.controller ?? TextEditingController(text: widget.initialValue);
+    if (widget.controller == null) {
+      _internalController = TextEditingController(text: widget.initialValue);
+    }
     _labelController = AnimationController(
       vsync: this,
       duration: AdwCurves.resolveGlobal(AdwCurves.normalDuration),
@@ -174,16 +178,34 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   }
 
   @override
+  void didUpdateWidget(covariant AdwEntryRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      final oldEffective = oldWidget.controller ?? _internalController;
+      oldEffective?.removeListener(_handleTextChange);
+      if (oldWidget.controller == null && widget.controller != null) {
+        _internalController?.dispose();
+        _internalController = null;
+      } else if (oldWidget.controller != null && widget.controller == null) {
+        _internalController = TextEditingController(
+          text: widget.initialValue ?? oldWidget.controller!.text,
+        );
+      }
+      _controller.addListener(_handleTextChange);
+      _syncLabelAnimation();
+    }
+  }
+
+  @override
   void dispose() {
     _cursorController.dispose();
+    _labelAnimation.dispose();
     _labelController.dispose();
     _focusNode.removeListener(_handleFocusChange);
     _focusNode.dispose();
-    if (widget.controller == null) {
-      _controller.dispose();
-    } else {
-      _controller.removeListener(_handleTextChange);
-    }
+    _controller.removeListener(_handleTextChange);
+    _internalController?.dispose();
+    _internalController = null;
     super.dispose();
   }
 
@@ -221,6 +243,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   }
 
   void _handleTextChange() {
+    if (!mounted) return;
     setState(() {});
     _syncLabelAnimation();
     if (_isFocused && _isWindowActive) {
@@ -230,6 +253,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
   }
 
   void _handleFocusChange() {
+    if (!mounted) return;
     setState(() {
       _isFocused = _focusNode.hasFocus;
     });
@@ -320,7 +344,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                           ? SizedBox(
                               height: 38,
                               child: Stack(
-                                alignment: Alignment.centerLeft,
+                                alignment: AlignmentDirectional.centerStart,
                                 children: [
                                   Positioned.fill(
                                     child: IgnorePointer(
@@ -330,15 +354,21 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                                           final t = _labelAnimation.value;
                                           final scale =
                                               1.0 - (1.0 - 11.0 / 14.0) * t;
+                                          final isRtl =
+                                              Directionality.of(context) ==
+                                                  TextDirection.rtl;
                                           return Align(
-                                            alignment: Alignment.lerp(
-                                              Alignment.centerLeft,
-                                              Alignment.topLeft,
+                                            alignment:
+                                                AlignmentDirectional.lerp(
+                                              AlignmentDirectional.centerStart,
+                                              AlignmentDirectional.topStart,
                                               t,
                                             )!,
                                             child: Transform.scale(
                                               scale: scale,
-                                              alignment: Alignment.topLeft,
+                                              alignment: isRtl
+                                                  ? Alignment.topRight
+                                                  : Alignment.topLeft,
                                               child: child,
                                             ),
                                           );
@@ -440,7 +470,7 @@ class _AdwEntryRowState extends State<AdwEntryRow>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         onPressed: () => widget.onApply?.call(_controller.text),
-                        child: const Text('Apply'),
+                        child: Text(AdwLocalizations.of(context).applyLabel),
                       ),
                     ] else if (hasTitle &&
                         widget.showEditIcon &&
@@ -541,6 +571,13 @@ class AdwPasswordEntryRow extends StatefulWidget {
 
 class _AdwPasswordEntryRowState extends State<AdwPasswordEntryRow> {
   bool _obscureText = true;
+  bool _toggleHovered = false;
+  bool _togglePressed = false;
+  bool _toggleFocused = false;
+
+  void _toggleVisibility() {
+    setState(() => _obscureText = !_obscureText);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -557,24 +594,82 @@ class _AdwPasswordEntryRowState extends State<AdwPasswordEntryRow> {
       onSubmitted: widget.onSubmitted,
       prefix: widget.prefix,
       editIcon: widget.editIcon,
-      suffix: AdwButton.flat(
-        padding: const EdgeInsets.all(6),
-        onPressed: () => setState(() => _obscureText = !_obscureText),
-        child: customVisibilityIcon != null
-            ? IconTheme(
-                data: IconThemeData(
-                  color: theme.colors.windowForeground,
-                  size: 16,
-                ),
-                child: customVisibilityIcon,
-              )
-            : CustomPaint(
-                size: const Size(16, 16),
-                painter: _EyeIconPainter(
-                  color: theme.colors.windowForeground,
-                  obscured: _obscureText,
-                ),
+      suffix: TextFieldTapRegion(
+        child: Semantics(
+          button: true,
+          toggled: !_obscureText,
+          label: _obscureText ? 'Show password' : 'Hide password',
+          onTap: _toggleVisibility,
+          child: FocusableActionDetector(
+            mouseCursor: SystemMouseCursors.click,
+            onShowHoverHighlight: (hovered) {
+              if (_toggleHovered != hovered) {
+                setState(() {
+                  _toggleHovered = hovered;
+                  if (!hovered) _togglePressed = false;
+                });
+              }
+            },
+            onShowFocusHighlight: (focused) {
+              if (_toggleFocused != focused) {
+                setState(() => _toggleFocused = focused);
+              }
+            },
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  _toggleVisibility();
+                  return null;
+                },
               ),
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => _togglePressed = true),
+              onTapUp: (_) => setState(() => _togglePressed = false),
+              onTapCancel: () => setState(() => _togglePressed = false),
+              onTap: _toggleVisibility,
+              child: AnimatedContainer(
+                duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+                curve: AdwCurves.standard,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: _togglePressed
+                      ? theme.colors.activeColor
+                      : (_toggleHovered || _toggleFocused)
+                          ? theme.colors.hoverColor
+                          : null,
+                  borderRadius: BorderRadius.circular(AdwMetrics.buttonRadius),
+                ),
+                foregroundDecoration: _toggleFocused
+                    ? BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AdwMetrics.buttonRadius),
+                        border: Border.all(
+                          color: theme.colors.focusBorderColor,
+                          width: 2.0,
+                        ),
+                      )
+                    : null,
+                child: customVisibilityIcon != null
+                    ? IconTheme(
+                        data: IconThemeData(
+                          color: theme.colors.windowForeground,
+                          size: 16,
+                        ),
+                        child: customVisibilityIcon,
+                      )
+                    : CustomPaint(
+                        size: const Size(16, 16),
+                        painter: _EyeIconPainter(
+                          color: theme.colors.windowForeground,
+                          obscured: _obscureText,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -691,7 +786,7 @@ class _AdwPureEditableText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       children: [
         if (placeholder != null && controller.text.isEmpty)
           Text(placeholder!, style: placeholderStyle),
@@ -755,6 +850,9 @@ class _CaretPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (!focusNode.hasFocus || !isWindowActive) return;
+    if (controller.selection.isValid && !controller.selection.isCollapsed) {
+      return;
+    }
     final double opacity = cursorOpacity.value.clamp(0.0, 1.0).toDouble();
     if (opacity <= 0.001) return;
 

@@ -68,20 +68,47 @@ class AdwDropdown<T> extends StatefulWidget {
 
 class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
   final GlobalKey _buttonKey = GlobalKey();
+  AdwPopoverHandle? _popoverHandle;
   bool _isHovered = false;
   bool _isOpen = false;
   bool _isFocused = false;
 
   bool get _isEnabled => widget.onChanged != null && widget.items.isNotEmpty;
 
+  @override
+  void didUpdateWidget(covariant AdwDropdown<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEnabled) {
+      _isHovered = false;
+      _isFocused = false;
+      if (_popoverHandle != null) {
+        _popoverHandle!.dismiss();
+        _popoverHandle = null;
+        _isOpen = false;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _popoverHandle?.dismiss();
+    _popoverHandle = null;
+    super.dispose();
+  }
+
   void _openMenu() {
     if (!_isEnabled) return;
+    if (_popoverHandle != null && _popoverHandle!.isOpen) {
+      _popoverHandle!.dismiss();
+      _popoverHandle = null;
+      if (mounted) setState(() => _isOpen = false);
+      return;
+    }
     final box = _buttonKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final anchorRect = box.localToGlobal(Offset.zero) & box.size;
 
-    setState(() => _isOpen = true);
-    showAdwPopover(
+    final handle = showAdwPopover(
       context: context,
       anchorRect: anchorRect,
       owner: _buttonKey,
@@ -94,7 +121,10 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
         maxHeight: widget.maxMenuHeight,
       ),
       onDismiss: () {
-        if (mounted) setState(() => _isOpen = false);
+        _popoverHandle = null;
+        if (mounted && _isOpen) {
+          setState(() => _isOpen = false);
+        }
       },
       builder: (popoverContext, handle) {
         final theme = AdwTheme.of(popoverContext);
@@ -128,6 +158,16 @@ class _AdwDropdownState<T> extends State<AdwDropdown<T>> {
         );
       },
     );
+
+    if (mounted && handle.isOpen) {
+      _popoverHandle = handle;
+      setState(() => _isOpen = true);
+    } else {
+      _popoverHandle = null;
+      if (mounted && _isOpen) {
+        setState(() => _isOpen = false);
+      }
+    }
   }
 
   @override

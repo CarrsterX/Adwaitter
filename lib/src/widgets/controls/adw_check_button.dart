@@ -57,6 +57,15 @@ class _AdwRadioState<T> extends State<AdwRadio<T>> {
   bool _isFocused = false;
 
   @override
+  void didUpdateWidget(covariant AdwRadio<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onChanged == null && oldWidget.onChanged != null) {
+      _isHovered = false;
+      _isFocused = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final isEnabled = widget.onChanged != null;
@@ -75,6 +84,7 @@ class _AdwRadioState<T> extends State<AdwRadio<T>> {
 
     return Semantics(
       inMutuallyExclusiveGroup: true,
+      checked: isSelected,
       selected: isSelected,
       enabled: isEnabled,
       onTap: isEnabled ? () => widget.onChanged!(widget.value) : null,
@@ -200,6 +210,15 @@ class AdwCheckbox extends StatefulWidget {
 class _AdwCheckboxState extends State<AdwCheckbox> {
   bool _isHovered = false;
   bool _isFocused = false;
+
+  @override
+  void didUpdateWidget(covariant AdwCheckbox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onChanged == null && oldWidget.onChanged != null) {
+      _isHovered = false;
+      _isFocused = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

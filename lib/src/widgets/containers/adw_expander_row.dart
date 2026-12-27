@@ -118,13 +118,14 @@ class _AdwExpanderRowState extends State<AdwExpanderRow>
   final FocusNode _rowFocusNode = FocusNode(debugLabel: 'AdwExpanderRow');
 
   late final AnimationController _animController;
-  late final Animation<double> _expandAnimation;
+  late final CurvedAnimation _expandAnimation;
 
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.expanded ?? widget.initialExpanded;
     _isEnabled = widget.enabled;
+    _isExpanded =
+        _isEnabled ? (widget.expanded ?? widget.initialExpanded) : false;
 
     _animController = AnimationController(
       vsync: this,
@@ -138,30 +139,41 @@ class _AdwExpanderRowState extends State<AdwExpanderRow>
     );
   }
 
+  void _syncExpandAnimation() {
+    final duration = AdwCurves.resolve(context, AdwCurves.normalDuration);
+    _animController.duration = duration;
+    if (_isExpanded) {
+      if (duration == Duration.zero) {
+        _animController.value = 1.0;
+      } else {
+        _animController.forward();
+      }
+    } else {
+      if (duration == Duration.zero) {
+        _animController.value = 0.0;
+      } else {
+        _animController.reverse();
+      }
+    }
+  }
+
   @override
   void didUpdateWidget(covariant AdwExpanderRow oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     if (widget.enabled != oldWidget.enabled) {
-      setState(() {
-        _isEnabled = widget.enabled;
-        if (!_isEnabled && _isExpanded) {
-          _isExpanded = false;
-          _animController.reverse();
-        }
-      });
+      _isEnabled = widget.enabled;
+      if (!_isEnabled && _isExpanded) {
+        _isExpanded = false;
+        _syncExpandAnimation();
+      }
     }
 
-    if (widget.expanded != null && widget.expanded != oldWidget.expanded) {
-      if (widget.expanded! != _isExpanded) {
-        setState(() {
-          _isExpanded = widget.expanded!;
-          if (_isExpanded) {
-            _animController.forward();
-          } else {
-            _animController.reverse();
-          }
-        });
+    if (widget.expanded != null) {
+      final targetExpanded = _isEnabled ? widget.expanded! : false;
+      if (targetExpanded != _isExpanded) {
+        _isExpanded = targetExpanded;
+        _syncExpandAnimation();
       }
     }
   }
@@ -169,33 +181,36 @@ class _AdwExpanderRowState extends State<AdwExpanderRow>
   @override
   void dispose() {
     _rowFocusNode.dispose();
+    _expandAnimation.dispose();
     _animController.dispose();
     super.dispose();
   }
 
   void _toggleExpanded() {
     if (!_isEnabled || !widget.enableExpansion) return;
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _animController.forward();
-      } else {
-        _animController.reverse();
-      }
-      widget.onExpandedChanged?.call(_isExpanded);
-    });
+    final nextExpanded = !_isExpanded;
+    if (widget.expanded == null) {
+      setState(() {
+        _isExpanded = nextExpanded;
+        _syncExpandAnimation();
+      });
+    }
+    widget.onExpandedChanged?.call(nextExpanded);
   }
 
   void _toggleEnabled(bool value) {
+    final shouldCollapse = !value && _isExpanded;
     setState(() {
       _isEnabled = value;
-      widget.onEnabledChanged?.call(value);
-      if (!_isEnabled && _isExpanded) {
+      if (shouldCollapse) {
         _isExpanded = false;
-        _animController.reverse();
-        widget.onExpandedChanged?.call(false);
+        _syncExpandAnimation();
       }
     });
+    widget.onEnabledChanged?.call(value);
+    if (shouldCollapse) {
+      widget.onExpandedChanged?.call(false);
+    }
   }
 
   @override
@@ -355,22 +370,31 @@ class _AdwExpanderRowState extends State<AdwExpanderRow>
         ClipRect(
           child: SizeTransition(
             sizeFactor: _expandAnimation,
-            child: ColoredBox(
-              color: theme.colors.windowBackground,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (int i = 0; i < widget.children.length; i++) ...[
-                    const SizedBox(height: 1),
-                    ColoredBox(
-                      color: theme.colors.expanderRowSubBackground,
-                      child: widget.children[i],
+            alignment: const AlignmentDirectional(-1.0, -1.0),
+            child: IgnorePointer(
+              ignoring: !_isExpanded,
+              child: ExcludeFocus(
+                excluding: !_isExpanded,
+                child: ExcludeSemantics(
+                  excluding: !_isExpanded,
+                  child: ColoredBox(
+                    color: theme.colors.windowBackground,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < widget.children.length; i++) ...[
+                          const SizedBox(height: 1),
+                          ColoredBox(
+                            color: theme.colors.expanderRowSubBackground,
+                            child: widget.children[i],
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
-            alignment: const AlignmentDirectional(-1.0, -1.0),
           ),
         ),
       ],

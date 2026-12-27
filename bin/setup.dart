@@ -113,10 +113,18 @@ String _inferTitleFromPubspec(File pubspecFile) {
   for (final line in lines) {
     final trimmed = line.trim();
     if (trimmed.startsWith('name:')) {
-      final raw = trimmed.substring('name:'.length).trim();
+      var raw = trimmed.substring('name:'.length).trim();
+      final commentIdx = raw.indexOf('#');
+      if (commentIdx != -1) {
+        raw = raw.substring(0, commentIdx).trim();
+      }
+      if ((raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) ||
+          (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2)) {
+        raw = raw.substring(1, raw.length - 1).trim();
+      }
       if (raw.isEmpty) break;
       return raw
-          .split(RegExp(r'[_\-]+'))
+          .split(RegExp(r'[_\-\s]+'))
           .where((part) => part.isNotEmpty)
           .map((part) => part[0].toUpperCase() + part.substring(1))
           .join(' ');
@@ -126,7 +134,12 @@ String _inferTitleFromPubspec(File pubspecFile) {
 }
 
 String _escapeDartSingleQuote(String input) {
-  return input.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
+  return input
+      .replaceAll(r'\', r'\\')
+      .replaceAll("'", r"\'")
+      .replaceAll(r'$', r'\$')
+      .replaceAll('\r', r'\r')
+      .replaceAll('\n', r'\n');
 }
 
 String _renderCounterMainDart({required String title}) {

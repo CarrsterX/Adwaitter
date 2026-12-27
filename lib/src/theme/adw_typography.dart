@@ -279,4 +279,60 @@ class AdwTypography {
       code: code ?? this.code,
     );
   }
+
+  /// Returns a copy of this typography scale with updated [foreground] and
+  /// [secondaryForeground] colors while preserving custom font families/sizes.
+  AdwTypography withColors({
+    required Color foreground,
+    required Color secondaryForeground,
+  }) {
+    return AdwTypography(
+      largeTitle: largeTitle.copyWith(color: foreground),
+      title1: title1.copyWith(color: foreground),
+      title2: title2.copyWith(color: foreground),
+      title3: title3.copyWith(color: foreground),
+      title4: title4.copyWith(color: foreground),
+      heading: heading.copyWith(color: foreground),
+      body: body.copyWith(color: foreground),
+      caption: caption.copyWith(color: secondaryForeground),
+      captionHeading: captionHeading.copyWith(color: foreground),
+      subtitle: subtitle.copyWith(color: secondaryForeground),
+      sectionTitle: sectionTitle.copyWith(color: foreground),
+      code: code.copyWith(color: foreground),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdwTypography &&
+          runtimeType == other.runtimeType &&
+          largeTitle == other.largeTitle &&
+          title1 == other.title1 &&
+          title2 == other.title2 &&
+          title3 == other.title3 &&
+          title4 == other.title4 &&
+          heading == other.heading &&
+          body == other.body &&
+          caption == other.caption &&
+          captionHeading == other.captionHeading &&
+          subtitle == other.subtitle &&
+          sectionTitle == other.sectionTitle &&
+          code == other.code;
+
+  @override
+  int get hashCode => Object.hash(
+        largeTitle,
+        title1,
+        title2,
+        title3,
+        title4,
+        heading,
+        body,
+        caption,
+        captionHeading,
+        subtitle,
+        sectionTitle,
+        code,
+      );
 }

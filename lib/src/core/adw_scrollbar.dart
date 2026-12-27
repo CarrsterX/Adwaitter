@@ -163,26 +163,37 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     return false;
   }
 
-  void _onDragStart(DragStartDetails details) {
+  ScrollPosition? _resolveScrollPosition() {
     final controller = widget.controller;
-    if (controller == null || !controller.hasClients) return;
+    if (controller == null || controller.positions.length != 1) return null;
+    return controller.positions.first;
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    final position = _resolveScrollPosition();
+    if (position == null) return;
     final axis = axisDirectionToAxis(widget.axisDirection);
     setState(() {
       _isDragging = true;
       _dragStartOffset = axis == Axis.vertical
           ? details.localPosition.dy
           : details.localPosition.dx;
-      _dragStartPixels = controller.offset;
+      _dragStartPixels = position.pixels;
     });
   }
 
   void _onDragUpdate(
       DragUpdateDetails details, double trackLength, double thumbLength) {
-    final controller = widget.controller;
-    if (controller == null || !controller.hasClients) return;
+    final position = _resolveScrollPosition();
+    if (position == null) return;
     final maxTrackTravel = trackLength - thumbLength;
     final maxScrollTravel = _maxScrollExtent - _minScrollExtent;
-    if (maxTrackTravel <= 0 || maxScrollTravel <= 0) return;
+    if (!maxTrackTravel.isFinite ||
+        maxTrackTravel <= 0 ||
+        !maxScrollTravel.isFinite ||
+        maxScrollTravel <= 0) {
+      return;
+    }
 
     final axis = axisDirectionToAxis(widget.axisDirection);
     final currentOffset = axis == Axis.vertical
@@ -192,12 +203,14 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     final isReversed = widget.axisDirection == AxisDirection.up ||
         widget.axisDirection == AxisDirection.left;
     final scrollDelta = (deltaPx / maxTrackTravel) * maxScrollTravel;
+    if (!scrollDelta.isFinite) return;
     final double target =
         (_dragStartPixels + (isReversed ? -scrollDelta : scrollDelta))
             .clamp(_minScrollExtent, _maxScrollExtent)
             .toDouble();
+    if (!target.isFinite) return;
 
-    controller.jumpTo(target);
+    position.jumpTo(target);
   }
 
   void _onDragEnd(DragEndDetails details) {
@@ -215,6 +228,9 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
         AdwCurves.resolve(context, AdwCurves.scrollbarDuration);
 
     final isScrollable = _hasMetrics &&
+        _minScrollExtent.isFinite &&
+        _maxScrollExtent.isFinite &&
+        _viewportDimension.isFinite &&
         (_maxScrollExtent > _minScrollExtent) &&
         _viewportDimension > 0;
     final alwaysShow = !AdwDesktopSettings.overlayScrolling.value;
@@ -231,23 +247,18 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     final thickness = isExpanded ? (isDark ? 9.0 : 7.0) : (isDark ? 4.0 : 2.5);
     final troughThickness = isExpanded ? 8.0 : 0.0;
     final troughColor = isExpanded
-        ? (isDark ? const Color(0x19FFFFFF) : const Color(0x19000000))
+        ? theme.colors.scrollbarTroughColor
         : const Color(0x00000000);
-    final thumbColor = isDark
-        ? (_isDragging
-            ? const Color(0x99FFFFFF)
-            : isExpanded
-                ? const Color(0x73FFFFFF)
-                : const Color(0x33FFFFFF))
-        : (_isDragging
-            ? const Color(0x8C000000)
-            : isExpanded
-                ? const Color(0x66000000)
-                : const Color(0x2E000000));
+    final thumbColor = _isDragging
+        ? theme.colors.scrollbarThumbActiveColor
+        : isExpanded
+            ? theme.colors.scrollbarThumbHoverColor
+            : theme.colors.scrollbarThumbColor;
     final darkBorder = isDark
         ? Border.all(
-            color:
-                isExpanded ? const Color(0x8C000000) : const Color(0x59000000),
+            color: isExpanded
+                ? theme.colors.scrollbarDarkBorderHoverColor
+                : theme.colors.scrollbarDarkBorderColor,
             width: 1.0,
           )
         : null;
@@ -255,6 +266,8 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
     final axis = axisDirectionToAxis(widget.axisDirection);
     final isReversed = widget.axisDirection == AxisDirection.up ||
         widget.axisDirection == AxisDirection.left;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final bool verticalOnLeft = axis == Axis.vertical && isRtl;
 
     return MouseRegion(
       onEnter: (_) {
@@ -275,228 +288,259 @@ class _AdwScrollbarState extends State<AdwScrollbar> {
                 Positioned(
                   top: axis == Axis.vertical ? 6.0 : null,
                   bottom: axis == Axis.vertical ? 6.0 : 2.0,
-                  left: axis == Axis.horizontal ? 6.0 : null,
-                  right: axis == Axis.vertical ? 2.0 : 6.0,
-                  child: RepaintBoundary(
-                    child: AnimatedOpacity(
-                      opacity: isVisible ? 1.0 : 0.0,
-                      duration: isVisible
-                          ? animDuration
-                          : AdwCurves.resolve(
-                              context,
-                              const Duration(milliseconds: 1000),
-                            ),
-                      curve: AdwCurves.easeOutQuad,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final trackLength = axis == Axis.vertical
-                              ? constraints.maxHeight
-                              : constraints.maxWidth;
-                          if (!trackLength.isFinite || trackLength <= 0) {
-                            return const SizedBox.shrink();
-                          }
+                  left: axis == Axis.horizontal
+                      ? 6.0
+                      : (verticalOnLeft ? 2.0 : null),
+                  right: axis == Axis.horizontal
+                      ? 6.0
+                      : (verticalOnLeft ? null : 2.0),
+                  child: IgnorePointer(
+                    ignoring: !isVisible && !_isDragging,
+                    child: RepaintBoundary(
+                      child: AnimatedOpacity(
+                        opacity: isVisible ? 1.0 : 0.0,
+                        duration: isVisible
+                            ? animDuration
+                            : AdwCurves.resolve(
+                                context,
+                                const Duration(milliseconds: 1000),
+                              ),
+                        curve: AdwCurves.easeOutQuad,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final trackLength = axis == Axis.vertical
+                                ? constraints.maxHeight
+                                : constraints.maxWidth;
+                            if (!trackLength.isFinite || trackLength < 2.0) {
+                              return const SizedBox.shrink();
+                            }
 
-                          final contentExtent =
-                              (_maxScrollExtent - _minScrollExtent) +
-                                  _viewportDimension;
-                          final rawThumbLength =
-                              (_viewportDimension / contentExtent) *
-                                  trackLength;
-                          final double thumbLength = rawThumbLength
-                              .clamp(math.min(32.0, trackLength), trackLength)
-                              .toDouble();
-                          final double maxTrackTravel =
-                              math.max(0.0, trackLength - thumbLength);
-                          final double scrollFraction =
-                              (_maxScrollExtent - _minScrollExtent) > 0
-                                  ? ((_pixels - _minScrollExtent) /
-                                          (_maxScrollExtent - _minScrollExtent))
-                                      .clamp(0.0, 1.0)
-                                      .toDouble()
-                                  : 0.0;
-                          final thumbOffset = (isReversed
-                                  ? (1.0 - scrollFraction)
-                                  : scrollFraction) *
-                              maxTrackTravel;
+                            final contentExtent =
+                                (_maxScrollExtent - _minScrollExtent) +
+                                    _viewportDimension;
+                            if (!contentExtent.isFinite || contentExtent <= 0) {
+                              return const SizedBox.shrink();
+                            }
+                            final rawThumbLength =
+                                (_viewportDimension / contentExtent) *
+                                    trackLength;
+                            final double thumbLength = rawThumbLength
+                                .clamp(math.min(32.0, trackLength), trackLength)
+                                .toDouble();
+                            final double maxTrackTravel =
+                                math.max(0.0, trackLength - thumbLength);
+                            final double scrollFraction =
+                                (_maxScrollExtent - _minScrollExtent) > 0
+                                    ? ((_pixels - _minScrollExtent) /
+                                            (_maxScrollExtent -
+                                                _minScrollExtent))
+                                        .clamp(0.0, 1.0)
+                                        .toDouble()
+                                    : 0.0;
+                            final thumbOffset = (isReversed
+                                    ? (1.0 - scrollFraction)
+                                    : scrollFraction) *
+                                maxTrackTravel;
+                            final double troughLength =
+                                math.max(0.0, trackLength - 2.0);
+                            final double expandedCrossInset =
+                                isExpanded ? (isDark ? 7.0 : 6.0) : 0.0;
 
-                          return Listener(
-                            onPointerDown: (event) {
-                              final isTouch =
-                                  event.kind == PointerDeviceKind.touch;
-                              if (isTouch != _isTouchDevice) {
-                                setState(() => _isTouchDevice = isTouch);
-                              }
-                            },
-                            child: MouseRegion(
-                              onEnter: (_) =>
-                                  setState(() => _isThumbHovered = true),
-                              onExit: (_) =>
-                                  setState(() => _isThumbHovered = false),
-                              child: RawGestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                gestures: <Type, GestureRecognizerFactory>{
-                                  if (!_isTouchDevice && axis == Axis.vertical)
-                                    VerticalDragGestureRecognizer:
-                                        GestureRecognizerFactoryWithHandlers<
-                                            VerticalDragGestureRecognizer>(
-                                      VerticalDragGestureRecognizer.new,
-                                      (instance) {
-                                        instance
-                                          ..onStart = _onDragStart
-                                          ..onUpdate = (d) {
-                                            _onDragUpdate(
-                                              d,
-                                              trackLength,
-                                              thumbLength,
-                                            );
-                                          }
-                                          ..onEnd = _onDragEnd;
-                                      },
-                                    ),
-                                  if (!_isTouchDevice &&
-                                      axis == Axis.horizontal)
-                                    HorizontalDragGestureRecognizer:
-                                        GestureRecognizerFactoryWithHandlers<
-                                            HorizontalDragGestureRecognizer>(
-                                      HorizontalDragGestureRecognizer.new,
-                                      (instance) {
-                                        instance
-                                          ..onStart = _onDragStart
-                                          ..onUpdate = (d) {
-                                            _onDragUpdate(
-                                              d,
-                                              trackLength,
-                                              thumbLength,
-                                            );
-                                          }
-                                          ..onEnd = _onDragEnd;
-                                      },
-                                    ),
-                                  if (_isTouchDevice)
-                                    LongPressGestureRecognizer:
-                                        GestureRecognizerFactoryWithHandlers<
-                                            LongPressGestureRecognizer>(
-                                      () => LongPressGestureRecognizer(
-                                        duration:
-                                            const Duration(milliseconds: 50),
+                            return Listener(
+                              onPointerDown: (event) {
+                                final isTouch =
+                                    event.kind == PointerDeviceKind.touch;
+                                if (isTouch != _isTouchDevice) {
+                                  setState(() => _isTouchDevice = isTouch);
+                                }
+                              },
+                              child: MouseRegion(
+                                onEnter: (_) =>
+                                    setState(() => _isThumbHovered = true),
+                                onExit: (_) =>
+                                    setState(() => _isThumbHovered = false),
+                                child: RawGestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  gestures: <Type, GestureRecognizerFactory>{
+                                    if (!_isTouchDevice &&
+                                        axis == Axis.vertical)
+                                      VerticalDragGestureRecognizer:
+                                          GestureRecognizerFactoryWithHandlers<
+                                              VerticalDragGestureRecognizer>(
+                                        VerticalDragGestureRecognizer.new,
+                                        (instance) {
+                                          instance
+                                            ..onStart = _onDragStart
+                                            ..onUpdate = (d) {
+                                              _onDragUpdate(
+                                                d,
+                                                trackLength,
+                                                thumbLength,
+                                              );
+                                            }
+                                            ..onEnd = _onDragEnd;
+                                        },
                                       ),
-                                      (instance) {
-                                        instance
-                                          ..onLongPressStart = (d) {
-                                            _onDragStart(
-                                              DragStartDetails(
-                                                globalPosition:
-                                                    d.globalPosition,
-                                                localPosition: d.localPosition,
-                                              ),
-                                            );
-                                          }
-                                          ..onLongPressMoveUpdate = (d) {
-                                            _onDragUpdate(
-                                              DragUpdateDetails(
-                                                globalPosition:
-                                                    d.globalPosition,
-                                                localPosition: d.localPosition,
-                                              ),
-                                              trackLength,
-                                              thumbLength,
-                                            );
-                                          }
-                                          ..onLongPressEnd = (_) {
-                                            _onDragEnd(DragEndDetails());
-                                          };
-                                      },
-                                    ),
-                                },
-                                child: SizedBox(
-                                  width: axis == Axis.vertical
-                                      ? 18.0
-                                      : trackLength,
-                                  height: axis == Axis.vertical
-                                      ? trackLength
-                                      : 18.0,
-                                  child: Stack(
-                                    children: [
-                                      // Trough (track) revealed on scrollbar hover to show full scroll range
-                                      AnimatedPositioned(
-                                        duration: animDuration,
-                                        curve: AdwCurves.easeOutQuad,
-                                        top: axis == Axis.vertical ? 1.0 : null,
-                                        bottom: axis == Axis.vertical
-                                            ? 1.0
-                                            : (isExpanded ? 6.0 : 0.0),
-                                        left: axis == Axis.horizontal
-                                            ? 1.0
-                                            : null,
-                                        right: axis == Axis.vertical
-                                            ? (isExpanded
-                                                ? (isDark ? 7.0 : 6.0)
-                                                : 0.0)
-                                            : 1.0,
-                                        child: AnimatedContainer(
-                                          duration: animDuration,
-                                          curve: AdwCurves.easeOutQuad,
-                                          width: axis == Axis.vertical
-                                              ? troughThickness
-                                              : trackLength - 2.0,
-                                          height: axis == Axis.vertical
-                                              ? trackLength - 2.0
-                                              : troughThickness,
-                                          decoration: BoxDecoration(
-                                            color: troughColor,
-                                            borderRadius:
-                                                BorderRadius.circular(999.0),
-                                          ),
+                                    if (!_isTouchDevice &&
+                                        axis == Axis.horizontal)
+                                      HorizontalDragGestureRecognizer:
+                                          GestureRecognizerFactoryWithHandlers<
+                                              HorizontalDragGestureRecognizer>(
+                                        HorizontalDragGestureRecognizer.new,
+                                        (instance) {
+                                          instance
+                                            ..onStart = _onDragStart
+                                            ..onUpdate = (d) {
+                                              _onDragUpdate(
+                                                d,
+                                                trackLength,
+                                                thumbLength,
+                                              );
+                                            }
+                                            ..onEnd = _onDragEnd;
+                                        },
+                                      ),
+                                    if (_isTouchDevice &&
+                                        isVisible &&
+                                        widget.controller != null)
+                                      LongPressGestureRecognizer:
+                                          GestureRecognizerFactoryWithHandlers<
+                                              LongPressGestureRecognizer>(
+                                        () => LongPressGestureRecognizer(
+                                          duration:
+                                              const Duration(milliseconds: 150),
                                         ),
+                                        (instance) {
+                                          instance
+                                            ..onLongPressStart = (d) {
+                                              _onDragStart(
+                                                DragStartDetails(
+                                                  globalPosition:
+                                                      d.globalPosition,
+                                                  localPosition:
+                                                      d.localPosition,
+                                                ),
+                                              );
+                                            }
+                                            ..onLongPressMoveUpdate = (d) {
+                                              _onDragUpdate(
+                                                DragUpdateDetails(
+                                                  globalPosition:
+                                                      d.globalPosition,
+                                                  localPosition:
+                                                      d.localPosition,
+                                                ),
+                                                trackLength,
+                                                thumbLength,
+                                              );
+                                            }
+                                            ..onLongPressEnd = (_) {
+                                              _onDragEnd(DragEndDetails());
+                                            };
+                                        },
                                       ),
-                                      Positioned(
-                                        top: axis == Axis.vertical
-                                            ? thumbOffset
-                                            : null,
-                                        bottom: axis == Axis.horizontal
-                                            ? 0.0
-                                            : null,
-                                        left: axis == Axis.horizontal
-                                            ? thumbOffset
-                                            : null,
-                                        right:
-                                            axis == Axis.vertical ? 0.0 : null,
-                                        child: AnimatedPadding(
+                                  },
+                                  child: SizedBox(
+                                    width: axis == Axis.vertical
+                                        ? 18.0
+                                        : trackLength,
+                                    height: axis == Axis.vertical
+                                        ? trackLength
+                                        : 18.0,
+                                    child: Stack(
+                                      children: [
+                                        // Trough (track) revealed on scrollbar hover to show full scroll range
+                                        AnimatedPositioned(
                                           duration: animDuration,
                                           curve: AdwCurves.easeOutQuad,
-                                          padding: EdgeInsets.only(
-                                            right: axis == Axis.vertical
-                                                ? (isExpanded ? 6.0 : 0.0)
-                                                : 0.0,
-                                            bottom: axis == Axis.horizontal
-                                                ? (isExpanded ? 6.0 : 0.0)
-                                                : 0.0,
-                                          ),
+                                          top: axis == Axis.vertical
+                                              ? 1.0
+                                              : null,
+                                          bottom: axis == Axis.vertical
+                                              ? 1.0
+                                              : (isExpanded ? 6.0 : 0.0),
+                                          left: axis == Axis.horizontal
+                                              ? 1.0
+                                              : (verticalOnLeft
+                                                  ? expandedCrossInset
+                                                  : null),
+                                          right: axis == Axis.horizontal
+                                              ? 1.0
+                                              : (verticalOnLeft
+                                                  ? null
+                                                  : expandedCrossInset),
                                           child: AnimatedContainer(
                                             duration: animDuration,
                                             curve: AdwCurves.easeOutQuad,
                                             width: axis == Axis.vertical
-                                                ? thickness
-                                                : thumbLength,
+                                                ? troughThickness
+                                                : troughLength,
                                             height: axis == Axis.vertical
-                                                ? thumbLength
-                                                : thickness,
+                                                ? troughLength
+                                                : troughThickness,
                                             decoration: BoxDecoration(
-                                              color: thumbColor,
-                                              border: darkBorder,
+                                              color: troughColor,
                                               borderRadius:
                                                   BorderRadius.circular(999.0),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                        Positioned(
+                                          top: axis == Axis.vertical
+                                              ? thumbOffset
+                                              : null,
+                                          bottom: axis == Axis.horizontal
+                                              ? 0.0
+                                              : null,
+                                          left: axis == Axis.horizontal
+                                              ? thumbOffset
+                                              : (verticalOnLeft ? 0.0 : null),
+                                          right: axis == Axis.vertical &&
+                                                  !verticalOnLeft
+                                              ? 0.0
+                                              : null,
+                                          child: AnimatedPadding(
+                                            duration: animDuration,
+                                            curve: AdwCurves.easeOutQuad,
+                                            padding: EdgeInsets.only(
+                                              left: verticalOnLeft
+                                                  ? (isExpanded ? 6.0 : 0.0)
+                                                  : 0.0,
+                                              right: axis == Axis.vertical &&
+                                                      !verticalOnLeft
+                                                  ? (isExpanded ? 6.0 : 0.0)
+                                                  : 0.0,
+                                              bottom: axis == Axis.horizontal
+                                                  ? (isExpanded ? 6.0 : 0.0)
+                                                  : 0.0,
+                                            ),
+                                            child: AnimatedContainer(
+                                              duration: animDuration,
+                                              curve: AdwCurves.easeOutQuad,
+                                              width: axis == Axis.vertical
+                                                  ? thickness
+                                                  : thumbLength,
+                                              height: axis == Axis.vertical
+                                                  ? thumbLength
+                                                  : thickness,
+                                              decoration: BoxDecoration(
+                                                color: thumbColor,
+                                                border: darkBorder,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                        999.0),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),

@@ -52,8 +52,10 @@ class AdwAvatar extends StatelessWidget {
     final parts =
         raw.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+    final firstCluster = parts.first.characters.first;
+    if (parts.length == 1) return firstCluster.toUpperCase();
+    final lastCluster = parts.last.characters.first;
+    return '$firstCluster$lastCluster'.toUpperCase();
   }
 
   int _glibStrHash(String s) {

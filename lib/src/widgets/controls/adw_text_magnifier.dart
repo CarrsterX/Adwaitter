@@ -42,23 +42,51 @@ class _AdwTextMagnifier extends StatefulWidget {
 class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
   static bool _nativeLinuxMagnifierUnsupported = false;
   bool _nativeMagnifierActive = false;
+  bool _nativeSyncInFlight = false;
+  int _nativeSyncEpoch = 0;
   double? _lastGestureX;
   int _preferredSide = 0; // -1 = left of finger, 1 = right of finger, 0 = unset
 
   bool get _canUseNativeLinuxMagnifier =>
       !_nativeLinuxMagnifierUnsupported &&
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.linux &&
+      (AdwTextSelectionControls.platformDelegate?.supportsNativeMagnifier ??
+          false) &&
       widget.resolveEditableText != null;
+
+  void _hideNativeMagnifier() {
+    _nativeSyncEpoch++;
+    if (_nativeMagnifierActive || _nativeSyncInFlight) {
+      _nativeMagnifierActive = false;
+      _nativeSyncInFlight = false;
+      AdwTextSelectionControls.platformDelegate
+          ?.hideMagnifier()
+          .catchError((_) {});
+    }
+  }
+
+  static int _utf16ToCodePointIndex(String text, int utf16Offset) {
+    final clamped = utf16Offset.clamp(0, text.length);
+    if (clamped == 0) return 0;
+    return text.substring(0, clamped).runes.length;
+  }
+
+  static String _resolveNativeFontFamily(String? raw) {
+    if (raw == null || raw.isEmpty) return 'Sans';
+    String name = raw;
+    if (name.startsWith('packages/')) {
+      final parts = name.split('/');
+      if (parts.length >= 3) {
+        name = parts.sublist(2).join('/');
+      }
+    }
+    if (name == 'AdwaitaSans') return 'Adwaita Sans';
+    if (name == 'AdwaitaMono') return 'Adwaita Mono';
+    return name;
+  }
 
   @override
   void dispose() {
-    if (_nativeMagnifierActive) {
-      _nativeMagnifierActive = false;
-      AdwTextSelectionControls._textActionsChannel
-          .invokeMethod<void>('hideMagnifier')
-          .catchError((_) {});
-    }
+    _hideNativeMagnifier();
     super.dispose();
   }
 
@@ -149,28 +177,45 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
       displayText.length,
     );
     final slice = _sliceActiveLine(displayText, activeOffset, sel);
-    final textColor = (w.style.color ?? const Color(0xFFFFFFFF)).toARGB32();
-    final selColor = (w.selectionColor ?? const Color(0x4D3584E4)).toARGB32();
+    final textColor = (w.style.color ?? AdwColors.light1).toARGB32();
+    final selColor =
+        (w.selectionColor ?? AdwColors.accentBlue.withValues(alpha: 0.30))
+            .toARGB32();
     final cursorColor = w.cursorColor.toARGB32();
 
-    AdwTextSelectionControls._textActionsChannel
-        .invokeMethod<bool>('updateMagnifier', <String, Object>{
-      'x': targetX,
-      'y': anchorTop,
-      'text': slice.lineText,
-      'fontFamily': w.style.fontFamily ?? 'Sans',
-      'fontSize': w.style.fontSize ?? 14.0,
-      'caretIndex': slice.activeInLine,
-      'selectionStart': slice.selStartInLine,
-      'selectionEnd': slice.selEndInLine,
-      'hasSelection': slice.hasSelectionInLine,
-      'textColor': textColor,
-      'bgColor': lensBg.toARGB32(),
-      'selectionColor': selColor,
-      'cursorColor': cursorColor,
-    }).then((ok) {
-      if (!mounted) return;
-      if (ok == true) {
+    final delegate = AdwTextSelectionControls.platformDelegate;
+    if (delegate == null) return;
+    final int epoch = ++_nativeSyncEpoch;
+    _nativeSyncInFlight = true;
+    delegate
+        .updateMagnifier(
+      AdwNativeMagnifierParams(
+        x: targetX,
+        y: anchorTop,
+        text: slice.lineText,
+        fontFamily: _resolveNativeFontFamily(w.style.fontFamily),
+        fontSize: w.style.fontSize ?? 14.0,
+        caretIndex: _utf16ToCodePointIndex(slice.lineText, slice.activeInLine),
+        selectionStart:
+            _utf16ToCodePointIndex(slice.lineText, slice.selStartInLine),
+        selectionEnd:
+            _utf16ToCodePointIndex(slice.lineText, slice.selEndInLine),
+        hasSelection: slice.hasSelectionInLine,
+        textColor: textColor,
+        bgColor: lensBg.toARGB32(),
+        selectionColor: selColor,
+        cursorColor: cursorColor,
+      ),
+    )
+        .then((ok) {
+      if (!mounted || _nativeSyncEpoch != epoch) {
+        if (ok) {
+          delegate.hideMagnifier().catchError((_) {});
+        }
+        return;
+      }
+      _nativeSyncInFlight = false;
+      if (ok) {
         if (!_nativeMagnifierActive) {
           setState(() => _nativeMagnifierActive = true);
         }
@@ -181,6 +226,9 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         }
       }
     }).catchError((_) {
+      if (_nativeSyncEpoch == epoch) {
+        _nativeSyncInFlight = false;
+      }
       _nativeLinuxMagnifierUnsupported = true;
       if (mounted && _nativeMagnifierActive) {
         setState(() => _nativeMagnifierActive = false);
@@ -216,6 +264,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
         if (info == MagnifierInfo.empty) {
           _lastGestureX = null;
           _preferredSide = 0;
+          _hideNativeMagnifier();
           return const SizedBox.shrink();
         }
         final bool hasCaretPosition = info.caretRect != Rect.zero;
@@ -313,7 +362,7 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
 
         final theme = AdwTheme.maybeOf(context);
         final Color lensBg =
-            theme?.colors.windowBackground ?? const Color(0xFF222226);
+            theme?.colors.windowBackground ?? AdwColors.fallbackDarkWindow;
 
         if (_canUseNativeLinuxMagnifier &&
             editableState != null &&
@@ -332,15 +381,27 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
               key: AdwTextSelectionControls.magnifierKey,
             );
           }
+        } else {
+          _hideNativeMagnifier();
         }
 
         final double boxWidth = totalWidth;
         final double boxHeight = totalHeight;
+        final double anchorBottom = inputBounds != null
+            ? inputBounds.bottom
+            : (!info.caretRect.isEmpty
+                ? info.caretRect.bottom + 4.0
+                : info.globalGesturePosition.dy + 14.0);
+        final bool flipBelow = !isAndroidSideMagnifier &&
+            anchorTop - boxHeight < 4.0 &&
+            anchorBottom + boxHeight <= screenSize.height - 4.0;
         final _MagnifierArrowSide arrowSide = isAndroidSideMagnifier
             ? (_preferredSide == -1
                 ? _MagnifierArrowSide.right
                 : _MagnifierArrowSide.left)
-            : _MagnifierArrowSide.bottom;
+            : (flipBelow
+                ? _MagnifierArrowSide.top
+                : _MagnifierArrowSide.bottom);
 
         final double top = isAndroidSideMagnifier
             ? (targetY - boxHeight / 2)
@@ -349,12 +410,19 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
                   math.max(8.0, screenSize.height - boxHeight - 8.0),
                 )
                 .toDouble()
-            : (anchorTop - boxHeight)
-                .clamp(
-                  0.0,
-                  math.max(0.0, screenSize.height - boxHeight - 4.0),
-                )
-                .toDouble();
+            : flipBelow
+                ? anchorBottom
+                    .clamp(
+                      0.0,
+                      math.max(0.0, screenSize.height - boxHeight - 4.0),
+                    )
+                    .toDouble()
+                : (anchorTop - boxHeight)
+                    .clamp(
+                      0.0,
+                      math.max(0.0, screenSize.height - boxHeight - 4.0),
+                    )
+                    .toDouble();
 
         final double arrowOffset = isAndroidSideMagnifier
             ? (targetY - top)
@@ -372,7 +440,8 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
 
         final double lensLeftInWidget =
             arrowSide == _MagnifierArrowSide.left ? padding + arrowH : padding;
-        final double lensTopInWidget = padding;
+        final double lensTopInWidget =
+            arrowSide == _MagnifierArrowSide.top ? padding + arrowH : padding;
         final lensCenterGlobal = Offset(
           left + lensLeftInWidget + lensWidth / 2,
           top + lensTopInWidget + lensHeight / 2,
@@ -430,6 +499,10 @@ class _AdwTextMagnifierState extends State<_AdwTextMagnifier> {
                         ),
                         arrowSide: arrowSide,
                         arrowCenter: arrowOffset,
+                        frameColor: theme?.colors.magnifierFrameColor ??
+                            AdwColors.osdMagnifierFrameColor,
+                        borderColor: theme?.colors.magnifierBorderColor ??
+                            AdwColors.osdMagnifierBorderColor,
                       ),
                     ),
                   ),
@@ -564,11 +637,15 @@ class _AdwMagnifierFramePainter extends CustomPainter {
   final Rect lensRect;
   final _MagnifierArrowSide arrowSide;
   final double arrowCenter;
+  final Color frameColor;
+  final Color borderColor;
 
   const _AdwMagnifierFramePainter({
     required this.lensRect,
     required this.arrowSide,
     required this.arrowCenter,
+    required this.frameColor,
+    required this.borderColor,
   });
 
   @override
@@ -593,7 +670,7 @@ class _AdwMagnifierFramePainter extends CustomPainter {
       ..addRRect(
           RRect.fromRectAndRadius(outerRect, const Radius.circular(outerR)));
 
-    final halfW = arrowW / 2;
+    const halfW = arrowW / 2;
     switch (arrowSide) {
       case _MagnifierArrowSide.top:
         final arrow = Path()
@@ -636,7 +713,7 @@ class _AdwMagnifierFramePainter extends CustomPainter {
     canvas.drawPath(
       framePath,
       Paint()
-        ..color = const Color(0xCC000000) // Libadwaita OSD RGB(0 0 0 / 80%)
+        ..color = frameColor
         ..style = PaintingStyle.fill,
     );
 
@@ -644,7 +721,7 @@ class _AdwMagnifierFramePainter extends CustomPainter {
     canvas.drawPath(
       outerPath,
       Paint()
-        ..color = const Color(0x1AFFFFFF)
+        ..color = borderColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -654,5 +731,7 @@ class _AdwMagnifierFramePainter extends CustomPainter {
   bool shouldRepaint(covariant _AdwMagnifierFramePainter oldDelegate) =>
       oldDelegate.lensRect != lensRect ||
       oldDelegate.arrowSide != arrowSide ||
-      oldDelegate.arrowCenter != arrowCenter;
+      oldDelegate.arrowCenter != arrowCenter ||
+      oldDelegate.frameColor != frameColor ||
+      oldDelegate.borderColor != borderColor;
 }

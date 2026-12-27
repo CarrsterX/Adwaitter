@@ -159,35 +159,44 @@ class AdwViewSwitcherBar extends StatelessWidget {
         curve: AdwCurves.standard,
         alignment: Alignment.topCenter,
         heightFactor: reveal ? 1.0 : 0.0,
-        child: Container(
-          width: double.infinity,
-          decoration: isFlat
-              ? null
-              : BoxDecoration(
-                  color: theme.colors.headerBarBackground,
-                  border: Border(
-                    top: BorderSide(
-                      color: theme.colors.dividerColor,
-                      width: 1.0,
-                    ),
+        child: IgnorePointer(
+          ignoring: !reveal,
+          child: ExcludeFocus(
+            excluding: !reveal,
+            child: ExcludeSemantics(
+              excluding: !reveal,
+              child: Container(
+                width: double.infinity,
+                decoration: isFlat
+                    ? null
+                    : BoxDecoration(
+                        color: theme.colors.headerBarBackground,
+                        border: Border(
+                          top: BorderSide(
+                            color: theme.colors.dividerColor,
+                            width: 1.0,
+                          ),
+                        ),
+                      ),
+                padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + bottomSafeInset),
+                child: AdwBottomInsetConsumer(
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 3),
+                        Expanded(
+                          child: _ViewSwitcherTab(
+                            item: items[i],
+                            isSelected: i == currentIndex,
+                            policy: AdwViewSwitcherPolicy.narrow,
+                            onTap: () => onIndexChanged(i),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-          padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + bottomSafeInset),
-          child: AdwBottomInsetConsumer(
-            child: Row(
-              children: [
-                for (int i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 3),
-                  Expanded(
-                    child: _ViewSwitcherTab(
-                      item: items[i],
-                      isSelected: i == currentIndex,
-                      policy: AdwViewSwitcherPolicy.narrow,
-                      onTap: () => onIndexChanged(i),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -238,7 +247,50 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
 
     final contentColor = widget.isSelected ? fg : fg.withValues(alpha: 0.85);
 
+    final badgeNum = widget.item.badgeNumber ?? 0;
+    final bool hasBadge =
+        widget.item.badge != null || badgeNum > 0 || widget.item.needsAttention;
+
+    Widget? buildBadgeWidget() {
+      if (widget.item.badge != null) {
+        return widget.item.badge!;
+      }
+      if (badgeNum > 0) {
+        return Container(
+          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          decoration: BoxDecoration(
+            color: theme.colors.accentColor,
+            borderRadius: BorderRadius.circular(AdwMetrics.pillRadius),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$badgeNum',
+            style: TextStyle(
+              fontFamily: theme.typography.body.fontFamily,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: theme.colors.accentForeground,
+              height: 1.1,
+            ),
+          ),
+        );
+      }
+      if (widget.item.needsAttention) {
+        return Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: theme.colors.accentColor,
+            shape: BoxShape.circle,
+          ),
+        );
+      }
+      return null;
+    }
+
     Widget? iconWithBadge;
+    Widget? inlineBadge;
     if (widget.item.icon != null) {
       final iconWidget = IconTheme(
         data: IconThemeData(
@@ -247,60 +299,36 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
         ),
         child: widget.item.icon!,
       );
-      final badgeNum = widget.item.badgeNumber ?? 0;
-      if (widget.item.badge != null ||
-          badgeNum > 0 ||
-          widget.item.needsAttention) {
+      if (hasBadge) {
         iconWithBadge = Stack(
           clipBehavior: Clip.none,
           children: [
             iconWidget,
             if (widget.item.badge != null)
-              Positioned(right: -8, top: -4, child: widget.item.badge!)
+              PositionedDirectional(
+                end: -8,
+                top: -4,
+                child: widget.item.badge!,
+              )
             else if (badgeNum > 0)
-              Positioned(
-                right: -9,
+              PositionedDirectional(
+                end: -9,
                 top: -5,
-                child: Container(
-                  constraints:
-                      const BoxConstraints(minWidth: 16, minHeight: 16),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: theme.colors.accentColor,
-                    borderRadius: BorderRadius.circular(AdwMetrics.pillRadius),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '$badgeNum',
-                    style: TextStyle(
-                      fontFamily: theme.typography.body.fontFamily,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: theme.colors.accentForeground,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
+                child: buildBadgeWidget()!,
               )
             else if (widget.item.needsAttention)
-              Positioned(
-                right: -4,
+              PositionedDirectional(
+                end: -4,
                 top: -2,
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: theme.colors.accentColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+                child: buildBadgeWidget()!,
               ),
           ],
         );
       } else {
         iconWithBadge = iconWidget;
       }
+    } else if (hasBadge) {
+      inlineBadge = buildBadgeWidget();
     }
 
     final isWide = widget.policy == AdwViewSwitcherPolicy.wide;
@@ -373,6 +401,10 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
                           ),
                         ),
                       ),
+                      if (inlineBadge != null) ...[
+                        const SizedBox(width: 6),
+                        inlineBadge,
+                      ],
                     ],
                   )
                 : Column(
@@ -381,16 +413,28 @@ class _ViewSwitcherTabState extends State<_ViewSwitcherTab> {
                     children: [
                       if (iconWithBadge != null) iconWithBadge,
                       const SizedBox(height: 1),
-                      Text(
-                        widget.item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.caption.copyWith(
-                          fontSize: 11.0,
-                          fontWeight: FontWeight.w700,
-                          height: 1.1,
-                          color: contentColor,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              widget.item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.typography.caption.copyWith(
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                                color: contentColor,
+                              ),
+                            ),
+                          ),
+                          if (inlineBadge != null) ...[
+                            const SizedBox(width: 4),
+                            inlineBadge,
+                          ],
+                        ],
                       ),
                     ],
                   ),

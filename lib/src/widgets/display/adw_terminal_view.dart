@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +11,7 @@ import '../../core/adw_insets.dart';
 import '../../core/adw_scrollbar.dart';
 import '../controls/adw_text_selection.dart';
 import '../../l10n/adw_localizations.dart';
+import '../../theme/adw_colors.dart';
 import '../../theme/adw_theme.dart';
 import '../overlays/adw_popover.dart';
 
@@ -44,6 +45,7 @@ class AdwTerminalView extends StatefulWidget {
   final bool autofocus;
   final double fontSize;
   final EdgeInsets padding;
+  final bool enableFontZoomShortcuts;
   final VoidCallback? onOpenInFileManager;
   final List<Widget> Function(
     BuildContext context,
@@ -59,6 +61,7 @@ class AdwTerminalView extends StatefulWidget {
     this.autofocus = true,
     this.fontSize = 14.0,
     this.padding = const EdgeInsets.fromLTRB(12, 8, 12, 8),
+    this.enableFontZoomShortcuts = true,
     this.onOpenInFileManager,
     this.contextMenuBuilder,
   });
@@ -70,14 +73,12 @@ class AdwTerminalView extends StatefulWidget {
 class _AdwTerminalViewState extends State<AdwTerminalView>
     with WidgetsBindingObserver
     implements TextInputClient {
-  static const MethodChannel _portalChannel =
-      MethodChannel('libadwaitter/portal');
-  static const MethodChannel _textActionsChannel =
-      MethodChannel('libadwaitter/text_actions');
+  static const String _touchImeSentinel = '\u200B';
 
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<bool> _cursorBlinkNotifier = ValueNotifier<bool>(true);
+  late Listenable _painterRepaint;
   final MagnifierController _magnifierController = MagnifierController();
   final ValueNotifier<MagnifierInfo> _magnifierInfo =
       ValueNotifier<MagnifierInfo>(MagnifierInfo.empty);
@@ -91,12 +92,20 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
   double _fontSize = 14.0;
   double _cellWidth = 8.4;
   double _cellHeight = 18.0;
+  TextStyle? _measuredBaseStyle;
   int _lastTotalLines = 0;
   int _lastBlockCount = 0;
   bool _lastHasSelection = false;
+  AdwTerminalPosition? _lastSelectionStart;
+  AdwTerminalPosition? _lastSelectionEnd;
   bool _pinnedToBottom = true;
   bool _touchSelectionActive = false;
   bool _attachedResponseCallback = false;
+  int? _pendingResizeCols;
+  int? _pendingResizeRows;
+  bool? _draggingHandleIsStart;
+  AdwTerminalPosition? _draggingHandleFixedAnchor;
+  AdwTerminalPosition? _draggingHandleCurrentPos;
 
   AdwTerminalPosition? _dragAnchor;
   AdwTerminalPosition? _longPressAnchor;
@@ -114,6 +123,13 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     _lastTotalLines = widget.controller.totalLines;
     _lastBlockCount = widget.controller.blocks.length;
     _lastHasSelection = widget.controller.hasSelection;
+    _lastSelectionStart = widget.controller.selectionStart;
+    _lastSelectionEnd = widget.controller.selectionEnd;
+    _painterRepaint = Listenable.merge([
+      widget.controller,
+      _cursorBlinkNotifier,
+      _scrollController,
+    ]);
     widget.controller.addListener(_handleControllerChanged);
     if (widget.controller.onTerminalResponse == null) {
       widget.controller.onTerminalResponse = _sendInput;
@@ -196,6 +212,18 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       _lastTotalLines = widget.controller.totalLines;
       _lastBlockCount = widget.controller.blocks.length;
       _lastHasSelection = widget.controller.hasSelection;
+      _lastSelectionStart = widget.controller.selectionStart;
+      _lastSelectionEnd = widget.controller.selectionEnd;
+      _pendingResizeCols = null;
+      _pendingResizeRows = null;
+      _draggingHandleIsStart = null;
+      _draggingHandleFixedAnchor = null;
+      _draggingHandleCurrentPos = null;
+      _painterRepaint = Listenable.merge([
+        widget.controller,
+        _cursorBlinkNotifier,
+        _scrollController,
+      ]);
       widget.controller.addListener(_handleControllerChanged);
       if (widget.controller.onTerminalResponse == null) {
         widget.controller.onTerminalResponse = _sendInput;
@@ -302,6 +330,13 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     return true;
   }
 
+  TextEditingValue get _initialTextEditingValue => _isTouchPlatform
+      ? const TextEditingValue(
+          text: _touchImeSentinel,
+          selection: TextSelection.collapsed(offset: 1),
+        )
+      : TextEditingValue.empty;
+
   void _openTextInput() {
     if (!_canAttachTextInput() || !_focusNode.hasFocus) return;
     if (_textInputConnection != null && _textInputConnection!.attached) {
@@ -317,7 +352,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
         inputAction: TextInputAction.newline,
       ),
     );
-    _textEditingValue = TextEditingValue.empty;
+    _textEditingValue = _initialTextEditingValue;
     _textInputConnection!
       ..setEditingState(_textEditingValue)
       ..show();
@@ -340,7 +375,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final double cursorX =
         widget.padding.left + widget.controller.cursorCol * _cellWidth;
     final double cursorY = widget.padding.top +
-        widget.controller.cursorRow * _cellHeight -
+        widget.controller.absoluteCursorRow * _cellHeight -
         scrollY;
     conn.setComposingRect(
       Rect.fromLTWH(cursorX, cursorY, _cellWidth, _cellHeight),
@@ -388,16 +423,28 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final nextTotal = widget.controller.totalLines;
     final nextBlocks = widget.controller.blocks.length;
     final nextHasSel = widget.controller.hasSelection;
+    final nextSelStart = widget.controller.selectionStart;
+    final nextSelEnd = widget.controller.selectionEnd;
     final bool grew = nextTotal > _lastTotalLines;
     final bool shrunk = nextTotal < _lastTotalLines;
+    final bool touchHandlesMoved =
+        (_touchSelectionActive || _isTouchPlatform) &&
+            (nextSelStart != _lastSelectionStart ||
+                nextSelEnd != _lastSelectionEnd);
     final bool structuralChanged = nextTotal != _lastTotalLines ||
         nextBlocks != _lastBlockCount ||
-        nextHasSel != _lastHasSelection;
+        nextHasSel != _lastHasSelection ||
+        touchHandlesMoved;
     _lastTotalLines = nextTotal;
     _lastBlockCount = nextBlocks;
     _lastHasSelection = nextHasSel;
+    _lastSelectionStart = nextSelStart;
+    _lastSelectionEnd = nextSelEnd;
     if (!nextHasSel) {
       _touchSelectionActive = false;
+      _draggingHandleIsStart = null;
+      _draggingHandleFixedAnchor = null;
+      _draggingHandleCurrentPos = null;
     }
     if (shrunk) {
       _pinnedToBottom = true;
@@ -489,20 +536,22 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
           return KeyEventResult.handled;
         }
       }
-      // Font zoom shortcuts.
-      if (key == LogicalKeyboardKey.equal ||
-          key == LogicalKeyboardKey.numpadAdd) {
-        setState(() => _fontSize = (_fontSize + 1.0).clamp(9.0, 28.0));
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.minus ||
-          key == LogicalKeyboardKey.numpadSubtract) {
-        setState(() => _fontSize = (_fontSize - 1.0).clamp(9.0, 28.0));
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.digit0) {
-        setState(() => _fontSize = widget.fontSize);
-        return KeyEventResult.handled;
+      // Font zoom shortcuts (disabled when an enclosing view manages zoom).
+      if (widget.enableFontZoomShortcuts) {
+        if (key == LogicalKeyboardKey.equal ||
+            key == LogicalKeyboardKey.numpadAdd) {
+          setState(() => _fontSize = (_fontSize + 1.0).clamp(9.0, 28.0));
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.minus ||
+            key == LogicalKeyboardKey.numpadSubtract) {
+          setState(() => _fontSize = (_fontSize - 1.0).clamp(9.0, 28.0));
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.digit0) {
+          setState(() => _fontSize = widget.fontSize);
+          return KeyEventResult.handled;
+        }
       }
     }
 
@@ -535,8 +584,8 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       _sendInput('\x7f');
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.tab) {
-      _sendInput('\t');
+    if (key == LogicalKeyboardKey.tab && !ctrl && !alt && !meta) {
+      _sendInput(shift ? '\x1b[Z' : '\t');
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
@@ -571,17 +620,17 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       _sendInput('\x1b[3~');
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.pageUp) {
+    if (key == LogicalKeyboardKey.pageUp && !ctrl && !alt && !meta) {
       _sendInput('\x1b[5~');
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.pageDown) {
+    if (key == LogicalKeyboardKey.pageDown && !ctrl && !alt && !meta) {
       _sendInput('\x1b[6~');
       return KeyEventResult.handled;
     }
 
-    // Ctrl+A .. Ctrl+Z -> 0x01 .. 0x1A
-    if (ctrl && !alt && !meta && key.keyLabel.length == 1) {
+    // Ctrl+A .. Ctrl+Z -> 0x01 .. 0x1A (leave Ctrl+Shift+* for app shortcuts).
+    if (ctrl && !shift && !alt && !meta && key.keyLabel.length == 1) {
       final int upper = key.keyLabel.toUpperCase().codeUnitAt(0);
       if (upper >= 0x41 && upper <= 0x5A) {
         _sendInput(String.fromCharCode(upper - 0x40));
@@ -764,23 +813,18 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
 
   Future<void> _openContextMenu(Offset globalPosition) async {
     final theme = AdwTheme.of(context);
-    List<Map<String, String>> processTextActions = const [];
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        widget.controller.hasSelection) {
+    final delegate = AdwTextSelectionControls.platformDelegate;
+    List<AdwPlatformTextAction> processTextActions = const [];
+    if (widget.controller.hasSelection &&
+        delegate != null &&
+        delegate.supportsTextActions) {
       try {
-        final raw = await _textActionsChannel
-            .invokeMethod<List<dynamic>>('queryProcessTextActions');
-        if (raw != null) {
-          processTextActions = raw
-              .whereType<Map<dynamic, dynamic>>()
-              .map((m) => <String, String>{
-                    'id': (m['id'] ?? '').toString(),
-                    'label': (m['label'] ?? '').toString(),
-                  })
-              .where((m) => m['id']!.isNotEmpty && m['label']!.isNotEmpty)
-              .toList(growable: false);
-        }
+        processTextActions = (await delegate.getTextActions())
+            .where((a) =>
+                a.label.isNotEmpty &&
+                a.packageName.isNotEmpty &&
+                a.className.isNotEmpty)
+            .toList(growable: false);
       } catch (_) {}
     }
     if (!mounted) return;
@@ -852,7 +896,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                           widget.onOpenInFileManager!();
                         },
                       ),
-                    if (widget.controller.hasSelection)
+                    if (widget.controller.hasSelection &&
+                        delegate != null &&
+                        delegate.supportsShare)
                       AdwPopoverMenuItem(
                         label: AdwLocalizations.of(popoverContext).shareLabel,
                         onTap: () async {
@@ -860,48 +906,49 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                           handle.dismiss();
                           if (text.isEmpty) return;
                           try {
-                            await _portalChannel.invokeMethod<void>(
-                              'share',
-                              <String, dynamic>{'text': text},
-                            );
+                            await delegate.shareText(text);
                           } catch (_) {}
                         },
                       ),
                     if (!widget.readOnly &&
-                        !kIsWeb &&
-                        (defaultTargetPlatform == TargetPlatform.linux ||
-                            defaultTargetPlatform == TargetPlatform.windows))
+                        delegate != null &&
+                        delegate.supportsEmojiPicker)
                       AdwPopoverMenuItem(
-                        label: 'Insert Emoji',
+                        label: AdwLocalizations.of(popoverContext)
+                            .insertEmojiLabel,
                         onTap: () async {
                           handle.dismiss();
                           try {
-                            await _textActionsChannel
-                                .invokeMethod<void>('showEmojiPanel');
+                            final emoji = await delegate.pickEmoji(
+                              anchor: globalPosition,
+                            );
+                            if (emoji != null &&
+                                emoji.isNotEmpty &&
+                                mounted &&
+                                !widget.readOnly) {
+                              _sendInput(emoji);
+                            }
                           } catch (_) {}
                         },
                       ),
                     for (final action in processTextActions)
                       AdwPopoverMenuItem(
-                        label: action['label']!,
+                        label: action.label,
                         onTap: () async {
                           final text = widget.controller.selectedText;
                           handle.dismiss();
-                          if (text.isEmpty) return;
+                          if (text.isEmpty || delegate == null) return;
                           try {
-                            await _textActionsChannel.invokeMethod<void>(
-                              'launchProcessTextAction',
-                              <String, dynamic>{
-                                'id': action['id'],
-                                'text': text,
-                                'readonly': widget.readOnly,
-                              },
+                            await delegate.performTextAction(
+                              action,
+                              text: text,
+                              readOnly: true,
                             );
                           } catch (_) {}
                         },
                       ),
                     AdwPopoverMenuItem(
-                      label: 'Clear',
+                      label: AdwLocalizations.of(popoverContext).clearLabel,
                       onTap: () {
                         handle.dismiss();
                         widget.controller.clear();
@@ -925,12 +972,20 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       color: theme.colors.terminalForeground,
     );
 
-    final painter = TextPainter(
-      text: TextSpan(text: 'M', style: baseStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    _cellWidth = math.max(1.0, painter.width);
-    _cellHeight = math.max(1.0, painter.height);
+    if (_measuredBaseStyle != baseStyle) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'M', style: baseStyle),
+        textDirection: TextDirection.ltr,
+      );
+      try {
+        painter.layout();
+        _cellWidth = math.max(1.0, painter.width);
+        _cellHeight = math.max(1.0, painter.height);
+      } finally {
+        painter.dispose();
+      }
+      _measuredBaseStyle = baseStyle;
+    }
 
     final bottomInset = adwBottomSystemInset(context);
 
@@ -938,32 +993,58 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       color: theme.colors.terminalBackground,
       child: Focus(
         focusNode: _focusNode,
-        autofocus: widget.autofocus,
+        autofocus: false,
         onKeyEvent: _handleKeyEvent,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final double maxW = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : widget.controller.cols * _cellWidth +
+                    widget.padding.horizontal;
+            final double maxH = constraints.maxHeight.isFinite
+                ? constraints.maxHeight
+                : widget.controller.rows * _cellHeight +
+                    widget.padding.vertical +
+                    bottomInset;
             final double availW = math.max(
               0.0,
-              constraints.maxWidth - widget.padding.horizontal,
+              maxW - widget.padding.horizontal,
             );
             final double availH = math.max(
               0.0,
-              constraints.maxHeight - widget.padding.vertical - bottomInset,
+              maxH - widget.padding.vertical - bottomInset,
             );
             final int cols = math.max(1, (availW / _cellWidth).floor());
             final int rows = math.max(1, (availH / _cellHeight).floor());
 
-            if (cols != widget.controller.cols ||
-                rows != widget.controller.rows) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                widget.controller.resize(cols, rows);
-                widget.onResize?.call(cols, rows);
-              });
+            if ((cols != widget.controller.cols ||
+                    rows != widget.controller.rows) &&
+                (cols != _pendingResizeCols || rows != _pendingResizeRows)) {
+              final bool shouldSchedule =
+                  _pendingResizeCols == null && _pendingResizeRows == null;
+              _pendingResizeCols = cols;
+              _pendingResizeRows = rows;
+              if (shouldSchedule) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final targetCols = _pendingResizeCols;
+                  final targetRows = _pendingResizeRows;
+                  _pendingResizeCols = null;
+                  _pendingResizeRows = null;
+                  if (!mounted || targetCols == null || targetRows == null) {
+                    return;
+                  }
+                  if (targetCols == widget.controller.cols &&
+                      targetRows == widget.controller.rows) {
+                    return;
+                  }
+                  widget.controller.resize(targetCols, targetRows);
+                  widget.onResize?.call(targetCols, targetRows);
+                });
+              }
             }
 
             final double contentHeight = math.max(
-              constraints.maxHeight,
+              maxH,
               widget.padding.vertical +
                   widget.controller.totalLines * _cellHeight +
                   bottomInset,
@@ -1100,7 +1181,7 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                   child: SingleChildScrollView(
                     controller: _scrollController,
                     child: SizedBox(
-                      width: constraints.maxWidth,
+                      width: maxW,
                       height: contentHeight,
                       child: Stack(
                         children: [
@@ -1108,17 +1189,13 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
                             child: RepaintBoundary(
                               child: CustomPaint(
                                 painter: _AdwTerminalPainter(
-                                  repaint: Listenable.merge([
-                                    widget.controller,
-                                    _cursorBlinkNotifier,
-                                    _scrollController,
-                                  ]),
+                                  repaint: _painterRepaint,
                                   controller: widget.controller,
                                   baseStyle: baseStyle,
                                   cellWidth: _cellWidth,
                                   cellHeight: _cellHeight,
                                   padding: widget.padding,
-                                  viewportHeight: constraints.maxHeight,
+                                  viewportHeight: maxH,
                                   getScrollOffset: () =>
                                       _scrollController.hasClients
                                           ? _scrollController.offset
@@ -1172,16 +1249,34 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
     final s = widget.controller.selectionStart;
     final e = widget.controller.selectionEnd;
     if (s == null || e == null || s == e) return const <Widget>[];
-    final start = s <= e ? s : e;
-    final end = s <= e ? e : s;
+    final normStart = s <= e ? s : e;
+    final normEnd = s <= e ? e : s;
+    final AdwTerminalPosition startPos;
+    final AdwTerminalPosition endPos;
+    if (_draggingHandleIsStart == true &&
+        _draggingHandleCurrentPos != null &&
+        _draggingHandleFixedAnchor != null) {
+      startPos = _draggingHandleCurrentPos!;
+      endPos = _draggingHandleFixedAnchor!;
+    } else if (_draggingHandleIsStart == false &&
+        _draggingHandleCurrentPos != null &&
+        _draggingHandleFixedAnchor != null) {
+      startPos = _draggingHandleFixedAnchor!;
+      endPos = _draggingHandleCurrentPos!;
+    } else {
+      startPos = normStart;
+      endPos = normEnd;
+    }
+
     final controls = AdwTextSelectionControls.forPlatform(context);
     final handleSize = controls.getHandleSize(_cellHeight);
 
     Widget buildHandle({
       required AdwTerminalPosition pos,
+      required AdwTerminalPosition otherPos,
       required bool isStart,
     }) {
-      final type = isStart
+      final type = pos <= otherPos
           ? TextSelectionHandleType.left
           : TextSelectionHandleType.right;
       final anchor = controls.getHandleAnchor(type, _cellHeight);
@@ -1189,6 +1284,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       final double y =
           widget.padding.top + (pos.row + 1) * _cellHeight - anchor.dy;
       return Positioned(
+        key: ValueKey<String>(
+          isStart ? 'adw_terminal_handle_start' : 'adw_terminal_handle_end',
+        ),
         left: x,
         top: y,
         width: handleSize.width,
@@ -1196,34 +1294,55 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanStart: (details) {
+            final curS = widget.controller.selectionStart;
+            final curE = widget.controller.selectionEnd;
+            if (curS == null || curE == null || curS == curE) return;
+            final curStart = curS <= curE ? curS : curE;
+            final curEnd = curS <= curE ? curE : curS;
+            _draggingHandleIsStart = isStart;
+            _draggingHandleFixedAnchor = isStart ? curEnd : curStart;
+            _draggingHandleCurrentPos = isStart ? curStart : curEnd;
             _touchToolbarController.remove();
-            _showMagnifierAt(details.globalPosition, pos);
+            _showMagnifierAt(
+                details.globalPosition, _draggingHandleCurrentPos!);
           },
           onPanUpdate: (details) {
+            final fixedAnchor = _draggingHandleFixedAnchor;
             final box = context.findRenderObject() as RenderBox?;
-            if (box == null) return;
+            if (box == null || fixedAnchor == null) return;
             final local = box.globalToLocal(details.globalPosition);
             final next = _hitTestCell(local);
+            _draggingHandleCurrentPos = next;
             if (isStart) {
-              widget.controller.setSelection(next, end);
+              widget.controller.setSelection(next, fixedAnchor);
             } else {
-              widget.controller.setSelection(start, next);
+              widget.controller.setSelection(fixedAnchor, next);
             }
             _showMagnifierAt(details.globalPosition, next);
           },
           onPanEnd: (_) {
+            _draggingHandleIsStart = null;
+            _draggingHandleFixedAnchor = null;
+            _draggingHandleCurrentPos = null;
             _hideMagnifier();
+            if (mounted) setState(() {});
             _showTouchSelectionToolbar();
           },
-          onPanCancel: _hideMagnifier,
+          onPanCancel: () {
+            _draggingHandleIsStart = null;
+            _draggingHandleFixedAnchor = null;
+            _draggingHandleCurrentPos = null;
+            _hideMagnifier();
+            if (mounted) setState(() {});
+          },
           child: controls.buildHandle(context, type, _cellHeight),
         ),
       );
     }
 
     return [
-      buildHandle(pos: start, isStart: true),
-      buildHandle(pos: end, isStart: false),
+      buildHandle(pos: startPos, otherPos: endPos, isStart: true),
+      buildHandle(pos: endPos, otherPos: startPos, isStart: false),
     ];
   }
 
@@ -1234,6 +1353,9 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
 
   @override
   AutofillScope? get currentAutofillScope => null;
+
+  String _normalizeTerminalText(String input) =>
+      input.replaceAll('\r\n', '\r').replaceAll('\n', '\r');
 
   @override
   void updateEditingValue(TextEditingValue value) {
@@ -1246,8 +1368,26 @@ class _AdwTerminalViewState extends State<AdwTerminalView>
       }
       return;
     }
+
+    if (_isTouchPlatform) {
+      final previous = _textEditingValue;
+      if (value.text.isEmpty) {
+        _sendInput('\x7f');
+      } else if (value.text != _touchImeSentinel) {
+        final committed = value.text.replaceAll(_touchImeSentinel, '');
+        if (committed.isNotEmpty) {
+          _sendInput(_normalizeTerminalText(committed));
+        } else if (value.text.length < previous.text.length) {
+          _sendInput('\x7f');
+        }
+      }
+      _textEditingValue = _initialTextEditingValue;
+      _textInputConnection?.setEditingState(_textEditingValue);
+      return;
+    }
+
     if (value.text.isNotEmpty) {
-      _sendInput(value.text);
+      _sendInput(_normalizeTerminalText(value.text));
       _textEditingValue = TextEditingValue.empty;
       _textInputConnection?.setEditingState(_textEditingValue);
     } else if (_textEditingValue != TextEditingValue.empty) {

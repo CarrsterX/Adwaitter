@@ -109,49 +109,165 @@ class AdwSourceEditingController extends TextEditingController {
   }) {
     final baseStyle = style ?? DefaultTextStyle.of(context).style;
     final theme = AdwTheme.of(context);
+    final bool hasComposing = withComposing &&
+        value.composing.isValid &&
+        !value.composing.isCollapsed;
 
-    if (_searchMatches.isEmpty) {
-      if (syntaxHighlighter != null &&
-          (!value.composing.isValid || !withComposing)) {
+    if (_searchMatches.isEmpty && !hasComposing) {
+      if (syntaxHighlighter != null) {
         return syntaxHighlighter!(context, text, baseStyle);
       }
       return super.buildTextSpan(
         context: context,
         style: baseStyle,
-        withComposing: withComposing,
+        withComposing: false,
       );
     }
 
-    final matchColor = theme.colors.searchMatchHighlightColor;
-    final activeColor = theme.colors.accentColor.withValues(alpha: 0.42);
-    final children = <InlineSpan>[];
-    int cursor = 0;
+    final TextSpan rootSpan = syntaxHighlighter != null
+        ? syntaxHighlighter!(context, text, baseStyle)
+        : TextSpan(style: baseStyle, text: text);
 
-    for (int i = 0; i < _searchMatches.length; i++) {
-      final m = _searchMatches[i];
-      final start = m.start.clamp(0, text.length);
-      final end = m.end.clamp(start, text.length);
-      if (start < cursor || start == end) continue;
-      if (start > cursor) {
-        children.add(TextSpan(text: text.substring(cursor, start)));
-      }
-      children.add(
-        TextSpan(
-          text: text.substring(start, end),
-          style: baseStyle.copyWith(
+    final overlays = <_SourceSpanOverlay>[];
+    if (_searchMatches.isNotEmpty) {
+      final matchColor = theme.colors.searchMatchHighlightColor;
+      final activeColor = theme.colors.accentColor.withValues(alpha: 0.42);
+      int cursor = 0;
+      for (int i = 0; i < _searchMatches.length; i++) {
+        final m = _searchMatches[i];
+        final start = m.start.clamp(0, text.length);
+        final end = m.end.clamp(start, text.length);
+        if (start < cursor || start == end) continue;
+        overlays.add(
+          _SourceSpanOverlay(
+            start: start,
+            end: end,
             backgroundColor: i == _activeMatchIndex ? activeColor : matchColor,
           ),
-        ),
-      );
-      cursor = end;
+        );
+        cursor = end;
+      }
+    }
+    if (hasComposing) {
+      final compStart = value.composing.start.clamp(0, text.length);
+      final compEnd = value.composing.end.clamp(compStart, text.length);
+      if (compEnd > compStart) {
+        overlays.add(
+          _SourceSpanOverlay(
+            start: compStart,
+            end: compEnd,
+            underline: true,
+          ),
+        );
+      }
     }
 
-    if (cursor < text.length) {
-      children.add(TextSpan(text: text.substring(cursor)));
+    if (overlays.isEmpty) {
+      return rootSpan;
     }
 
-    return TextSpan(style: baseStyle, children: children);
+    final leaves = <_SourceSpanLeaf>[];
+    void collect(InlineSpan span, TextStyle? inherited) {
+      if (span is TextSpan) {
+        final effectiveStyle =
+            inherited == null ? span.style : inherited.merge(span.style);
+        if (span.text != null && span.text!.isNotEmpty) {
+          leaves.add(
+            _SourceSpanLeaf(
+              text: span.text!,
+              style: effectiveStyle,
+              recognizer: span.recognizer,
+            ),
+          );
+        }
+        final spanChildren = span.children;
+        if (spanChildren != null) {
+          for (final child in spanChildren) {
+            collect(child, effectiveStyle);
+          }
+        }
+      }
+    }
+
+    collect(rootSpan, null);
+    if (leaves.isEmpty) {
+      return rootSpan;
+    }
+
+    final children = <InlineSpan>[];
+    int offset = 0;
+    for (final leaf in leaves) {
+      final leafStart = offset;
+      final leafEnd = offset + leaf.text.length;
+      offset = leafEnd;
+
+      final cuts = <int>{leafStart, leafEnd};
+      for (final ov in overlays) {
+        if (ov.end <= leafStart || ov.start >= leafEnd) continue;
+        if (ov.start > leafStart) cuts.add(ov.start);
+        if (ov.end < leafEnd) cuts.add(ov.end);
+      }
+      final sortedCuts = cuts.toList()..sort();
+
+      for (int i = 0; i < sortedCuts.length - 1; i++) {
+        final segStart = sortedCuts[i];
+        final segEnd = sortedCuts[i + 1];
+        if (segEnd <= segStart) continue;
+        final segText =
+            leaf.text.substring(segStart - leafStart, segEnd - leafStart);
+        Color? bg;
+        bool underline = false;
+        for (final ov in overlays) {
+          if (segStart >= ov.start && segEnd <= ov.end) {
+            if (ov.backgroundColor != null) bg = ov.backgroundColor;
+            if (ov.underline) underline = true;
+          }
+        }
+        TextStyle? segStyle = leaf.style;
+        if (bg != null || underline) {
+          segStyle = (segStyle ?? baseStyle).copyWith(
+            backgroundColor: bg,
+            decoration: underline ? TextDecoration.underline : null,
+          );
+        }
+        children.add(
+          TextSpan(
+            text: segText,
+            style: segStyle,
+            recognizer: leaf.recognizer,
+          ),
+        );
+      }
+    }
+
+    return TextSpan(style: rootSpan.style ?? baseStyle, children: children);
   }
+}
+
+class _SourceSpanOverlay {
+  final int start;
+  final int end;
+  final Color? backgroundColor;
+  final bool underline;
+
+  const _SourceSpanOverlay({
+    required this.start,
+    required this.end,
+    this.backgroundColor,
+    this.underline = false,
+  });
+}
+
+class _SourceSpanLeaf {
+  final String text;
+  final TextStyle? style;
+  final dynamic recognizer;
+
+  const _SourceSpanLeaf({
+    required this.text,
+    required this.style,
+    required this.recognizer,
+  });
 }
 
 /// Pure-Dart Libadwaita multiline source/text editor (`GtkSourceView` equivalent).
@@ -301,6 +417,10 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     if (event.logicalKey != LogicalKeyboardKey.tab) {
       return KeyEventResult.ignored;
     }
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
 
     final value = _controller.value;
     // Let active IME composition (IBus/Fcitx/CJK) handle Tab for candidate selection.
@@ -310,12 +430,13 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     final selection = value.selection;
     if (!selection.isValid) return KeyEventResult.ignored;
 
-    final isShift = HardwareKeyboard.instance.isShiftPressed;
+    final isShift = hw.isShiftPressed;
     final text = value.text;
 
     if (isShift) {
-      final lineStart =
-          text.lastIndexOf('\n', math.max(0, selection.start - 1)) + 1;
+      final lineStart = selection.start <= 0
+          ? 0
+          : text.lastIndexOf('\n', selection.start - 1) + 1;
       int removeCount = 0;
       if (lineStart < text.length && text[lineStart] == '\t') {
         removeCount = 1;
@@ -365,11 +486,14 @@ class _AdwSourceViewState extends State<AdwSourceView> {
       color: theme.colors.windowForeground,
     );
 
-    final lineCount = math.max(1, _controller.text.split('\n').length);
+    final lines = _controller.text.split('\n');
+    final lineCount = math.max(1, lines.length);
     final lineDigits = lineCount.toString().length;
     final gutterWidth =
         math.max(36.0, lineDigits * (widget.fontSize * 0.65) + 20.0);
-    final resolvedPadding = widget.padding.resolve(Directionality.of(context));
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final resolvedPadding = widget.padding.resolve(textDirection);
 
     final editorCore = Stack(
       children: [
@@ -407,6 +531,8 @@ class _AdwSourceViewState extends State<AdwSourceView> {
     );
 
     return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
       onKeyEvent: _handleKeyEvent,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -421,14 +547,21 @@ class _AdwSourceViewState extends State<AdwSourceView> {
           color: theme.colors.viewBackground,
           child: LayoutBuilder(
             builder: (context, viewportConstraints) {
+              final double maxViewportWidth =
+                  viewportConstraints.maxWidth.isFinite
+                      ? viewportConstraints.maxWidth
+                      : 600.0;
+              final double minViewportHeight =
+                  viewportConstraints.maxHeight.isFinite
+                      ? viewportConstraints.maxHeight
+                      : 0.0;
               final availableEditorWidth = math.max(
                 100.0,
-                viewportConstraints.maxWidth -
-                    (widget.showLineNumbers ? gutterWidth : 0.0),
+                maxViewportWidth - (widget.showLineNumbers ? gutterWidth : 0.0),
               );
               double contentWidth = availableEditorWidth;
+              List<double>? wrappedLineHeights;
               if (!widget.wordWrap) {
-                final lines = _controller.text.split('\n');
                 String longest = '';
                 for (final line in lines) {
                   if (line.length > longest.length) {
@@ -437,15 +570,44 @@ class _AdwSourceViewState extends State<AdwSourceView> {
                 }
                 final tp = TextPainter(
                   text: TextSpan(text: longest, style: baseStyle),
-                  textDirection: Directionality.of(context),
+                  textDirection: textDirection,
+                  textScaler: textScaler,
                   maxLines: 1,
-                )..layout();
-                final measuredWidth = tp.width;
-                tp.dispose();
+                );
+                late final double measuredWidth;
+                try {
+                  tp.layout();
+                  measuredWidth = tp.width;
+                } finally {
+                  tp.dispose();
+                }
                 contentWidth = math.max(
                   availableEditorWidth,
                   measuredWidth + resolvedPadding.horizontal + 96.0,
                 );
+              } else if (widget.showLineNumbers) {
+                // EditableText reserves cursorWidth + caretGap (~3px) from its layout width.
+                final double wrapWidth = math.max(
+                  1.0,
+                  availableEditorWidth - resolvedPadding.horizontal - 3.0,
+                );
+                final tp = TextPainter(
+                  textDirection: textDirection,
+                  textScaler: textScaler,
+                );
+                try {
+                  wrappedLineHeights = List<double>.generate(lineCount, (i) {
+                    final lineText = i < lines.length ? lines[i] : '';
+                    tp.text = TextSpan(
+                      text: lineText.isEmpty ? ' ' : lineText,
+                      style: baseStyle,
+                    );
+                    tp.layout(maxWidth: wrapWidth);
+                    return tp.height;
+                  });
+                } finally {
+                  tp.dispose();
+                }
               }
 
               final editorArea = widget.wordWrap
@@ -465,7 +627,7 @@ class _AdwSourceViewState extends State<AdwSourceView> {
                   controller: _scrollController,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: viewportConstraints.maxHeight,
+                      minHeight: minViewportHeight,
                     ),
                     child: IntrinsicHeight(
                       child: Row(
@@ -498,7 +660,7 @@ class _AdwSourceViewState extends State<AdwSourceView> {
                                   final isCurrent =
                                       widget.highlightCurrentLine &&
                                           lineNumber == _cursorPosition.line;
-                                  return Text(
+                                  final label = Text(
                                     '$lineNumber',
                                     style: baseStyle.copyWith(
                                       color: isCurrent
@@ -509,6 +671,16 @@ class _AdwSourceViewState extends State<AdwSourceView> {
                                           : FontWeight.w400,
                                     ),
                                   );
+                                  if (wrappedLineHeights != null) {
+                                    return SizedBox(
+                                      height: wrappedLineHeights[index],
+                                      child: Align(
+                                        alignment: AlignmentDirectional.topEnd,
+                                        child: label,
+                                      ),
+                                    );
+                                  }
+                                  return label;
                                 }),
                               ),
                             ),

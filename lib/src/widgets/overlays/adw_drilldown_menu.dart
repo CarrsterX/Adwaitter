@@ -156,6 +156,7 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
     int depth,
   ) {
     final theme = AdwTheme.of(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return KeyedSubtree(
       key: ValueKey<String>('menu_depth_${depth}_${page.title ?? ''}'),
       child: Column(
@@ -170,7 +171,9 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
                 height: 16,
                 child: CustomPaint(
                   painter: AdwChevronPainter(
-                    direction: AdwGlyphDirection.left,
+                    direction: isRtl
+                        ? AdwGlyphDirection.right
+                        : AdwGlyphDirection.left,
                     color: theme.colors.secondaryForeground,
                   ),
                 ),
@@ -185,6 +188,8 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final dirSign = isRtl ? -1.0 : 1.0;
     final current = _stack.last;
     final currentDepth = _stack.length;
     final outgoingWidget = _outgoingWidget;
@@ -206,7 +211,7 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
             const Duration(milliseconds: 180),
           ),
           curve: Curves.easeOutCubic,
-          alignment: Alignment.topLeft,
+          alignment: AlignmentDirectional.topStart,
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: [
@@ -216,8 +221,8 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
                   final inDx = outgoingWidget == null
                       ? 0.0
                       : (_popping
-                          ? (_progress.value - 1.0)
-                          : (1.0 - _progress.value));
+                          ? (_progress.value - 1.0) * dirSign
+                          : (1.0 - _progress.value) * dirSign);
                   return FractionalTranslation(
                     translation: Offset(inDx, 0.0),
                     child: child,
@@ -235,7 +240,7 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
                       animation: _progress,
                       builder: (context, child) {
                         final t = _progress.value;
-                        final outDx = _popping ? t : -t;
+                        final outDx = (_popping ? t : -t) * dirSign;
                         return FractionalTranslation(
                           translation: Offset(outDx, 0.0),
                           child: child,

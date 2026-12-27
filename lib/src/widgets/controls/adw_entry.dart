@@ -186,6 +186,10 @@ class _AdwEntryState extends State<AdwEntry> {
               color: bgColor,
               borderRadius: widget.borderRadius ??
                   BorderRadius.circular(AdwMetrics.buttonRadius),
+            ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: widget.borderRadius ??
+                  BorderRadius.circular(AdwMetrics.buttonRadius),
               border: _focused
                   ? Border.all(
                       color: theme.colors.isHighContrast
@@ -214,7 +218,7 @@ class _AdwEntryState extends State<AdwEntry> {
                 ],
                 Expanded(
                   child: Stack(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     children: [
                       if (widget.placeholder != null &&
                           _controller.text.isEmpty)

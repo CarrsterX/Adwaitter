@@ -143,11 +143,11 @@ class AdwPreferencesDialog extends StatefulWidget {
   /// Creates an [AdwPreferencesDialog].
   const AdwPreferencesDialog({
     super.key,
-    this.title = 'Preferences',
+    this.title,
     this.contentWidth = 640.0,
     this.contentHeight = 700.0,
     this.searchEnabled = true,
-    this.searchPlaceholder = 'Search preferences',
+    this.searchPlaceholder,
     this.emptyTitle,
     this.emptyDescription,
     this.initialPageIndex = 0,
@@ -155,7 +155,8 @@ class AdwPreferencesDialog extends StatefulWidget {
   });
 
   /// Dialog title shown when only one page exists or on narrow viewports.
-  final String title;
+  /// Defaults to `AdwLocalizations.of(context).preferencesDialogTitle`.
+  final String? title;
 
   /// Preferred dialog width (defaults to `640.0`).
   final double contentWidth;
@@ -166,8 +167,9 @@ class AdwPreferencesDialog extends StatefulWidget {
   /// Whether the search button and `Ctrl+F` shortcut are enabled.
   final bool searchEnabled;
 
-  /// Placeholder text in the search entry.
-  final String searchPlaceholder;
+  /// Placeholder text in the search entry. Defaults to
+  /// `AdwLocalizations.of(context).searchPreferencesPlaceholder`.
+  final String? searchPlaceholder;
 
   /// Title shown when search yields no matching rows.
   final String? emptyTitle;
@@ -218,8 +220,10 @@ class _AdwPreferencesDialogState extends State<AdwPreferencesDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveTitle =
+        widget.title ?? AdwLocalizations.of(context).preferencesDialogTitle;
     return AdwDialog(
-      title: widget.title,
+      title: effectiveTitle,
       contentWidth: widget.contentWidth,
       contentHeight: widget.contentHeight,
       child: AdwToastOverlay(
@@ -233,7 +237,7 @@ class _AdwPreferencesDialogState extends State<AdwPreferencesDialog> {
             child: AdwNavigationView(
               controller: _navController,
               initialPage: AdwNavigationPage(
-                title: widget.title,
+                title: effectiveTitle,
                 canPop: false,
                 child: _PreferencesMainPage(
                   key: _mainPageKey,
@@ -280,6 +284,16 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
   }
 
   @override
+  void didUpdateWidget(covariant _PreferencesMainPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_dialog.pages.isEmpty) {
+      _currentIndex = 0;
+    } else if (_currentIndex >= _dialog.pages.length) {
+      _currentIndex = _dialog.pages.length - 1;
+    }
+  }
+
+  @override
   void dispose() {
     _searchController
       ..removeListener(_onSearchChanged)
@@ -304,6 +318,10 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
       }
       return;
     }
+    if (!next) {
+      _searchFocusNode.unfocus();
+      _searchController.clear();
+    }
     setState(() {
       _isSearching = next;
       if (next) {
@@ -313,8 +331,6 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
           }
         });
       } else {
-        _searchFocusNode.unfocus();
-        _searchController.clear();
         _query = '';
       }
     });
@@ -504,9 +520,14 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final hasMultiplePages = _dialog.pages.length > 1;
-            final showHeaderSwitcher = hasMultiplePages && !_isSearching;
+            final isNarrow = constraints.maxWidth < 460.0;
+            final showHeaderSwitcher =
+                hasMultiplePages && !_isSearching && !isNarrow;
+            final showBottomSwitcher =
+                hasMultiplePages && !_isSearching && isNarrow;
 
             Widget titleWidget;
+            final l10n = AdwLocalizations.of(context);
             if (_isSearching) {
               titleWidget = AdwClamp(
                 maximumSize: 400,
@@ -514,7 +535,8 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                 child: AdwSearchEntry(
                   controller: _searchController,
                   focusNode: _searchFocusNode,
-                  placeholder: _dialog.searchPlaceholder,
+                  placeholder: _dialog.searchPlaceholder ??
+                      l10n.searchPreferencesPlaceholder,
                   useCircleClearIcon: true,
                 ),
               );
@@ -529,7 +551,9 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                 ),
               );
             } else {
-              titleWidget = AdwWindowTitle(title: _dialog.title);
+              titleWidget = AdwWindowTitle(
+                title: _dialog.title ?? l10n.preferencesDialogTitle,
+              );
             }
 
             Widget body;
@@ -576,14 +600,16 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
             } else if (_dialog.pages.isEmpty) {
               body = const SizedBox.shrink();
             } else {
+              final safeIndex =
+                  _currentIndex.clamp(0, _dialog.pages.length - 1);
               body = IndexedStack(
-                index: _currentIndex,
+                index: safeIndex,
                 children: [
                   for (int i = 0; i < _dialog.pages.length; i++)
                     TickerMode(
-                      enabled: i == _currentIndex,
+                      enabled: i == safeIndex,
                       child: ExcludeFocus(
-                        excluding: i != _currentIndex,
+                        excluding: i != safeIndex,
                         child: AdwPreferencesPage(
                           description: _dialog.pages[i].description,
                           banner: _dialog.pages[i].banner,
@@ -599,6 +625,7 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
             }
 
             return AdwToolbarView(
+              bottomSafeArea: false,
               topBar: AdwHeaderBar(
                 isFlat: true,
                 showBackButton: false,
@@ -627,6 +654,15 @@ class _PreferencesMainPageState extends State<_PreferencesMainPage> {
                   ),
                 ),
               ),
+              bottomBar: showBottomSwitcher
+                  ? AdwViewSwitcherBar(
+                      items: switcherItems,
+                      currentIndex: _currentIndex,
+                      onIndexChanged: setPageIndex,
+                      reveal: true,
+                      isFlat: false,
+                    )
+                  : null,
               content: AnimatedSwitcher(
                 duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
                 child: KeyedSubtree(
@@ -660,11 +696,11 @@ class _SearchMatch {
 Future<T?> showAdwPreferencesDialog<T>({
   required BuildContext context,
   required List<AdwPreferencesDialogPage> pages,
-  String title = 'Preferences',
+  String? title,
   double contentWidth = 640.0,
   double contentHeight = 700.0,
   bool searchEnabled = true,
-  String searchPlaceholder = 'Search preferences',
+  String? searchPlaceholder,
   int initialPageIndex = 0,
 }) {
   return showAdwDialog<T>(

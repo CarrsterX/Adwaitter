@@ -7,17 +7,17 @@ void main() {
       'AdwBottomSheet opens on bottomBar tap and closes via header close button',
       (tester) async {
     await tester.pumpWidget(
-      AdwApplication(
+      const AdwApplication(
         home: SizedBox(
           width: 600,
           height: 600,
           child: AdwBottomSheet(
-            content: const Center(child: Text('Main Content')),
-            sheet: const AdwToolbarView(
+            content: Center(child: Text('Main Content')),
+            sheet: AdwToolbarView(
               topBar: AdwHeaderBar(isFlat: true, title: Text('Hidden Title')),
               content: Center(child: Text('Sheet Body')),
             ),
-            bottomBar: const SizedBox(
+            bottomBar: SizedBox(
               height: 46,
               child: Center(child: Text('Pull Up Here')),
             ),

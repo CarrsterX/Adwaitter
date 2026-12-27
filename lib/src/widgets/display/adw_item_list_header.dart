@@ -47,7 +47,7 @@ class _AdwListColumnHeader<T> extends StatelessWidget {
           Expanded(
             child: _HeaderCell(
               label: nameLabel,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               isSorted: sortColumnIndex == 0,
               ascending: sortAscending,
               onTap: onSortChanged != null ? () => _toggleSort(0) : null,
@@ -74,7 +74,7 @@ class _AdwListColumnHeader<T> extends StatelessWidget {
 
 class _HeaderCell extends StatefulWidget {
   final String label;
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
   final bool isSorted;
   final bool ascending;
   final VoidCallback? onTap;
@@ -123,12 +123,14 @@ class _HeaderCellState extends State<_HeaderCell> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.typography.captionHeading.copyWith(
-                  color: color,
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.captionHeading.copyWith(
+                    color: color,
+                  ),
                 ),
               ),
               if (widget.isSorted) ...[
