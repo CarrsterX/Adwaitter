@@ -2581,6 +2581,506 @@ void main() {
 
       expect(selected, {'A'});
     });
+
+    testWidgets(
+        'AdwTabOverview updates card aspect ratio and respects horizontal SafeArea on rotation',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+              title: 'Tab A', child: const ColoredBox(color: AdwColors.blue3)),
+          AdwTabPage(
+              title: 'Tab B', child: const ColoredBox(color: AdwColors.green3)),
+          AdwTabPage(
+              title: 'Tab C',
+              child: const ColoredBox(color: AdwColors.orange3)),
+          AdwTabPage(
+              title: 'Tab D',
+              child: const ColoredBox(color: AdwColors.purple3)),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      Widget buildFor(Size size, EdgeInsets padding) => MediaQuery(
+            data: MediaQueryData(size: size, padding: padding),
+            child: AdwApplication(
+              title: 'Test',
+              home: AdwWindow(
+                child: AdwTabOverview(
+                  controller: controller,
+                  open: true,
+                  onOpenChanged: (_) {},
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 48),
+                      Expanded(child: AdwTabView(controller: controller)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      // Start in portrait.
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(buildFor(const Size(400, 800), EdgeInsets.zero));
+      await tester.pumpAndSettle();
+
+      final portraitRawCard = tester.getSize(
+        find.byWidgetPredicate(
+          (w) =>
+              w is AnimatedPositioned &&
+              w.key == ObjectKey(controller.pages[1]),
+        ),
+      );
+      expect(portraitRawCard.height, greaterThan(portraitRawCard.width));
+
+      // Rotate to landscape with horizontal safe-area insets while overview stays open.
+      tester.view.physicalSize = const Size(860, 400);
+      await tester.pumpWidget(
+        buildFor(
+          const Size(860, 400),
+          const EdgeInsets.symmetric(horizontal: 48),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final landscapeCardRect = tester.getRect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is AnimatedPositioned &&
+              w.key == ObjectKey(controller.pages[1]),
+        ),
+      );
+      expect(landscapeCardRect.width, greaterThan(landscapeCardRect.height));
+      expect(
+        tester
+            .getRect(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is AnimatedPositioned &&
+                    w.key == ObjectKey(controller.pages[0]),
+              ),
+            )
+            .left,
+        greaterThanOrEqualTo(48.0),
+      );
+      expect(find.text('Tab B'), findsOneWidget);
+      final titleRect = tester.getRect(find.text('Tab B'));
+      expect(titleRect.bottom, lessThan(400.0));
+    });
+
+    testWidgets(
+        'AdwTabOverview re-renders inactive tabs live across orientation changes without stale snapshots',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Active',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.green3),
+            ),
+          ),
+          AdwTabPage(
+            title: 'LandscapeTab',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.blue3),
+            ),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      // Capture live tab in landscape, then open overview in portrait.
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      bool open = false;
+      await tester.pumpWidget(
+        _wrapWithApp(
+          size: const Size(800, 360),
+          StatefulBuilder(
+            builder: (context, setState) => AdwTabOverview(
+              controller: controller,
+              open: open,
+              onOpenChanged: (v) => setState(() => open = v),
+              child: Column(
+                children: [
+                  Expanded(child: AdwTabView(controller: controller)),
+                  AdwButton(
+                    onPressed: () => setState(() => open = true),
+                    child: const Text('Open'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Capture tab 0 in landscape, switch to tab 1, then rotate to portrait and open.
+      final captured = controller.capturePageThumbnail(
+        controller.pages[0],
+        notify: false,
+      );
+      expect(captured, isTrue);
+      expect(
+        controller.pages[0].thumbnailSnapshot!.width,
+        greaterThan(controller.pages[0].thumbnailSnapshot!.height),
+      );
+      controller.selectIndex(1);
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(400, 800);
+      await tester.pumpWidget(
+        _wrapWithApp(
+          size: const Size(400, 800),
+          StatefulBuilder(
+            builder: (context, setState) => AdwTabOverview(
+              controller: controller,
+              open: open,
+              onOpenChanged: (v) => setState(() => open = v),
+              child: Column(
+                children: [
+                  Expanded(child: AdwTabView(controller: controller)),
+                  AdwButton(
+                    onPressed: () => setState(() => open = true),
+                    child: const Text('Open'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      // Both tabs must now have fresh portrait snapshots (height > width)
+      // rendered cleanly with BoxFit.cover — zero frozen landscape images.
+      for (final page in controller.pages) {
+        expect(page.thumbnailSnapshot, isNotNull);
+        expect(
+          page.thumbnailSnapshot!.height,
+          greaterThan(page.thumbnailSnapshot!.width),
+        );
+      }
+      final rawImages =
+          tester.widgetList<RawImage>(find.byType(RawImage)).toList();
+      expect(rawImages, isNotEmpty);
+      for (final raw in rawImages) {
+        expect(raw.fit, equals(BoxFit.cover));
+      }
+
+      // Now rotate BACK to landscape while the overview stays open.
+      tester.view.physicalSize = const Size(860, 400);
+      await tester.pumpWidget(
+        _wrapWithApp(
+          size: const Size(860, 400),
+          StatefulBuilder(
+            builder: (context, setState) => AdwTabOverview(
+              controller: controller,
+              open: open,
+              onOpenChanged: (v) => setState(() => open = v),
+              child: Column(
+                children: [
+                  Expanded(child: AdwTabView(controller: controller)),
+                  AdwButton(
+                    onPressed: () => setState(() => open = true),
+                    child: const Text('Open'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Every tab re-rendered live in landscape (width > height) behind the
+      // opaque overview without closing it.
+      for (final page in controller.pages) {
+        expect(page.thumbnailSnapshot, isNotNull);
+        expect(
+          page.thumbnailSnapshot!.width,
+          greaterThan(page.thumbnailSnapshot!.height),
+        );
+      }
+      final landscapeImages =
+          tester.widgetList<RawImage>(find.byType(RawImage)).toList();
+      expect(landscapeImages, isNotEmpty);
+      for (final raw in landscapeImages) {
+        expect(raw.fit, equals(BoxFit.cover));
+      }
+    });
+
+    testWidgets(
+        'AdwTabViewController.capturePageThumbnail skips inactive resized tab without repaint',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Tab 1',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.blue3),
+            ),
+          ),
+          AdwTabPage(
+            title: 'Tab 2',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.red3),
+            ),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      tester.view.physicalSize = const Size(400, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          size: const Size(400, 700),
+          AdwTabView(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Tab 2 (captures Tab 1 at 400x700), then resize to landscape.
+      controller.selectIndex(1);
+      await tester.pumpAndSettle();
+      expect(controller.pages[0].thumbnailSnapshot, isNotNull);
+
+      tester.view.physicalSize = const Size(800, 360);
+      await tester.pumpWidget(
+        _wrapWithApp(
+          size: const Size(800, 360),
+          AdwTabView(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tab 1 was resized inside IndexedStack without being repainted.
+      expect(controller.capturePageThumbnail(controller.pages[0]), isFalse);
+      // Active Tab 2 was repainted at 800x360 and captures cleanly.
+      expect(controller.capturePageThumbnail(controller.pages[1]), isTrue);
+    });
+
+    testWidgets(
+        'AdwTabOverview measures untransformed body rect accurately after rotating while open',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Tab 1',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.blue3),
+            ),
+          ),
+          AdwTabPage(
+            title: 'Tab 2',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.green3),
+            ),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      Widget buildApp(Size size, bool open, ValueChanged<bool> onChanged) =>
+          MediaQuery(
+            data: MediaQueryData(size: size),
+            child: AdwApplication(
+              title: 'Test',
+              home: AdwWindow(
+                child: AdwTabOverview(
+                  controller: controller,
+                  open: open,
+                  onOpenChanged: onChanged,
+                  thumbnailBuilder: (_, page) => ColoredBox(
+                      color: AdwColors.blue3, child: Text(page.title)),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 50),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (size.width > 600) const SizedBox(width: 200),
+                            Expanded(child: AdwTabView(controller: controller)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      bool open = true;
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        buildApp(const Size(400, 800), open, (v) => open = v),
+      );
+      await tester.pumpAndSettle();
+
+      // Rotate to landscape (sidebar appears: body left=200, top=50, w=660, h=350).
+      tester.view.physicalSize = const Size(860, 400);
+      await tester.pumpWidget(
+        buildApp(const Size(860, 400), open, (v) => open = v),
+      );
+      await tester.pumpAndSettle();
+
+      // Close overview and inspect Transform mid-transition.
+      await tester.pumpWidget(
+        buildApp(const Size(860, 400), false, (v) => open = v),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final transforms = tester
+          .widgetList<Transform>(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+              matching: find.byType(Transform),
+            ),
+          )
+          .toList();
+      expect(transforms, isNotEmpty);
+      final matrix = transforms.first.transform;
+      final sx = matrix.storage[0];
+      final sy = matrix.storage[5];
+      final tx = matrix.storage[12];
+      final ty = matrix.storage[13];
+      // Translated clip origin (-tx/sx, -ty/sy) must stay strictly within the
+      // true untransformed body bounds [0..200] x [0..50], never shifted by
+      // the thumbnail card's global topLeft.
+      final clipLeft = sx > 0 ? -tx / sx : 0.0;
+      final clipTop = sy > 0 ? -ty / sy : 0.0;
+      expect(clipLeft, inInclusiveRange(-0.5, 200.5));
+      expect(clipTop, inInclusiveRange(-0.5, 50.5));
+
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(
+          find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+        ),
+        equals(const Rect.fromLTWH(0, 0, 860, 400)),
+      );
+    });
+
+    testWidgets(
+        'AdwTabOverview waits for fresh body rect after portrait MediaQuery padding changes before closing',
+        (tester) async {
+      final controller = AdwTabViewController(
+        initialPages: [
+          AdwTabPage(
+            title: 'Tab 1',
+            child: const SizedBox.expand(
+              child: ColoredBox(color: AdwColors.blue3),
+            ),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      Widget buildApp(EdgeInsets padding, bool open) => MediaQuery(
+            data: MediaQueryData(size: const Size(400, 800), padding: padding),
+            child: AdwApplication(
+              title: 'Test',
+              home: AdwWindow(
+                child: AdwTabOverview(
+                  controller: controller,
+                  open: open,
+                  onOpenChanged: (_) {},
+                  thumbnailBuilder: (_, page) => ColoredBox(
+                    color: AdwColors.blue3,
+                    child: Text(page.title),
+                  ),
+                  child: Column(
+                    children: [
+                      SizedBox(height: 48 + padding.top),
+                      Expanded(child: AdwTabView(controller: controller)),
+                      SizedBox(height: 56 + padding.bottom),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(buildApp(EdgeInsets.zero, true));
+      await tester.pumpAndSettle();
+
+      // Simulate portrait safe-area insets arriving right as the user closes.
+      await tester.pumpWidget(
+        buildApp(const EdgeInsets.only(top: 40, bottom: 24), false),
+      );
+      // On the immediate frame, child pre-paints behind the opaque overview
+      // (paintChildOnTop == false) so header/bottom bar never flash with stale
+      // zero-inset bodyRect bounds.
+      final stackFinder = find.descendant(
+        of: find.byType(AdwTabOverview),
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_AdwTabOverviewStack',
+        ),
+      );
+      expect((tester.renderObject(stackFinder) as dynamic).paintChildOnTop,
+          isFalse);
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      final transforms = tester
+          .widgetList<Transform>(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+              matching: find.byType(Transform),
+            ),
+          )
+          .toList();
+      expect(transforms, isNotEmpty);
+      final m = transforms.first.transform;
+      final clipTop = m.storage[5] > 0 ? -m.storage[13] / m.storage[5] : 0.0;
+      // Must crop out the full 48 + 40 = 88px portrait header bar immediately.
+      expect(clipTop, greaterThan(60.0));
+
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(
+          find.byKey(const ValueKey<String>('adw_tab_overview_child')),
+        ),
+        equals(const Rect.fromLTWH(0, 40, 400, 760)),
+      );
+    });
   });
 }
 

@@ -140,7 +140,15 @@ class AdwItemViewController {
       ValueNotifier<Object?>(null);
 
   /// Current vertical scroll offset tracked by this controller.
-  double get scrollOffset => _scrollOffset;
+  double get scrollOffset {
+    final state = _state;
+    final ctrl =
+        state?.widget.scrollController ?? state?._internalScrollController;
+    if (ctrl != null && ctrl.hasClients) {
+      return ctrl.offset;
+    }
+    return _scrollOffset;
+  }
 
   /// Key of the item currently highlighted as a drag-and-drop target.
   Object? get dropTargetKey => _dropTargetKeyNotifier.value;

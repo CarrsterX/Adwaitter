@@ -20,7 +20,7 @@ class _AdwTabThumbnailCard extends StatefulWidget {
     required this.page,
     this.virtualWidth = 680.0,
     this.virtualHeight = 462.0,
-    this.previewFit = BoxFit.fill,
+    this.previewFit = BoxFit.cover,
     required this.isSelected,
     this.showIcon = true,
     this.thumbnailBuilder,
@@ -70,10 +70,10 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
   Widget _buildPreviewBody(BuildContext context, AdwThemeData theme) {
     final pageBuilder = widget.page.thumbnailBuilder;
     if (pageBuilder != null) {
-      return FittedBox(
-        fit: widget.previewFit,
-        alignment: Alignment.topLeft,
-        child: RepaintBoundary(
+      return RepaintBoundary(
+        child: FittedBox(
+          fit: widget.previewFit,
+          alignment: Alignment.topLeft,
           child: SizedBox(
             width: widget.virtualWidth,
             height: widget.virtualHeight,
@@ -85,10 +85,10 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
 
     final overviewBuilder = widget.thumbnailBuilder;
     if (overviewBuilder != null) {
-      return FittedBox(
-        fit: widget.previewFit,
-        alignment: Alignment.topLeft,
-        child: RepaintBoundary(
+      return RepaintBoundary(
+        child: FittedBox(
+          fit: widget.previewFit,
+          alignment: Alignment.topLeft,
           child: SizedBox(
             width: widget.virtualWidth,
             height: widget.virtualHeight,
@@ -99,13 +99,32 @@ class _AdwTabThumbnailCardState extends State<_AdwTabThumbnailCard> {
     }
 
     if (_snapshotClone != null) {
-      return RawImage(
-        image: _snapshotClone,
-        fit: widget.previewFit,
-        alignment: Alignment.topLeft,
-        width: double.infinity,
-        height: double.infinity,
-        filterQuality: FilterQuality.medium,
+      final img = _snapshotClone!;
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final double imgAspect = img.width > 0 ? img.height / img.width : 1.0;
+          final bool hasBoxSize = constraints.maxWidth.isFinite &&
+              constraints.maxWidth > 0 &&
+              constraints.maxHeight.isFinite &&
+              constraints.maxHeight > 0;
+          final double boxAspect = hasBoxSize
+              ? constraints.maxHeight / constraints.maxWidth
+              : imgAspect;
+          final double aspectDelta = math.max(
+            imgAspect / boxAspect,
+            boxAspect / imgAspect,
+          );
+          final bool orientationMismatch = aspectDelta > 1.35;
+          return RawImage(
+            image: img,
+            fit: orientationMismatch ? BoxFit.contain : widget.previewFit,
+            alignment:
+                orientationMismatch ? Alignment.topCenter : Alignment.topLeft,
+            width: double.infinity,
+            height: double.infinity,
+            filterQuality: FilterQuality.medium,
+          );
+        },
       );
     }
 

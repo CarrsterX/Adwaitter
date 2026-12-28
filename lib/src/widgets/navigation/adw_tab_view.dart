@@ -45,6 +45,7 @@ class AdwTabPage extends ChangeNotifier {
   final Key pageKey;
   final GlobalKey _repaintBoundaryKey = GlobalKey();
   ui.Image? _thumbnailSnapshot;
+  Size? _lastPaintedSize;
 
   AdwTabPage({
     Key? key,
@@ -161,6 +162,7 @@ class AdwTabPage extends ChangeNotifier {
   void dispose() {
     _thumbnailSnapshot?.dispose();
     _thumbnailSnapshot = null;
+    _lastPaintedSize = null;
     super.dispose();
   }
 }
@@ -170,6 +172,7 @@ class AdwTabViewController extends ChangeNotifier {
   final List<AdwTabPage> _pages = <AdwTabPage>[];
   AdwTabPage? _selectedPage;
   bool _suppressPageNotifications = false;
+  bool _renderAllPagesForCapture = false;
 
   /// Optional callback invoked when the last page is closed or detached.
   final GlobalKey _viewKey = GlobalKey();
@@ -219,12 +222,83 @@ class AdwTabViewController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get _isRenderingAllPagesForCapture => _renderAllPagesForCapture;
+
+  void _setRenderAllPagesForCapture(bool value, {bool notify = true}) {
+    if (_renderAllPagesForCapture == value) return;
+    _renderAllPagesForCapture = value;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  bool _isPagePaintedAtSize(AdwTabPage page, Size targetSize) {
+    final lastPainted = page._lastPaintedSize;
+    if (lastPainted == null) return false;
+    return (lastPainted.width - targetSize.width).abs() <= 0.5 &&
+        (lastPainted.height - targetSize.height).abs() <= 0.5;
+  }
+
+  bool _hasPagesWithoutThumbnailBuilder({bool hasOverviewBuilder = false}) {
+    if (hasOverviewBuilder) return false;
+    for (final page in _pages) {
+      if (page.thumbnailBuilder == null) return true;
+    }
+    return false;
+  }
+
+  /// Captures freshly painted live snapshots for every page that does not
+  /// provide a custom [AdwTabPage.thumbnailBuilder].
+  int _captureAllPaintedPages({double maxDimension = 1440.0}) {
+    int captured = 0;
+    for (final page in _pages) {
+      if (page.thumbnailBuilder != null) continue;
+      if (capturePageThumbnail(
+        page,
+        maxDimension: maxDimension,
+        notify: false,
+      )) {
+        captured++;
+      }
+    }
+    if (captured > 0) {
+      notifyListeners();
+    }
+    return captured;
+  }
+
+  /// Returns `true` if any page without a custom `thumbnailBuilder` has a
+  /// non-empty layout size that has not yet been painted at that exact size.
+  bool _hasUnpaintedSizedPage() {
+    for (final page in _pages) {
+      if (page.thumbnailBuilder != null) continue;
+      final ro = page._repaintBoundaryKey.currentContext?.findRenderObject();
+      if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) {
+        continue;
+      }
+      final size = ro.size;
+      if (!size.width.isFinite ||
+          !size.height.isFinite ||
+          size.width <= 0 ||
+          size.height <= 0) {
+        continue;
+      }
+      final lastPainted = page._lastPaintedSize;
+      if (lastPainted == null ||
+          (lastPainted.width - size.width).abs() > 0.5 ||
+          (lastPainted.height - size.height).abs() > 0.5) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Captures a live snapshot of [page] from its mounted [RepaintBoundary]
   /// when available so [AdwTabOverview] renders thumbnails without
   /// double-mounting [AdwTabPage.child].
   bool capturePageThumbnail(
     AdwTabPage page, {
-    double maxDimension = 720.0,
+    double maxDimension = 1440.0,
     bool notify = true,
   }) {
     final renderObject =
@@ -242,8 +316,18 @@ class AdwTabViewController extends ChangeNotifier {
         size.height <= 0) {
       return false;
     }
+    // Guard against release-mode stale layers: Flutter's `debugNeedsPaint`
+    // always returns `false` when `!kDebugMode`, so an unpainted/hidden tab
+    // resized across orientations would otherwise crop its previous
+    // OffsetLayer into the new bounds.
+    final lastPainted = page._lastPaintedSize;
+    if (lastPainted == null ||
+        (lastPainted.width - size.width).abs() > 0.5 ||
+        (lastPainted.height - size.height).abs() > 0.5) {
+      return false;
+    }
     final longest = math.max(size.width, size.height);
-    final pixelRatio = (maxDimension / longest).clamp(0.25, 1.5);
+    final pixelRatio = (maxDimension / longest).clamp(0.5, 2.0);
     try {
       final snapshot = renderObject.toImageSync(pixelRatio: pixelRatio);
       page._setThumbnailSnapshot(snapshot, notify: notify);
@@ -498,6 +582,148 @@ class AdwTabViewController extends ChangeNotifier {
   }
 }
 
+class _AdwTabDeck extends Stack {
+  final int index;
+  final bool paintAll;
+  final Color activeBackgroundColor;
+
+  const _AdwTabDeck({
+    required this.index,
+    required this.paintAll,
+    required this.activeBackgroundColor,
+    required super.children,
+  });
+
+  @override
+  _RenderAdwTabDeck createRenderObject(BuildContext context) {
+    return _RenderAdwTabDeck(
+      alignment: alignment,
+      textDirection: textDirection ?? Directionality.maybeOf(context),
+      fit: fit,
+      clipBehavior: clipBehavior,
+      index: index,
+      paintAll: paintAll,
+      activeBackgroundColor: activeBackgroundColor,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAdwTabDeck renderObject,
+  ) {
+    renderObject
+      ..alignment = alignment
+      ..textDirection = textDirection ?? Directionality.maybeOf(context)
+      ..fit = fit
+      ..clipBehavior = clipBehavior
+      ..index = index
+      ..paintAll = paintAll
+      ..activeBackgroundColor = activeBackgroundColor;
+  }
+}
+
+class _RenderAdwTabDeck extends RenderIndexedStack {
+  bool _paintAll;
+  Color _activeBackgroundColor;
+
+  _RenderAdwTabDeck({
+    super.alignment,
+    super.textDirection,
+    super.fit,
+    super.clipBehavior,
+    super.index,
+    required bool paintAll,
+    required Color activeBackgroundColor,
+  })  : _paintAll = paintAll,
+        _activeBackgroundColor = activeBackgroundColor;
+
+  bool get paintAll => _paintAll;
+  set paintAll(bool value) {
+    if (_paintAll == value) return;
+    _paintAll = value;
+    markNeedsPaint();
+  }
+
+  Color get activeBackgroundColor => _activeBackgroundColor;
+  set activeBackgroundColor(Color value) {
+    if (_activeBackgroundColor == value) return;
+    _activeBackgroundColor = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void paintStack(PaintingContext context, Offset offset) {
+    if (!_paintAll) {
+      super.paintStack(context, offset);
+      return;
+    }
+    RenderBox? child = firstChild;
+    RenderBox? activeChild;
+    int i = 0;
+    while (child != null) {
+      final childParentData = child.parentData! as StackParentData;
+      if (i == index) {
+        activeChild = child;
+      } else {
+        context.paintChild(child, childParentData.offset + offset);
+      }
+      child = childParentData.nextSibling;
+      i++;
+    }
+    if (activeChild != null) {
+      // Paint an opaque backdrop beneath the active tab so inactive tabs
+      // painted for live thumbnail capture never bleed through.
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..color = _activeBackgroundColor,
+      );
+      final activeParentData = activeChild.parentData! as StackParentData;
+      context.paintChild(activeChild, activeParentData.offset + offset);
+    }
+  }
+}
+
+class _AdwTabPaintedSizeTracker extends SingleChildRenderObjectWidget {
+  final AdwTabPage page;
+
+  const _AdwTabPaintedSizeTracker({
+    required this.page,
+    required super.child,
+  });
+
+  @override
+  _RenderAdwTabPaintedSizeTracker createRenderObject(BuildContext context) {
+    return _RenderAdwTabPaintedSizeTracker(page: page);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAdwTabPaintedSizeTracker renderObject,
+  ) {
+    renderObject.page = page;
+  }
+}
+
+class _RenderAdwTabPaintedSizeTracker extends RenderProxyBox {
+  AdwTabPage page;
+
+  _RenderAdwTabPaintedSizeTracker({required this.page});
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    page._lastPaintedSize = size;
+    super.paint(context, offset);
+  }
+
+  @override
+  void detach() {
+    page._lastPaintedSize = null;
+    super.detach();
+  }
+}
+
 /// Callback signature for building or showing a context menu for a tab page.
 typedef AdwTabContextMenuCallback = void Function(
   BuildContext context,
@@ -683,8 +909,12 @@ class AdwTabView extends StatelessWidget {
                           builder: (context) {
                             final clampedIndex =
                                 selectedIndex.clamp(0, pages.length - 1);
-                            return IndexedStack(
+                            return _AdwTabDeck(
                               index: clampedIndex,
+                              paintAll:
+                                  controller._isRenderingAllPagesForCapture,
+                              activeBackgroundColor:
+                                  AdwTheme.of(context).colors.windowBackground,
                               children: [
                                 for (int i = 0; i < pages.length; i++)
                                   TickerMode(
@@ -693,9 +923,12 @@ class AdwTabView extends StatelessWidget {
                                       excluding: i != clampedIndex,
                                       child: RepaintBoundary(
                                         key: pages[i]._repaintBoundaryKey,
-                                        child: KeyedSubtree(
-                                          key: pages[i].pageKey,
-                                          child: pages[i].child,
+                                        child: _AdwTabPaintedSizeTracker(
+                                          page: pages[i],
+                                          child: KeyedSubtree(
+                                            key: pages[i].pageKey,
+                                            child: pages[i].child,
+                                          ),
                                         ),
                                       ),
                                     ),

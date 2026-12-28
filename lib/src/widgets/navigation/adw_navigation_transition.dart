@@ -404,6 +404,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   bool _isDragging = false;
   bool _isSystemPredictiveBack = false;
   bool _isAnimatingOut = false;
+  VoidCallback? _pendingPopCompletion;
   bool _hasActiveUserGesture = false;
   int _gestureEpoch = 0;
   double _trackpadAccumulatedDx = 0.0;
@@ -442,6 +443,8 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   void dispose() {
     _webScrollIdleTimer?.cancel();
     _webScrollIdleTimer = null;
+    _pendingPopCompletion = null;
+    _isAnimatingOut = false;
     if (_hasActiveUserGesture) {
       final nav = widget.route.navigator;
       _hasActiveUserGesture = false;
@@ -542,6 +545,10 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   void _startGesture() {
     if (_isDragging) return;
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return;
+    }
     _gestureEpoch++;
     _isDragging = true;
     widget.route._dismissRouteKeyboard();
@@ -581,8 +588,12 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
         if (completed) return;
         completed = true;
         controller.removeListener(onTick);
+        if (identical(_pendingPopCompletion, completePop)) {
+          _pendingPopCompletion = null;
+        }
+        _isAnimatingOut = false;
         if (!mounted || _gestureEpoch != gestureToken) return;
-        if (widget.route.isCurrent) {
+        if (widget.route.isCurrent && nav.canPop()) {
           if (controller.value != 0.0) {
             controller.value = 0.0;
           }
@@ -596,8 +607,9 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
           }
           _finishUserGesture(nav);
         }
-        _isAnimatingOut = false;
       }
+
+      _pendingPopCompletion = completePop;
 
       onTick = () {
         if (!mounted || _gestureEpoch != gestureToken) {
@@ -664,6 +676,12 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (kIsWeb) return false;
+    // Flush an in-flight predictive-back pop synchronously so a rapid second
+    // back gesture never leaves the departing route stuck on top of the stack.
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return false;
+    }
     if (!_canHandleSystemBack || _isDragging || _recentlyPoppedInteractively) {
       return false;
     }
@@ -674,9 +692,13 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   @override
   Future<bool> didPopRoute() async {
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return true;
+    }
     // Absorb duplicate Android/browser back events that arrive while an
-    // interactive swipe-back is already popping or just completed.
-    if (_isDragging || _isAnimatingOut || _recentlyPoppedInteractively) {
+    // interactive swipe-back is already dragging or just completed.
+    if (_isDragging || _recentlyPoppedInteractively) {
       return true;
     }
     if (!_isTopmostRoute) return false;

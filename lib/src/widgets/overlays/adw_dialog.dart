@@ -182,6 +182,7 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
     if (_hasPoppableDescendantNavigator()) {
       return false;
     }
+    if (_isSystemPredictiveBack) return false;
     controller.stop();
     _isSystemPredictiveBack = true;
     return true;
@@ -199,7 +200,8 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
   void handleCommitBackGesture() {
     if (!_isSystemPredictiveBack) return;
     _isSystemPredictiveBack = false;
-    if (mounted) {
+    final route = _dialogRoute;
+    if (mounted && route != null && route.isCurrent) {
       Navigator.of(context).pop();
     }
   }
@@ -235,258 +237,261 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
         behavior: HitTestBehavior.translucent,
         onPointerDown: (event) => adwHandleMouseNavigationEvent(
           event,
-          onBack: widget.canClose ? () => Navigator.of(context).maybePop() : null,
+          onBack:
+              widget.canClose ? () => Navigator.of(context).maybePop() : null,
         ),
         child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Use the un-shrunk window size for the narrow/bottomSheet threshold
-          // so opening the mobile virtual keyboard (which reduces
-          // constraints.maxHeight via Padding) never flips presentation mode,
-          // while wide mobile landscape viewports (width >= 540) stay floating.
-          final isNarrow = _isNarrowDialogViewport(windowSize);
-          final isBottomSheet = switch (widget.presentationMode) {
-            AdwDialogPresentationMode.auto => isNarrow,
-            AdwDialogPresentationMode.bottomSheet => true,
-            AdwDialogPresentationMode.floating => false,
-          };
-          _isBottomSheet = isBottomSheet;
+          builder: (context, constraints) {
+            // Use the un-shrunk window size for the narrow/bottomSheet threshold
+            // so opening the mobile virtual keyboard (which reduces
+            // constraints.maxHeight via Padding) never flips presentation mode,
+            // while wide mobile landscape viewports (width >= 540) stay floating.
+            final isNarrow = _isNarrowDialogViewport(windowSize);
+            final isBottomSheet = switch (widget.presentationMode) {
+              AdwDialogPresentationMode.auto => isNarrow,
+              AdwDialogPresentationMode.bottomSheet => true,
+              AdwDialogPresentationMode.floating => false,
+            };
+            _isBottomSheet = isBottomSheet;
 
-          final radius = isBottomSheet
-              ? const BorderRadius.vertical(
-                  top: Radius.circular(AdwMetrics.windowRadius),
-                )
-              : BorderRadius.circular(AdwMetrics.windowRadius);
+            final radius = isBottomSheet
+                ? const BorderRadius.vertical(
+                    top: Radius.circular(AdwMetrics.windowRadius),
+                  )
+                : BorderRadius.circular(AdwMetrics.windowRadius);
 
-          final maxFloatingWidth = math.max(240.0, constraints.maxWidth - 32.0);
-          final effectiveWidth = isBottomSheet
-              ? constraints.maxWidth
-              : math.min(widget.contentWidth, maxFloatingWidth);
+            final maxFloatingWidth =
+                math.max(240.0, constraints.maxWidth - 32.0);
+            final effectiveWidth = isBottomSheet
+                ? constraints.maxWidth
+                : math.min(widget.contentWidth, maxFloatingWidth);
 
-          final topPadding = isBottomSheet
-              ? 30.0 +
-                  90.0 *
-                      ((constraints.maxHeight - 720.0) / 720.0).clamp(0.0, 1.0)
-              : 32.0;
-          final maxAvailableHeight =
-              math.max(120.0, constraints.maxHeight - topPadding);
-          final effectiveHeight = widget.contentHeight != null
-              ? math.min(widget.contentHeight!, maxAvailableHeight)
-              : null;
+            final topPadding = isBottomSheet
+                ? 30.0 +
+                    90.0 *
+                        ((constraints.maxHeight - 720.0) / 720.0)
+                            .clamp(0.0, 1.0)
+                : 32.0;
+            final maxAvailableHeight =
+                math.max(120.0, constraints.maxHeight - topPadding);
+            final effectiveHeight = widget.contentHeight != null
+                ? math.min(widget.contentHeight!, maxAvailableHeight)
+                : null;
 
-          final sheet = AnimatedContainer(
-            duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
-            decoration: BoxDecoration(
-              color: theme.colors.windowBackground,
-              borderRadius: radius,
-              boxShadow: isWindowActive
-                  ? theme.colors.dialogActiveShadows
-                  : theme.colors.dialogBackdropShadows,
-            ),
-            foregroundDecoration:
-                (theme.colors.isDark || theme.colors.isHighContrast)
-                    ? BoxDecoration(
-                        borderRadius: radius,
-                        border: isBottomSheet
-                            ? Border(
-                                top: BorderSide(
+            final sheet = AnimatedContainer(
+              duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
+              decoration: BoxDecoration(
+                color: theme.colors.windowBackground,
+                borderRadius: radius,
+                boxShadow: isWindowActive
+                    ? theme.colors.dialogActiveShadows
+                    : theme.colors.dialogBackdropShadows,
+              ),
+              foregroundDecoration:
+                  (theme.colors.isDark || theme.colors.isHighContrast)
+                      ? BoxDecoration(
+                          borderRadius: radius,
+                          border: isBottomSheet
+                              ? Border(
+                                  top: BorderSide(
+                                    color: theme.colors.dialogBorderColor,
+                                    width: 1.0,
+                                  ),
+                                  left: BorderSide(
+                                    color: theme.colors.dialogBorderColor,
+                                    width: 1.0,
+                                  ),
+                                  right: BorderSide(
+                                    color: theme.colors.dialogBorderColor,
+                                    width: 1.0,
+                                  ),
+                                )
+                              : Border.all(
                                   color: theme.colors.dialogBorderColor,
                                   width: 1.0,
                                 ),
-                                left: BorderSide(
-                                  color: theme.colors.dialogBorderColor,
-                                  width: 1.0,
-                                ),
-                                right: BorderSide(
-                                  color: theme.colors.dialogBorderColor,
-                                  width: 1.0,
-                                ),
-                              )
-                            : Border.all(
-                                color: theme.colors.dialogBorderColor,
-                                width: 1.0,
-                              ),
-                      )
-                    : null,
-            child: ClipRRect(
-              borderRadius: radius,
-              child: AdwDialogScope(
-                close: widget.canClose
-                    ? () => Navigator.of(context).maybePop()
-                    : () {},
-                title: widget.title,
-                isBottomSheet: isBottomSheet,
-                canClose: widget.canClose,
-                child: () {
-                  final bool isMobile = !kIsWeb &&
-                      (defaultTargetPlatform == TargetPlatform.android ||
-                          defaultTargetPlatform == TargetPlatform.iOS);
-                  // Bottom-attached mobile modal sheets extend edge-to-edge behind
-                  // the system navbar so child surfaces (e.g. AdwToolbarView,
-                  // AdwOverlaySplitView) can color it. Floating dialogs never
-                  // touch the navbar, so they consume the inset.
-                  return Padding(
-                    padding: EdgeInsets.zero,
-                    child: AdwBottomInsetConsumer(
-                      enabled: !(isBottomSheet && isMobile),
-                      child: KeyedSubtree(
-                        key: _childKey,
-                        child: widget.child,
+                        )
+                      : null,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: AdwDialogScope(
+                  close: widget.canClose
+                      ? () => Navigator.of(context).maybePop()
+                      : () {},
+                  title: widget.title,
+                  isBottomSheet: isBottomSheet,
+                  canClose: widget.canClose,
+                  child: () {
+                    final bool isMobile = !kIsWeb &&
+                        (defaultTargetPlatform == TargetPlatform.android ||
+                            defaultTargetPlatform == TargetPlatform.iOS);
+                    // Bottom-attached mobile modal sheets extend edge-to-edge behind
+                    // the system navbar so child surfaces (e.g. AdwToolbarView,
+                    // AdwOverlaySplitView) can color it. Floating dialogs never
+                    // touch the navbar, so they consume the inset.
+                    return Padding(
+                      padding: EdgeInsets.zero,
+                      child: AdwBottomInsetConsumer(
+                        enabled: !(isBottomSheet && isMobile),
+                        child: KeyedSubtree(
+                          key: _childKey,
+                          child: widget.child,
+                        ),
                       ),
-                    ),
-                  );
-                }(),
-              ),
-            ),
-          );
-
-          final sizedSheet = Semantics(
-            scopesRoute: true,
-            explicitChildNodes: true,
-            label: widget.title,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: effectiveWidth,
-                minWidth: isBottomSheet
-                    ? effectiveWidth
-                    : math.min(effectiveWidth, 280.0),
-                maxHeight: effectiveHeight ?? maxAvailableHeight,
-                minHeight: effectiveHeight ?? 0.0,
-              ),
-              child: SizedBox(
-                width: effectiveWidth,
-                height: effectiveHeight,
-                child: sheet,
-              ),
-            ),
-          );
-
-          final animScope = _AdwDialogAnimationScope.maybeOf(context);
-          final anim = animScope?.animation;
-          final isReducedMotion = animScope?.reduceMotion ?? false;
-
-          if (isBottomSheet) {
-            final allowScrimTap =
-                widget.canClose && (_dialogRoute?.barrierDismissible ?? true);
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: allowScrimTap
-                        ? () => Navigator.of(context).maybePop()
-                        : () {},
-                    onVerticalDragStart: (_) {},
-                    onHorizontalDragStart: (_) {},
-                  ),
+                    );
+                  }(),
                 ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: AnimatedBuilder(
-                    animation:
-                        anim ?? const AlwaysStoppedAnimation<double>(1.0),
-                    builder: (context, child) {
-                      final progress = anim?.value ?? 1.0;
-                      if (isReducedMotion) {
-                        final opacity = progress.clamp(0.0, 1.0);
-                        return Opacity(opacity: opacity, child: child);
-                      }
-                      final overshoot = math.max(0.0, progress - 1.0);
-                      final dy = (1.0 - progress).abs() < 0.0005
-                          ? 0.0
-                          : (1.0 - progress);
-                      return FractionalTranslation(
-                        translation: Offset(0.0, dy),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: -24,
-                              height: 25,
-                              child: IgnorePointer(
-                                child: Visibility(
-                                  visible: overshoot > 0.0,
-                                  maintainState: true,
-                                  maintainAnimation: true,
-                                  maintainSize: true,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: theme.colors.windowBackground,
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: theme.colors.windowOutline,
-                                          width: 1.0,
-                                        ),
-                                        right: BorderSide(
-                                          color: theme.colors.windowOutline,
-                                          width: 1.0,
+              ),
+            );
+
+            final sizedSheet = Semantics(
+              scopesRoute: true,
+              explicitChildNodes: true,
+              label: widget.title,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: effectiveWidth,
+                  minWidth: isBottomSheet
+                      ? effectiveWidth
+                      : math.min(effectiveWidth, 280.0),
+                  maxHeight: effectiveHeight ?? maxAvailableHeight,
+                  minHeight: effectiveHeight ?? 0.0,
+                ),
+                child: SizedBox(
+                  width: effectiveWidth,
+                  height: effectiveHeight,
+                  child: sheet,
+                ),
+              ),
+            );
+
+            final animScope = _AdwDialogAnimationScope.maybeOf(context);
+            final anim = animScope?.animation;
+            final isReducedMotion = animScope?.reduceMotion ?? false;
+
+            if (isBottomSheet) {
+              final allowScrimTap =
+                  widget.canClose && (_dialogRoute?.barrierDismissible ?? true);
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: allowScrimTap
+                          ? () => Navigator.of(context).maybePop()
+                          : () {},
+                      onVerticalDragStart: (_) {},
+                      onHorizontalDragStart: (_) {},
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: AnimatedBuilder(
+                      animation:
+                          anim ?? const AlwaysStoppedAnimation<double>(1.0),
+                      builder: (context, child) {
+                        final progress = anim?.value ?? 1.0;
+                        if (isReducedMotion) {
+                          final opacity = progress.clamp(0.0, 1.0);
+                          return Opacity(opacity: opacity, child: child);
+                        }
+                        final overshoot = math.max(0.0, progress - 1.0);
+                        final dy = (1.0 - progress).abs() < 0.0005
+                            ? 0.0
+                            : (1.0 - progress);
+                        return FractionalTranslation(
+                          translation: Offset(0.0, dy),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: -24,
+                                height: 25,
+                                child: IgnorePointer(
+                                  child: Visibility(
+                                    visible: overshoot > 0.0,
+                                    maintainState: true,
+                                    maintainAnimation: true,
+                                    maintainSize: true,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: theme.colors.windowBackground,
+                                        border: Border(
+                                          left: BorderSide(
+                                            color: theme.colors.windowOutline,
+                                            width: 1.0,
+                                          ),
+                                          right: BorderSide(
+                                            color: theme.colors.windowOutline,
+                                            width: 1.0,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            child!,
-                          ],
+                              child!,
+                            ],
+                          ),
+                        );
+                      },
+                      child: RepaintBoundary(
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          child: sizedSheet,
                         ),
-                      );
-                    },
-                    child: RepaintBoundary(
-                      child: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        child: sizedSheet,
                       ),
                     ),
                   ),
+                ],
+              );
+            }
+
+            return Center(
+              child: AnimatedBuilder(
+                animation: anim ?? const AlwaysStoppedAnimation<double>(1.0),
+                builder: (context, child) {
+                  final progress = anim?.value ?? 1.0;
+                  final status = anim?.status ?? AnimationStatus.completed;
+                  if (status == AnimationStatus.reverse || progress <= 0.0) {
+                    _lockedFullOpacity = false;
+                  } else if (progress >= 1.0) {
+                    _lockedFullOpacity = true;
+                  }
+
+                  final double opacity =
+                      _lockedFullOpacity && status != AnimationStatus.reverse
+                          ? 1.0
+                          : progress.clamp(0.0, 1.0);
+
+                  // Always keep Opacity and Transform.scale mounted at fixed tree
+                  // positions so settling at opacity == 1.0 / scale == 1.0 never
+                  // unmounts and remounts sizedSheet (RenderOpacity and
+                  // RenderTransform already skip offscreen layers/matrices at 1.0).
+                  final double scale = isReducedMotion
+                      ? 1.0
+                      : ((0.8 + 0.2 * progress - 1.0).abs() < 0.0005
+                          ? 1.0
+                          : 0.8 + 0.2 * progress);
+
+                  return Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: child,
+                    ),
+                  );
+                },
+                child: RepaintBoundary(
+                  child: sizedSheet,
                 ),
-              ],
-            );
-          }
-
-          return Center(
-            child: AnimatedBuilder(
-              animation: anim ?? const AlwaysStoppedAnimation<double>(1.0),
-              builder: (context, child) {
-                final progress = anim?.value ?? 1.0;
-                final status = anim?.status ?? AnimationStatus.completed;
-                if (status == AnimationStatus.reverse || progress <= 0.0) {
-                  _lockedFullOpacity = false;
-                } else if (progress >= 1.0) {
-                  _lockedFullOpacity = true;
-                }
-
-                final double opacity =
-                    _lockedFullOpacity && status != AnimationStatus.reverse
-                        ? 1.0
-                        : progress.clamp(0.0, 1.0);
-
-                // Always keep Opacity and Transform.scale mounted at fixed tree
-                // positions so settling at opacity == 1.0 / scale == 1.0 never
-                // unmounts and remounts sizedSheet (RenderOpacity and
-                // RenderTransform already skip offscreen layers/matrices at 1.0).
-                final double scale = isReducedMotion
-                    ? 1.0
-                    : ((0.8 + 0.2 * progress - 1.0).abs() < 0.0005
-                        ? 1.0
-                        : 0.8 + 0.2 * progress);
-
-                return Opacity(
-                  opacity: opacity,
-                  child: Transform.scale(
-                    scale: scale,
-                    child: child,
-                  ),
-                );
-              },
-              child: RepaintBoundary(
-                child: sizedSheet,
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        ),
       ),
     );
   }
