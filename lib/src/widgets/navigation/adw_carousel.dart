@@ -668,6 +668,7 @@ class _AdwCarouselState extends State<AdwCarousel> {
   Widget build(BuildContext context) {
     final count = widget._effectiveItemCount;
     _dragSession.allowLongSwipes = widget.allowLongSwipes;
+    final parentScrollBehavior = ScrollConfiguration.of(context);
 
     Widget pageView = Listener(
       onPointerDown: (_) {
@@ -807,10 +808,24 @@ class _AdwCarouselState extends State<AdwCarousel> {
                   final child = widget.itemBuilder != null
                       ? widget.itemBuilder!(context, index)
                       : widget.children![index];
-                  Widget page = Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerSignal: _handlePointerSignal,
-                    child: Center(child: child),
+                  // Restore parent ScrollBehavior so AdwCarousel's custom
+                  // dragDevices (which excludes touch on horizontal carousels
+                  // to avoid fighting _CarouselHorizontalDragGestureRecognizer)
+                  // never disables touch scrolling inside nested scrollables
+                  // such as AdwStatusPage or preference pages.
+                  Widget page = ScrollConfiguration(
+                    behavior: parentScrollBehavior,
+                    child: _CarouselNestedScrollBridge(
+                      controller: _controller,
+                      axis: widget.scrollDirection,
+                      interactive: widget.interactive,
+                      allowLongSwipes: widget.allowLongSwipes,
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerSignal: _handlePointerSignal,
+                        child: Center(child: child),
+                      ),
+                    ),
                   );
                   if (widget.spacing == 0.0) {
                     return page;
@@ -1301,5 +1316,130 @@ class _CarouselHorizontalDragGestureRecognizer
     _accepted = false;
     _initialPosition = null;
     super.didStopTrackingLastPointer(pointer);
+  }
+}
+
+/// Bridges same-axis nested [Scrollable] edge overscrolls (for example,
+/// scrolling [AdwStatusPage] vertically inside a vertical [AdwCarousel]) to
+/// [AdwCarouselController.startDrag], matching [AdwZoomView]'s edge handoff
+/// behavior.
+class _CarouselNestedScrollBridge extends StatefulWidget {
+  final AdwCarouselController controller;
+  final Axis axis;
+  final bool interactive;
+  final bool allowLongSwipes;
+  final Widget child;
+
+  const _CarouselNestedScrollBridge({
+    required this.controller,
+    required this.axis,
+    required this.interactive,
+    required this.allowLongSwipes,
+    required this.child,
+  });
+
+  @override
+  State<_CarouselNestedScrollBridge> createState() =>
+      _CarouselNestedScrollBridgeState();
+}
+
+class _CarouselNestedScrollBridgeState
+    extends State<_CarouselNestedScrollBridge> {
+  Drag? _activeDrag;
+  bool _startedAtStart = false;
+  bool _startedAtEnd = false;
+  bool _isTrackpad = false;
+
+  void _reset() {
+    _startedAtStart = false;
+    _startedAtEnd = false;
+    _isTrackpad = false;
+  }
+
+  @override
+  void dispose() {
+    _activeDrag?.cancel();
+    _activeDrag = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (!widget.interactive ||
+            widget.controller.itemCount <= 1 ||
+            notification.metrics.axis != widget.axis) {
+          return false;
+        }
+        if (notification is ScrollStartNotification) {
+          if (notification.dragDetails != null) {
+            final m = notification.metrics;
+            _startedAtStart = m.pixels <= m.minScrollExtent + 0.5;
+            _startedAtEnd = m.pixels >= m.maxScrollExtent - 0.5;
+            _isTrackpad =
+                notification.dragDetails!.kind == PointerDeviceKind.trackpad;
+          }
+          return false;
+        }
+        if (notification is OverscrollNotification) {
+          final details = notification.dragDetails;
+          if (details == null || notification.overscroll == 0.0) {
+            return false;
+          }
+          if (_activeDrag == null) {
+            final pushingStart = notification.overscroll < -0.5 &&
+                (widget.allowLongSwipes || _startedAtStart);
+            final pushingEnd = notification.overscroll > 0.5 &&
+                (widget.allowLongSwipes || _startedAtEnd);
+            if (!pushingStart && !pushingEnd) {
+              return false;
+            }
+            _activeDrag = widget.controller.startDrag(
+              DragStartDetails(
+                globalPosition: details.globalPosition,
+                kind: details.kind,
+              ),
+              () => _activeDrag = null,
+              isTrackpad: _isTrackpad,
+            );
+          }
+          if (_activeDrag != null) {
+            final primaryDelta = -notification.overscroll;
+            _activeDrag!.update(
+              DragUpdateDetails(
+                delta: widget.axis == Axis.horizontal
+                    ? Offset(primaryDelta, 0.0)
+                    : Offset(0.0, primaryDelta),
+                primaryDelta: primaryDelta,
+                globalPosition: details.globalPosition,
+              ),
+            );
+          }
+          return false;
+        }
+        if (notification is ScrollEndNotification) {
+          final drag = _activeDrag;
+          _activeDrag = null;
+          if (drag != null) {
+            final vel = notification.dragDetails?.velocity ?? Velocity.zero;
+            final primaryVel = notification.dragDetails?.primaryVelocity ??
+                (widget.axis == Axis.horizontal
+                    ? vel.pixelsPerSecond.dx
+                    : vel.pixelsPerSecond.dy);
+            drag.end(
+              DragEndDetails(
+                velocity: vel,
+                primaryVelocity: primaryVel,
+              ),
+            );
+          }
+          _reset();
+          return false;
+        }
+        return false;
+      },
+      child: widget.child,
+    );
   }
 }
