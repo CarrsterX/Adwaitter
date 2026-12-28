@@ -68,8 +68,8 @@ class AdwAlertDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
 
-    final effectiveStartDrag =
-        onStartDrag ?? AdwWindowScope.maybeOf(context)?.controller?.startDragging;
+    final effectiveStartDrag = onStartDrag ??
+        AdwWindowScope.maybeOf(context)?.controller?.startDragging;
 
     return Center(
       child: ConstrainedBox(

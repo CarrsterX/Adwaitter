@@ -1,6 +1,5 @@
 import 'package:adwaitter/adwaitter.dart';
-import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kBackMouseButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,7 +114,8 @@ void main() {
                   showAdwPopover(
                     context: context,
                     anchorRect: const Rect.fromLTWH(100, 100, 40, 32),
-                    constraints: const BoxConstraints(minWidth: 220, maxWidth: 260),
+                    constraints:
+                        const BoxConstraints(minWidth: 220, maxWidth: 260),
                     builder: (_, handle) => AdwPopoverSurface(
                       child: AdwDrilldownMenu(
                         rootItems: [

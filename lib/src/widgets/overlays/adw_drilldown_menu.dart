@@ -295,7 +295,8 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
     if (!_trackpadActive) return;
     _trackpadActive = false;
     final velocityDx = tracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
-    if (velocityDx > 320.0 || (velocityDx > -150.0 && _controller.value > 0.45)) {
+    if (velocityDx > 320.0 ||
+        (velocityDx > -150.0 && _controller.value > 0.45)) {
       _commitInteractivePop();
     } else {
       _cancelInteractivePop();
@@ -427,8 +428,8 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
                         }
                         ..onUpdate = (details) {
                           if (!_isInteractivePop || _isPredictiveBack) return;
-                          final width =
-                              (context.size?.width ?? 220.0).clamp(160.0, 480.0);
+                          final width = (context.size?.width ?? 220.0)
+                              .clamp(160.0, 480.0);
                           _updateInteractivePop(
                             _controller.value +
                                 (details.delta.dx * dirSign) / width,
@@ -453,61 +454,61 @@ class _AdwDrilldownMenuState extends State<AdwDrilldownMenu>
                   ),
                 },
           child: AdwDrilldownMenuScope(
-          push: _push,
-          pop: _pop,
-          child: ClipRect(
-            child: AnimatedSize(
-              duration: AdwCurves.resolve(
-                context,
-                const Duration(milliseconds: 180),
-              ),
-              curve: Curves.easeOutCubic,
-              alignment: AlignmentDirectional.topStart,
-              child: Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  AnimatedBuilder(
-                    animation: effectiveAnim,
-                    builder: (context, child) {
-                      final inDx = outgoingWidget == null
-                          ? 0.0
-                          : (_popping
-                              ? (effectiveAnim.value - 1.0) * dirSign
-                              : (1.0 - effectiveAnim.value) * dirSign);
-                      return FractionalTranslation(
-                        translation: Offset(inDx, 0.0),
-                        child: child,
-                      );
-                    },
-                    child: currentWidget,
-                  ),
-                  if (outgoingWidget != null)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: AnimatedBuilder(
-                          animation: effectiveAnim,
-                          builder: (context, child) {
-                            final t = effectiveAnim.value;
-                            final outDx = (_popping ? t : -t) * dirSign;
-                            return FractionalTranslation(
-                              translation: Offset(outDx, 0.0),
-                              child: child,
-                            );
-                          },
-                          child: RepaintBoundary(
-                            child: outgoingWidget,
+            push: _push,
+            pop: _pop,
+            child: ClipRect(
+              child: AnimatedSize(
+                duration: AdwCurves.resolve(
+                  context,
+                  const Duration(milliseconds: 180),
+                ),
+                curve: Curves.easeOutCubic,
+                alignment: AlignmentDirectional.topStart,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    AnimatedBuilder(
+                      animation: effectiveAnim,
+                      builder: (context, child) {
+                        final inDx = outgoingWidget == null
+                            ? 0.0
+                            : (_popping
+                                ? (effectiveAnim.value - 1.0) * dirSign
+                                : (1.0 - effectiveAnim.value) * dirSign);
+                        return FractionalTranslation(
+                          translation: Offset(inDx, 0.0),
+                          child: child,
+                        );
+                      },
+                      child: currentWidget,
+                    ),
+                    if (outgoingWidget != null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: effectiveAnim,
+                            builder: (context, child) {
+                              final t = effectiveAnim.value;
+                              final outDx = (_popping ? t : -t) * dirSign;
+                              return FractionalTranslation(
+                                translation: Offset(outDx, 0.0),
+                                child: child,
+                              );
+                            },
+                            child: RepaintBoundary(
+                              child: outgoingWidget,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         ),
       ),
     );
