@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../layout/adw_shortcut_scope.dart';
 import 'adw_navigation_transition.dart';
 
 /// A page inside an [AdwNavigationView], mirroring GNOME Libadwaita's
@@ -405,21 +406,28 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
             _controller.pop();
           }
         },
-        child: Navigator(
-          key: _controller._navigatorKey,
-          observers: [_observer],
-          onGenerateInitialRoutes: (navigator, initialRoute) {
-            return <Route<dynamic>>[
-              for (int i = 0; i < effectiveInitialPages.length; i++)
-                _buildPageRoute(
-                  effectiveInitialPages[i],
-                  isRoot: i == 0,
-                ),
-            ];
-          },
-          onGenerateRoute: (settings) {
-            return _buildPageRoute(widget.initialPage, isRoot: true);
-          },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (event) => adwHandleMouseNavigationEvent(
+            event,
+            onBack: _controller.canPop ? _controller.pop : null,
+          ),
+          child: Navigator(
+            key: _controller._navigatorKey,
+            observers: [_observer],
+            onGenerateInitialRoutes: (navigator, initialRoute) {
+              return <Route<dynamic>>[
+                for (int i = 0; i < effectiveInitialPages.length; i++)
+                  _buildPageRoute(
+                    effectiveInitialPages[i],
+                    isRoot: i == 0,
+                  ),
+              ];
+            },
+            onGenerateRoute: (settings) {
+              return _buildPageRoute(widget.initialPage, isRoot: true);
+            },
+          ),
         ),
       ),
     );

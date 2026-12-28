@@ -12,6 +12,7 @@ import '../../theme/adw_curves.dart';
 import '../../theme/adw_desktop_settings.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
+import '../layout/adw_shortcut_scope.dart';
 import '../layout/adw_window.dart';
 
 /// Adaptive presentation mode for [AdwDialog], matching `AdwDialogPresentationMode`.
@@ -230,7 +231,13 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
 
     return PopScope(
       canPop: widget.canClose,
-      child: LayoutBuilder(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) => adwHandleMouseNavigationEvent(
+          event,
+          onBack: widget.canClose ? () => Navigator.of(context).maybePop() : null,
+        ),
+        child: LayoutBuilder(
         builder: (context, constraints) {
           // Use the un-shrunk window size for the narrow/bottomSheet threshold
           // so opening the mobile virtual keyboard (which reduces
@@ -479,6 +486,7 @@ class _AdwDialogState extends State<AdwDialog> with WidgetsBindingObserver {
             ),
           );
         },
+      ),
       ),
     );
   }

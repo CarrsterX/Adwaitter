@@ -1,9 +1,44 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'adw_window.dart';
+
+WeakReference<PointerEvent>? _lastHandledMouseNavBackEvent;
+WeakReference<PointerEvent>? _lastHandledMouseNavForwardEvent;
+
+/// Handles mouse back/forward side buttons ([kBackMouseButton] /
+/// [kForwardMouseButton]) for a [PointerDownEvent].
+///
+/// Deduplicates nested listeners using the untransformed root event
+/// (`event.original ?? event`) with weak identity tracking so only the
+/// innermost eligible handler fires across transformed coordinate spaces.
+/// Returns `true` if [onBack] or [onForward] was invoked.
+bool adwHandleMouseNavigationEvent(
+  PointerDownEvent event, {
+  VoidCallback? onBack,
+  VoidCallback? onForward,
+}) {
+  final PointerEvent canonical = event.original ?? event;
+  if ((event.buttons & kBackMouseButton) != 0 &&
+      onBack != null &&
+      !identical(_lastHandledMouseNavBackEvent?.target, canonical)) {
+    _lastHandledMouseNavBackEvent = WeakReference<PointerEvent>(canonical);
+    onBack();
+    return true;
+  }
+  if ((event.buttons & kForwardMouseButton) != 0 &&
+      onForward != null &&
+      !identical(_lastHandledMouseNavForwardEvent?.target, canonical)) {
+    _lastHandledMouseNavForwardEvent = WeakReference<PointerEvent>(canonical);
+    onForward();
+    return true;
+  }
+  return false;
+}
 
 /// Sentinel [ShortcutActivator] indicating that a shortcut slot should use its
 /// platform-aware default (`Cmd` on macOS, `Ctrl` on Linux, Windows, Android,
@@ -214,6 +249,16 @@ class AdwShortcutScope extends StatefulWidget {
   /// Optional extra shortcuts merged on top of [bindings].
   final Map<ShortcutActivator, VoidCallback>? extraShortcuts;
 
+  /// Optional callback invoked when the mouse back button is pressed inside
+  /// this scope (only when non-null, so unhandled events can bubble to an
+  /// enclosing navigation view).
+  final VoidCallback? onMouseBack;
+
+  /// Optional callback invoked when the mouse forward button is pressed inside
+  /// this scope (only when non-null, so unhandled events can bubble to an
+  /// enclosing navigation view).
+  final VoidCallback? onMouseForward;
+
   /// Whether this scope should request focus automatically when mounted.
   final bool autofocus;
 
@@ -227,6 +272,8 @@ class AdwShortcutScope extends StatefulWidget {
     super.key,
     required this.bindings,
     this.extraShortcuts,
+    this.onMouseBack,
+    this.onMouseForward,
     this.autofocus = true,
     this.debugLabel,
     required this.child,
@@ -312,10 +359,15 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
         autofocus: widget.autofocus,
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) {
+          onPointerDown: (event) {
             if (!_focusNode.hasFocus) {
               _focusNode.requestFocus();
             }
+            adwHandleMouseNavigationEvent(
+              event,
+              onBack: widget.onMouseBack,
+              onForward: widget.onMouseForward,
+            );
           },
           child: widget.child,
         ),

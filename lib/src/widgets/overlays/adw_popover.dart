@@ -8,6 +8,7 @@ import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
 import '../../theme/adw_theme.dart';
+import '../layout/adw_shortcut_scope.dart';
 import '../layout/adw_sub_window.dart';
 import '../layout/adw_window.dart';
 import 'adw_popover_anchor.dart';
@@ -289,8 +290,19 @@ AdwPopoverHandle showAdwPopover({
           } else if (parentAnchor == AdwPopoverAnchor.top &&
               popupTop > safeAnchorRect.bottom - 2.0) {
             placementRef.updateArrowSide(AdwPopoverArrowSide.top);
+          } else if (parentAnchor == AdwPopoverAnchor.right &&
+              popupLeft + 2.0 < safeAnchorRect.left) {
+            placementRef.updateArrowSide(AdwPopoverArrowSide.right);
+          } else if (parentAnchor == AdwPopoverAnchor.left &&
+              popupLeft > safeAnchorRect.right - 2.0) {
+            placementRef.updateArrowSide(AdwPopoverArrowSide.left);
           } else {
             placementRef.updateArrowSide(null);
+          }
+          final double nextArrowY = safeAnchorRect.center.dy - popupTop;
+          if (placementRef.arrowCenterY != nextArrowY) {
+            placementRef.arrowCenterY = nextArrowY;
+            placementRef.notifyArrowRepaint();
           }
         },
       );
@@ -416,6 +428,10 @@ AdwPopoverHandle showAdwPopover({
           },
           child: Listener(
             behavior: HitTestBehavior.opaque,
+            onPointerDown: (event) => adwHandleMouseNavigationEvent(
+              event,
+              onBack: handle.dismiss,
+            ),
             onPointerSignal: (_) {},
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -538,6 +554,7 @@ Offset _shadowAnchorOffset(
 
 class _AdwPopoverPlacement {
   double? arrowCenterX;
+  double? arrowCenterY;
   bool _disposed = false;
   final ValueNotifier<AdwPopoverArrowSide?> resolvedArrowSide =
       ValueNotifier<AdwPopoverArrowSide?>(null);
@@ -702,17 +719,32 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
 
     double dx = raw.dx;
     double dy = raw.dy;
+    final double dxGap = offset.dx.abs();
     final double dyGap = offset.dy.abs();
     AdwPopoverArrowSide? flippedSide;
 
-    if (dy + childSize.height > maxBottom &&
-        anchorRect.top - childSize.height - dyGap >= minTop) {
-      dy = anchorRect.top - childSize.height - dyGap;
-      flippedSide = AdwPopoverArrowSide.bottom;
-    } else if (dy < minTop &&
-        anchorRect.bottom + childSize.height + dyGap <= maxBottom) {
-      dy = anchorRect.bottom + dyGap;
-      flippedSide = AdwPopoverArrowSide.top;
+    final bool isHorizontal = parentAnchor == AdwPopoverAnchor.left ||
+        parentAnchor == AdwPopoverAnchor.right;
+    if (isHorizontal) {
+      if (dx + childSize.width > maxRight &&
+          anchorRect.left - childSize.width - dxGap >= minLeft) {
+        dx = anchorRect.left - childSize.width - dxGap;
+        flippedSide = AdwPopoverArrowSide.right;
+      } else if (dx < minLeft &&
+          anchorRect.right + childSize.width + dxGap <= maxRight) {
+        dx = anchorRect.right + dxGap;
+        flippedSide = AdwPopoverArrowSide.left;
+      }
+    } else {
+      if (dy + childSize.height > maxBottom &&
+          anchorRect.top - childSize.height - dyGap >= minTop) {
+        dy = anchorRect.top - childSize.height - dyGap;
+        flippedSide = AdwPopoverArrowSide.bottom;
+      } else if (dy < minTop &&
+          anchorRect.bottom + childSize.height + dyGap <= maxBottom) {
+        dy = anchorRect.bottom + dyGap;
+        flippedSide = AdwPopoverArrowSide.top;
+      }
     }
 
     dx = dx.clamp(
@@ -725,6 +757,7 @@ class _OverlayPopoverLayoutDelegate extends SingleChildLayoutDelegate {
     );
     if (placement != null) {
       placement!.arrowCenterX = anchorRect.center.dx - dx;
+      placement!.arrowCenterY = anchorRect.center.dy - dy;
       placement!.updateArrowSide(flippedSide);
     }
     return Offset(dx, dy);
@@ -753,6 +786,12 @@ enum AdwPopoverArrowSide {
 
   /// Renders the pointer triangle on the bottom edge (pointing downward to the anchor).
   bottom,
+
+  /// Renders the pointer triangle on the left edge (pointing left to the anchor).
+  left,
+
+  /// Renders the pointer triangle on the right edge (pointing right to the anchor).
+  right,
 }
 
 /// Styled Libadwaita popover container (`popover.background > contents`).
@@ -856,6 +895,9 @@ class AdwPopoverSurface extends StatelessWidget {
         top: effectiveArrowSide == AdwPopoverArrowSide.top ? arrowHeight : 0,
         bottom:
             effectiveArrowSide == AdwPopoverArrowSide.bottom ? arrowHeight : 0,
+        left: effectiveArrowSide == AdwPopoverArrowSide.left ? arrowHeight : 0,
+        right:
+            effectiveArrowSide == AdwPopoverArrowSide.right ? arrowHeight : 0,
       );
 
       return CustomPaint(
@@ -925,10 +967,13 @@ class _AdwPopoverSurfacePainter extends CustomPainter {
     final topInset = arrowSide == AdwPopoverArrowSide.top ? arrowHeight : 0.0;
     final bottomInset =
         arrowSide == AdwPopoverArrowSide.bottom ? arrowHeight : 0.0;
+    final leftInset = arrowSide == AdwPopoverArrowSide.left ? arrowHeight : 0.0;
+    final rightInset =
+        arrowSide == AdwPopoverArrowSide.right ? arrowHeight : 0.0;
     final bodyRect = Rect.fromLTRB(
-      0,
+      leftInset,
       topInset,
-      size.width,
+      size.width - rightInset,
       size.height - bottomInset,
     );
 
@@ -938,10 +983,16 @@ class _AdwPopoverSurfacePainter extends CustomPainter {
     final halfW = arrowWidth / 2;
     final double rawCenterX =
         arrowOffset ?? placement?.arrowCenterX ?? (size.width / 2);
-    final double minCenterX = radius + halfW + 2.0;
+    final double minCenterX = leftInset + radius + halfW + 2.0;
     final double maxCenterX =
-        math.max(minCenterX, size.width - radius - halfW - 2.0);
+        math.max(minCenterX, size.width - rightInset - radius - halfW - 2.0);
     final double centerX = rawCenterX.clamp(minCenterX, maxCenterX);
+    final double rawCenterY =
+        arrowOffset ?? placement?.arrowCenterY ?? (size.height / 2);
+    final double minCenterY = topInset + radius + halfW + 2.0;
+    final double maxCenterY =
+        math.max(minCenterY, size.height - bottomInset - radius - halfW - 2.0);
+    final double centerY = rawCenterY.clamp(minCenterY, maxCenterY);
     if (arrowSide == AdwPopoverArrowSide.top) {
       final arrowPath = Path()
         ..moveTo(centerX - halfW, topInset + 1)
@@ -955,6 +1006,21 @@ class _AdwPopoverSurfacePainter extends CustomPainter {
         ..moveTo(centerX - halfW, baseY)
         ..lineTo(centerX, size.height)
         ..lineTo(centerX + halfW, baseY)
+        ..close();
+      return Path.combine(PathOperation.union, path, arrowPath);
+    } else if (arrowSide == AdwPopoverArrowSide.left) {
+      final arrowPath = Path()
+        ..moveTo(leftInset + 1, centerY - halfW)
+        ..lineTo(0, centerY)
+        ..lineTo(leftInset + 1, centerY + halfW)
+        ..close();
+      return Path.combine(PathOperation.union, path, arrowPath);
+    } else if (arrowSide == AdwPopoverArrowSide.right) {
+      final baseX = size.width - rightInset - 1;
+      final arrowPath = Path()
+        ..moveTo(baseX, centerY - halfW)
+        ..lineTo(size.width, centerY)
+        ..lineTo(baseX, centerY + halfW)
         ..close();
       return Path.combine(PathOperation.union, path, arrowPath);
     }
