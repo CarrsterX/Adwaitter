@@ -72,9 +72,16 @@ class AdwLevelBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final range = (maxValue - minValue).abs();
-    final fraction =
-        range <= 0 ? 0.0 : ((value - minValue) / range).clamp(0.0, 1.0);
+    final bool validRange = minValue.isFinite &&
+        maxValue.isFinite &&
+        value.isFinite &&
+        maxValue > minValue;
+    final double fraction = validRange
+        ? ((value - minValue) / (maxValue - minValue)).clamp(0.0, 1.0)
+        : 0.0;
+    final double safeHeight = height.isFinite && height > 0 ? height : 6.0;
+    final double safeSpacing =
+        segmentSpacing.isFinite && segmentSpacing >= 0 ? segmentSpacing : 3.0;
     final fillColor = _resolveFillColor(theme, fraction);
     final emptyColor =
         trackColor ?? theme.colors.windowForeground.withValues(alpha: 0.12);
@@ -85,15 +92,15 @@ class AdwLevelBar extends StatelessWidget {
       return Row(
         children: [
           for (int i = 0; i < count; i++) ...[
-            if (i > 0) SizedBox(width: segmentSpacing),
+            if (i > 0) SizedBox(width: safeSpacing),
             Expanded(
               child: AnimatedContainer(
                 duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
                 curve: AdwCurves.standard,
-                height: height,
+                height: safeHeight,
                 decoration: BoxDecoration(
                   color: i < filledCount ? fillColor : emptyColor,
-                  borderRadius: BorderRadius.circular(height / 2),
+                  borderRadius: BorderRadius.circular(safeHeight / 2),
                 ),
               ),
             ),
@@ -103,20 +110,20 @@ class AdwLevelBar extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
+      borderRadius: BorderRadius.circular(safeHeight / 2),
       child: Container(
-        height: height,
+        height: safeHeight,
         color: emptyColor,
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: AnimatedFractionallySizedBox(
           duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
           curve: AdwCurves.standard,
           widthFactor: fraction,
           child: Container(
-            height: height,
+            height: safeHeight,
             decoration: BoxDecoration(
               color: fillColor,
-              borderRadius: BorderRadius.circular(height / 2),
+              borderRadius: BorderRadius.circular(safeHeight / 2),
             ),
           ),
         ),

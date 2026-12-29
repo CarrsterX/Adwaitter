@@ -61,12 +61,25 @@ class AdwCard extends StatefulWidget {
 class _AdwCardState extends State<AdwCard> {
   bool _hovered = false;
   bool _pressed = false;
+  bool _focused = false;
 
   bool get _isInteractive => widget.activatable || widget.onPressed != null;
 
   @override
+  void didUpdateWidget(covariant AdwCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isInteractive) {
+      _hovered = false;
+      _pressed = false;
+      _focused = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
+    final effectiveRadius =
+        widget.borderRadius ?? BorderRadius.circular(AdwMetrics.cardRadius);
 
     // Matches `_misc.scss` `%card`:
     // `background-color: var(--card-bg-color)`
@@ -78,7 +91,7 @@ class _AdwCardState extends State<AdwCard> {
           theme.colors.windowForeground.withValues(alpha: 0.08),
           bg,
         );
-      } else if (_hovered) {
+      } else if (_hovered || _focused) {
         bg = Color.alphaBlend(
           theme.colors.windowForeground.withValues(alpha: 0.03),
           bg,
@@ -86,42 +99,74 @@ class _AdwCardState extends State<AdwCard> {
       }
     }
 
-    return MouseRegion(
-      cursor:
-          _isInteractive ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) {
-        if (_isInteractive) setState(() => _hovered = true);
-      },
-      onExit: (_) {
-        if (_isInteractive) setState(() => _hovered = false);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown:
-            _isInteractive ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: _isInteractive
-            ? (_) {
-                setState(() => _pressed = false);
-                widget.onPressed?.call();
-              }
+    final Widget surface = AnimatedContainer(
+      duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
+      curve: AdwCurves.standard,
+      padding: widget.padding,
+      alignment: widget.alignment,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: effectiveRadius,
+        border: theme.colors.isHighContrast
+            ? Border.all(color: theme.colors.borderColor, width: 1.0)
             : null,
-        onTapCancel:
-            _isInteractive ? () => setState(() => _pressed = false) : null,
-        child: AnimatedContainer(
-          duration: AdwCurves.resolve(context, AdwCurves.normalDuration),
-          curve: AdwCurves.standard,
-          padding: widget.padding,
-          alignment: widget.alignment,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: widget.borderRadius ??
-                BorderRadius.circular(AdwMetrics.cardRadius),
-            border: theme.colors.isHighContrast
-                ? Border.all(color: theme.colors.borderColor, width: 1.0)
-                : null,
-            boxShadow: theme.colors.cardShadows,
-          ),
-          child: widget.child,
+        boxShadow: theme.colors.cardShadows,
+      ),
+      foregroundDecoration: (_isInteractive && _focused)
+          ? BoxDecoration(
+              borderRadius: effectiveRadius,
+              border: Border.all(
+                color: theme.colors.focusBorderColor,
+                width: 2.0,
+              ),
+            )
+          : null,
+      child: widget.child,
+    );
+
+    if (!_isInteractive) {
+      return surface;
+    }
+
+    return Semantics(
+      button: true,
+      enabled: widget.onPressed != null,
+      onTap: widget.onPressed,
+      child: FocusableActionDetector(
+        enabled: widget.onPressed != null,
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (hovered) {
+          if (_hovered != hovered) {
+            setState(() {
+              _hovered = hovered;
+              if (!hovered) _pressed = false;
+            });
+          }
+        },
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) {
+            setState(() => _focused = focused);
+          }
+        },
+        actions: widget.onPressed != null
+            ? <Type, Action<Intent>>{
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) {
+                    widget.onPressed?.call();
+                    return null;
+                  },
+                ),
+              }
+            : const <Type, Action<Intent>>{},
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) {
+            setState(() => _pressed = false);
+            widget.onPressed?.call();
+          },
+          onTapCancel: () => setState(() => _pressed = false),
+          child: surface,
         ),
       ),
     );

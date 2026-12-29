@@ -67,6 +67,13 @@ class _AdwSwitchState extends State<AdwSwitch> {
   @override
   void didUpdateWidget(covariant AdwSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.onChanged != null && widget.onChanged == null) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+      _dragProgress = null;
+      _hapticTriggeredThisGesture = false;
+    }
     if (oldWidget.value != widget.value) {
       if (_hapticTriggeredThisGesture) {
         _hapticTriggeredThisGesture = false;
@@ -124,7 +131,7 @@ class _AdwSwitchState extends State<AdwSwitch> {
     }
 
     if (!_isEnabled) {
-      trackColor = trackColor.withValues(alpha: 0.5);
+      trackColor = trackColor.withValues(alpha: trackColor.a * 0.5);
     }
 
     Color sliderColor;
@@ -140,7 +147,7 @@ class _AdwSwitchState extends State<AdwSwitch> {
     }
 
     if (!_isEnabled) {
-      sliderColor = sliderColor.withValues(alpha: 0.7);
+      sliderColor = sliderColor.withValues(alpha: sliderColor.a * 0.7);
     }
 
     const double switchWidth = AdwMetrics.switchWidth; // 46.0
@@ -149,14 +156,15 @@ class _AdwSwitchState extends State<AdwSwitch> {
     const double sliderPadding = 3.0;
     const double travelDistance =
         switchWidth - sliderSize - (sliderPadding * 2); // 20.0
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
-    final double sliderLeft = _dragProgress != null
+    final double sliderStart = _dragProgress != null
         ? sliderPadding + (_dragProgress! * travelDistance)
         : (widget.value
             ? switchWidth - sliderSize - sliderPadding // 23.0
             : sliderPadding); // 3.0
 
-    final Duration duration = AdwCurves.switchDuration;
+    const Duration duration = AdwCurves.switchDuration;
 
     return Semantics(
       toggled: widget.value,
@@ -224,7 +232,8 @@ class _AdwSwitchState extends State<AdwSwitch> {
           },
           onHorizontalDragUpdate: (details) {
             if (!_isEnabled || _dragProgress == null) return;
-            final delta = details.primaryDelta ?? 0.0;
+            final rawDelta = details.primaryDelta ?? 0.0;
+            final delta = isRtl ? -rawDelta : rawDelta;
             final double prev = _dragProgress!;
             final double next = (prev + delta / travelDistance).clamp(0.0, 1.0);
             if ((prev < 0.5 && next >= 0.5) || (prev >= 0.5 && next < 0.5)) {
@@ -236,8 +245,17 @@ class _AdwSwitchState extends State<AdwSwitch> {
             });
           },
           onHorizontalDragEnd: (details) {
-            if (!_isEnabled) return;
-            final velocity = details.primaryVelocity ?? 0.0;
+            if (!_isEnabled) {
+              if (_dragProgress != null || _isPressed) {
+                setState(() {
+                  _isPressed = false;
+                  _dragProgress = null;
+                });
+              }
+              return;
+            }
+            final rawVelocity = details.primaryVelocity ?? 0.0;
+            final velocity = isRtl ? -rawVelocity : rawVelocity;
             final bool nextValue;
             if (velocity.abs() > 50.0) {
               nextValue = velocity > 0.0;
@@ -259,11 +277,12 @@ class _AdwSwitchState extends State<AdwSwitch> {
             }
           },
           onHorizontalDragCancel: () {
-            if (!_isEnabled) return;
-            setState(() {
-              _isPressed = false;
-              _dragProgress = null;
-            });
+            if (_isPressed || _dragProgress != null) {
+              setState(() {
+                _isPressed = false;
+                _dragProgress = null;
+              });
+            }
           },
           child: AnimatedContainer(
             duration: duration,
@@ -289,9 +308,9 @@ class _AdwSwitchState extends State<AdwSwitch> {
                 return Stack(
                   children: [
                     if (showShapes) ...[
-                      // ON indicator: centered vertical bar `|` in left half
-                      Positioned(
-                        left: 0,
+                      // ON indicator: centered vertical bar `|` in start half
+                      PositionedDirectional(
+                        start: 0,
                         top: 0,
                         bottom: 0,
                         width: switchWidth / 2,
@@ -310,9 +329,9 @@ class _AdwSwitchState extends State<AdwSwitch> {
                           ),
                         ),
                       ),
-                      // OFF indicator: centered circle `○` in right half
-                      Positioned(
-                        right: 0,
+                      // OFF indicator: centered circle `○` in end half
+                      PositionedDirectional(
+                        end: 0,
                         top: 0,
                         bottom: 0,
                         width: switchWidth / 2,
@@ -339,10 +358,10 @@ class _AdwSwitchState extends State<AdwSwitch> {
                   ],
                 );
               },
-              child: AnimatedPositioned(
+              child: AnimatedPositionedDirectional(
                 duration: _dragProgress != null ? Duration.zero : duration,
                 curve: AdwCurves.standard,
-                left: sliderLeft,
+                start: sliderStart,
                 top: sliderPadding,
                 bottom: sliderPadding,
                 width: sliderSize,

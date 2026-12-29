@@ -5,8 +5,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/adw_localizations.dart';
+import '../../theme/adw_colors.dart';
 import '../../theme/adw_theme.dart';
 import '../../theme/adw_typography.dart';
+import '../controls/adw_text_selection.dart';
 
 /// Parsed ATX heading entry from a Markdown document.
 ///
@@ -291,6 +294,16 @@ class AdwMarkdownView extends StatefulWidget {
 
 class _AdwMarkdownViewState extends State<AdwMarkdownView> {
   final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
+  String? _cachedData;
+  List<_MarkdownBlock> _cachedBlocks = const <_MarkdownBlock>[];
+
+  List<_MarkdownBlock> _blocksFor(String data) {
+    if (_cachedData != data) {
+      _cachedData = data;
+      _cachedBlocks = _parseMarkdownBlocks(data);
+    }
+    return _cachedBlocks;
+  }
 
   @override
   void dispose() {
@@ -320,7 +333,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
     final theme = AdwTheme.of(context);
     final style = widget.style ??
         AdwMarkdownStyle.fromTheme(theme, textScale: widget.textScale);
-    final blocks = _parseMarkdownBlocks(widget.data);
+    final blocks = _blocksFor(widget.data);
     final query = widget.searchQuery?.trim();
     final effectiveQuery = (query != null && query.isNotEmpty) ? query : null;
 
@@ -345,7 +358,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
       children.add(built);
     }
 
-    return Padding(
+    Widget content = Padding(
       padding: widget.padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,6 +366,10 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
         children: children,
       ),
     );
+    if (widget.selectable) {
+      content = AdwSelectableRegion(child: content);
+    }
+    return content;
   }
 
   Widget _buildBlock(
@@ -428,12 +445,13 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
         final bg = block.alertKind != null
             ? accent.withValues(alpha: 0.1)
             : style.blockquoteBackground;
+        final l10n = AdwLocalizations.of(context);
         final label = switch (block.alertKind) {
-          _AlertKind.note => 'Note',
-          _AlertKind.tip => 'Tip',
-          _AlertKind.important => 'Important',
-          _AlertKind.warning => 'Warning',
-          _AlertKind.caution => 'Caution',
+          _AlertKind.note => l10n.alertNoteLabel,
+          _AlertKind.tip => l10n.alertTipLabel,
+          _AlertKind.important => l10n.alertImportantLabel,
+          _AlertKind.warning => l10n.alertWarningLabel,
+          _AlertKind.caution => l10n.alertCautionLabel,
           null => null,
         };
         return Container(
@@ -441,8 +459,8 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(8),
-            border: Border(
-              left: BorderSide(color: accent, width: 3.5),
+            border: BorderDirectional(
+              start: BorderSide(color: accent, width: 3.5),
             ),
           ),
           child: Column(
@@ -477,8 +495,8 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
           children: [
             for (var i = 0; i < block.items.length; i++)
               Padding(
-                padding: EdgeInsets.only(
-                  left: block.items[i].indent * 16.0,
+                padding: EdgeInsetsDirectional.only(
+                  start: block.items[i].indent * 16.0,
                   bottom: i == block.items.length - 1 ? 0 : 6,
                 ),
                 child: Row(
@@ -488,7 +506,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
                       width: block.items[i].ordinal != null ? 28 : 24,
                       height: lineHeight,
                       child: Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: _buildListMarker(block.items[i], style),
                       ),
                     ),
@@ -542,7 +560,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
                           ),
                           textAlign: c < block.alignments.length
                               ? block.alignments[c]
-                              : TextAlign.left,
+                              : TextAlign.start,
                         ),
                       ),
                   ],
@@ -603,7 +621,7 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
                   style: TextStyle(
                     fontSize: 10,
                     height: 1,
-                    color: Color(0xFFFFFFFF),
+                    color: AdwColors.light1,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -690,7 +708,16 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(color: style.codeBorderColor),
                 ),
-                child: Text(token.code, style: style.codeInline),
+                child: Text.rich(
+                  TextSpan(
+                    children: _highlightMarkdownMatches(
+                      token.code,
+                      baseStyle: style.codeInline,
+                      style: style,
+                      searchQuery: searchQuery,
+                    ),
+                  ),
+                ),
               ),
             ),
           );
@@ -723,54 +750,70 @@ class _AdwMarkdownViewState extends State<AdwMarkdownView> {
     required AdwMarkdownStyle style,
     required String? searchQuery,
     TapGestureRecognizer? recognizer,
-  }) {
-    if (searchQuery == null || searchQuery.isEmpty || text.isEmpty) {
-      return [TextSpan(text: text, style: baseStyle, recognizer: recognizer)];
-    }
+  }) =>
+      _highlightMarkdownMatches(
+        text,
+        baseStyle: baseStyle,
+        style: style,
+        searchQuery: searchQuery,
+        recognizer: recognizer,
+      );
+}
 
-    final lowerText = text.toLowerCase();
-    final lowerQuery = searchQuery.toLowerCase();
-    final spans = <InlineSpan>[];
-    var start = 0;
+List<InlineSpan> _highlightMarkdownMatches(
+  String text, {
+  required TextStyle baseStyle,
+  required AdwMarkdownStyle style,
+  required String? searchQuery,
+  TapGestureRecognizer? recognizer,
+}) {
+  if (searchQuery == null || searchQuery.isEmpty || text.isEmpty) {
+    return [TextSpan(text: text, style: baseStyle, recognizer: recognizer)];
+  }
 
-    while (true) {
-      final index = lowerText.indexOf(lowerQuery, start);
-      if (index < 0) {
-        if (start < text.length) {
-          spans.add(
-            TextSpan(
-              text: text.substring(start),
-              style: baseStyle,
-              recognizer: recognizer,
-            ),
-          );
-        }
-        break;
-      }
-      if (index > start) {
-        spans.add(
-          TextSpan(
-            text: text.substring(start, index),
-            style: baseStyle,
-            recognizer: recognizer,
-          ),
-        );
-      }
+  final matches = RegExp(
+    RegExp.escape(searchQuery),
+    caseSensitive: false,
+  ).allMatches(text);
+  final spans = <InlineSpan>[];
+  var start = 0;
+
+  for (final match in matches) {
+    if (match.start > start) {
       spans.add(
         TextSpan(
-          text: text.substring(index, index + searchQuery.length),
-          style: baseStyle.copyWith(
-            backgroundColor: style.highlightBackground,
-            color: style.highlightForeground,
-          ),
+          text: text.substring(start, match.start),
+          style: baseStyle,
           recognizer: recognizer,
         ),
       );
-      start = index + searchQuery.length;
     }
-
-    return spans;
+    spans.add(
+      TextSpan(
+        text: text.substring(match.start, match.end),
+        style: baseStyle.copyWith(
+          backgroundColor: style.highlightBackground,
+          color: style.highlightForeground,
+        ),
+        recognizer: recognizer,
+      ),
+    );
+    start = match.end;
   }
+
+  if (start < text.length) {
+    spans.add(
+      TextSpan(
+        text: text.substring(start),
+        style: baseStyle,
+        recognizer: recognizer,
+      ),
+    );
+  }
+
+  return spans.isEmpty
+      ? [TextSpan(text: text, style: baseStyle, recognizer: recognizer)]
+      : spans;
 }
 
 class _AdwMarkdownCodeBlock extends StatefulWidget {
@@ -859,34 +902,41 @@ class _AdwMarkdownCodeBlockState extends State<_AdwMarkdownCodeBlock> {
                       ),
                     ),
                     if (widget.showCopyButton)
-                      IconTheme(
-                        data: IconThemeData(
-                          color: style.caption.color,
-                          size: 14,
-                        ),
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _copy,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_copied && widget.copiedIcon != null)
-                                    widget.copiedIcon!
-                                  else if (!_copied && widget.copyIcon != null)
-                                    widget.copyIcon!
-                                  else
-                                    Text(
-                                      _copied ? 'Copied' : 'Copy',
-                                      style: style.caption,
-                                    ),
-                                ],
+                      SelectionContainer.disabled(
+                        child: IconTheme(
+                          data: IconThemeData(
+                            color: style.caption.color,
+                            size: 14,
+                          ),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _copy,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_copied && widget.copiedIcon != null)
+                                      widget.copiedIcon!
+                                    else if (!_copied &&
+                                        widget.copyIcon != null)
+                                      widget.copyIcon!
+                                    else
+                                      Text(
+                                        _copied
+                                            ? AdwLocalizations.of(context)
+                                                .copiedLabel
+                                            : AdwLocalizations.of(context)
+                                                .copyLabel,
+                                        style: style.caption,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -899,7 +949,19 @@ class _AdwMarkdownCodeBlockState extends State<_AdwMarkdownCodeBlock> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(12),
-            child: Text(widget.code, style: style.codeBlock),
+            child:
+                (widget.searchQuery != null && widget.searchQuery!.isNotEmpty)
+                    ? Text.rich(
+                        TextSpan(
+                          children: _highlightMarkdownMatches(
+                            widget.code,
+                            baseStyle: style.codeBlock,
+                            style: style,
+                            searchQuery: widget.searchQuery,
+                          ),
+                        ),
+                      )
+                    : Text(widget.code, style: style.codeBlock),
           ),
         ],
       ),
@@ -984,7 +1046,7 @@ class _HorizontalRuleBlock extends _MarkdownBlock {
 
 final RegExp _headingRe = RegExp(r'^(#{1,6})\s+(.*)$');
 final RegExp _hrRe = RegExp(r'^(\*{3,}|-{3,}|_{3,})\s*$');
-final RegExp _fenceRe = RegExp(r'^```(.*)$');
+final RegExp _fenceRe = RegExp(r'^(`{3,}|~{3,})(.*)$');
 final RegExp _ulRe = RegExp(r'^(\s*)[-*+]\s+(.*)$');
 final RegExp _olRe = RegExp(r'^(\s*)(\d+)\.\s+(.*)$');
 final RegExp _taskRe = RegExp(r'^\[( |x|X)\]\s+(.*)$');
@@ -1009,8 +1071,24 @@ String _slugifyHeading(String text, Map<String, int> seen) {
 List<String> _splitTableRow(String line) {
   var trimmed = line.trim();
   if (trimmed.startsWith('|')) trimmed = trimmed.substring(1);
-  if (trimmed.endsWith('|')) trimmed = trimmed.substring(0, trimmed.length - 1);
-  return trimmed.split('|').map((c) => c.trim()).toList(growable: false);
+  if (trimmed.endsWith('|') && !trimmed.endsWith(r'\|')) {
+    trimmed = trimmed.substring(0, trimmed.length - 1);
+  }
+  final cells = <String>[];
+  final buf = StringBuffer();
+  for (int i = 0; i < trimmed.length; i++) {
+    if (trimmed[i] == r'\' && i + 1 < trimmed.length && trimmed[i + 1] == '|') {
+      buf.write('|');
+      i++;
+    } else if (trimmed[i] == '|') {
+      cells.add(buf.toString().trim());
+      buf.clear();
+    } else {
+      buf.write(trimmed[i]);
+    }
+  }
+  cells.add(buf.toString().trim());
+  return cells;
 }
 
 List<_MarkdownBlock> _parseMarkdownBlocks(String source) {
@@ -1029,17 +1107,22 @@ List<_MarkdownBlock> _parseMarkdownBlocks(String source) {
       continue;
     }
 
-    // Fenced code block
+    // Fenced code block (``` or ~~~)
     final fenceMatch = _fenceRe.firstMatch(trimmed);
     if (fenceMatch != null) {
-      final lang = fenceMatch.group(1)?.trim();
+      final fenceSeq = fenceMatch.group(1)!;
+      final fenceChar = fenceSeq[0];
+      final fenceLen = fenceSeq.length;
+      final closingRe =
+          RegExp('^${RegExp.escape(fenceChar)}{$fenceLen,}\\s*\$');
+      final lang = fenceMatch.group(2)?.trim();
       final codeLines = <String>[];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+      while (i < lines.length && !closingRe.hasMatch(lines[i].trim())) {
         codeLines.add(lines[i]);
         i++;
       }
-      if (i < lines.length) i++; // skip closing ```
+      if (i < lines.length) i++; // skip closing fence
       blocks.add(
         _CodeBlock(
           code: codeLines.join('\n'),
@@ -1130,7 +1213,13 @@ List<_MarkdownBlock> _parseMarkdownBlocks(String source) {
       while (i < lines.length &&
           lines[i].trim().isNotEmpty &&
           lines[i].contains('|')) {
-        rows.add(_splitTableRow(lines[i]));
+        final rawCells = _splitTableRow(lines[i]);
+        final normalizedRow = List<String>.generate(
+          headers.length,
+          (c) => c < rawCells.length ? rawCells[c] : '',
+          growable: false,
+        );
+        rows.add(normalizedRow);
         i++;
       }
       blocks.add(
@@ -1238,39 +1327,89 @@ class _InlineLink extends _InlineToken {
 
 final RegExp _inlineRe = RegExp(
   r'`([^`]+)`'
-  r'|\[([^\]]+)\]\(([^)\s]+)\)'
+  r'|!\[([^\]]*)\]\('
+  r'|\[([^\]]+)\]\('
   r'|\*\*\*([^*]+)\*\*\*'
   r'|\*\*([^*]+)\*\*'
   r'|~~([^~]+)~~'
   r'|\*([^*]+)\*',
 );
 
+({String url, int endIndex})? _readBalancedParenUrl(String text, int start) {
+  int depth = 1;
+  int i = start;
+  while (i < text.length) {
+    final code = text.codeUnitAt(i);
+    if (code == 0x28) {
+      depth++;
+    } else if (code == 0x29) {
+      depth--;
+      if (depth == 0) {
+        final raw = text.substring(start, i).trim();
+        final url = raw.split(RegExp(r'\s+')).first;
+        return (url: url, endIndex: i + 1);
+      }
+    } else if (code == 0x0A) {
+      return null;
+    }
+    i++;
+  }
+  return null;
+}
+
 List<_InlineToken> _tokenizeInline(String text) {
   final tokens = <_InlineToken>[];
-  var last = 0;
+  var cursor = 0;
 
-  for (final match in _inlineRe.allMatches(text)) {
-    if (match.start > last) {
-      tokens.add(_InlineText(text.substring(last, match.start)));
+  while (cursor < text.length) {
+    final match = _inlineRe.firstMatch(text.substring(cursor));
+    if (match == null) {
+      tokens.add(_InlineText(text.substring(cursor)));
+      break;
+    }
+    final matchStart = cursor + match.start;
+    final matchEnd = cursor + match.end;
+    if (matchStart > cursor) {
+      tokens.add(_InlineText(text.substring(cursor, matchStart)));
     }
     if (match.group(1) != null) {
       tokens.add(_InlineCode(match.group(1)!));
-    } else if (match.group(2) != null && match.group(3) != null) {
-      tokens.add(_InlineLink(match.group(2)!, match.group(3)!));
+      cursor = matchEnd;
+    } else if (match.group(2) != null) {
+      // Image syntax ![alt](url) -> render alt label as clickable link if URL present.
+      final parsed = _readBalancedParenUrl(text, matchEnd);
+      if (parsed != null && parsed.url.isNotEmpty) {
+        final alt = match.group(2)!.trim();
+        tokens.add(_InlineLink(alt.isEmpty ? parsed.url : alt, parsed.url));
+        cursor = parsed.endIndex;
+      } else {
+        tokens.add(_InlineText(text.substring(matchStart, matchEnd)));
+        cursor = matchEnd;
+      }
+    } else if (match.group(3) != null) {
+      final parsed = _readBalancedParenUrl(text, matchEnd);
+      if (parsed != null && parsed.url.isNotEmpty) {
+        tokens.add(_InlineLink(match.group(3)!, parsed.url));
+        cursor = parsed.endIndex;
+      } else {
+        tokens.add(_InlineText(text.substring(matchStart, matchEnd)));
+        cursor = matchEnd;
+      }
     } else if (match.group(4) != null) {
       tokens.add(_InlineBoldItalic(match.group(4)!));
+      cursor = matchEnd;
     } else if (match.group(5) != null) {
       tokens.add(_InlineBold(match.group(5)!));
+      cursor = matchEnd;
     } else if (match.group(6) != null) {
       tokens.add(_InlineStrike(match.group(6)!));
+      cursor = matchEnd;
     } else if (match.group(7) != null) {
       tokens.add(_InlineItalic(match.group(7)!));
+      cursor = matchEnd;
+    } else {
+      cursor = matchEnd;
     }
-    last = match.end;
-  }
-
-  if (last < text.length) {
-    tokens.add(_InlineText(text.substring(last)));
   }
 
   return tokens;

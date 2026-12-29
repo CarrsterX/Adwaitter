@@ -93,9 +93,11 @@ class AdwCarouselIndicatorLines extends StatelessWidget {
     if (count <= 1) return const SizedBox.shrink();
 
     final theme = AdwTheme.of(context);
-    final step = _lineLength + _lineSpacing;
+    final isRtl = orientation == Axis.horizontal &&
+        Directionality.of(context) == TextDirection.rtl;
+    const step = _lineLength + _lineSpacing;
     final length = count * step - _lineSpacing + _lineMargin * 2;
-    final thickness = _lineWidth + _lineMargin * 2 + 8.0;
+    const thickness = _lineWidth + _lineMargin * 2 + 8.0;
 
     final width = orientation == Axis.horizontal ? length : thickness;
     final height = orientation == Axis.horizontal ? thickness : length;
@@ -105,9 +107,10 @@ class AdwCarouselIndicatorLines extends StatelessWidget {
       onTapUp: onTap == null
           ? null
           : (details) {
-              final localCoord = orientation == Axis.horizontal
+              final rawCoord = orientation == Axis.horizontal
                   ? details.localPosition.dx
                   : details.localPosition.dy;
+              final localCoord = isRtl ? (width - rawCoord) : rawCoord;
               final index = ((localCoord - _lineMargin) / step)
                   .floor()
                   .clamp(0, count - 1);
@@ -122,6 +125,7 @@ class AdwCarouselIndicatorLines extends StatelessWidget {
             count: count,
             position: pos,
             orientation: orientation,
+            isRtl: isRtl,
             color: theme.colors.foreground,
             lineWidth: _lineWidth,
             lineLength: _lineLength,
@@ -139,6 +143,7 @@ class _LinesIndicatorPainter extends CustomPainter {
   final int count;
   final double position;
   final Axis orientation;
+  final bool isRtl;
   final Color color;
   final double lineWidth;
   final double lineLength;
@@ -150,6 +155,7 @@ class _LinesIndicatorPainter extends CustomPainter {
     required this.count,
     required this.position,
     required this.orientation,
+    required this.isRtl,
     required this.color,
     required this.lineWidth,
     required this.lineLength,
@@ -182,7 +188,9 @@ class _LinesIndicatorPainter extends CustomPainter {
       canvas.drawRect(rect, trackPaint);
     }
 
-    final activeOffset = position.clamp(0.0, (count - 1).toDouble()) * step;
+    final clampedPos = position.clamp(0.0, (count - 1).toDouble());
+    final effectivePos = isRtl ? ((count - 1) - clampedPos) : clampedPos;
+    final activeOffset = effectivePos * step;
     final activePaint = Paint()
       ..color = color.withValues(alpha: lineOpacityActive)
       ..isAntiAlias = true;
@@ -198,6 +206,7 @@ class _LinesIndicatorPainter extends CustomPainter {
     return oldDelegate.count != count ||
         oldDelegate.position != position ||
         oldDelegate.orientation != orientation ||
+        oldDelegate.isRtl != isRtl ||
         oldDelegate.color != color;
   }
 }

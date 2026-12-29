@@ -7,8 +7,10 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
 import '../../core/adw_spring.dart';
+import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
+import '../layout/adw_toolbar_view.dart';
 import '../layout/adw_window.dart';
 import '../overlays/adw_bottom_sheet.dart';
 import '../overlays/adw_dialog.dart';
@@ -185,6 +187,7 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
         start: _controller.value,
         end: target,
         velocity: velocity,
+        context: context,
       );
       _controller.animateWith(simulation).whenComplete(() {
         if (mounted && _animationEpoch == epoch) {
@@ -354,9 +357,11 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
     final bool applyTop = windowScope?.applyTopSafeArea ?? true;
     final bool inOverlay = AdwDialogScope.maybeOf(context) != null ||
         AdwBottomSheetScope.maybeOf(context) != null;
-    final double bottomInset = windowScope?.bottomSafeInset ?? 0.0;
+    final double bottomInset =
+        inOverlay ? 0.0 : (windowScope?.bottomSafeInset ?? 0.0);
     final double navBottomInset =
         isMobile ? adwBottomSystemInset(context) : 0.0;
+    final bool isRtl = Directionality.of(context) == TextDirection.rtl;
     final effectiveSidebarBg = widget.sidebarBackgroundColor ??
         (widget.matchContentBackground
             ? theme.colors.windowBackground
@@ -392,10 +397,17 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
         final isCollapsed = widget.collapsed ??
             (constraints.maxWidth < widget.collapseBreakpoint);
         _isCollapsed = isCollapsed;
+        if (!isCollapsed && _isSystemPredictiveBack) {
+          _isSystemPredictiveBack = false;
+          _controller.value = widget.showSidebar ? 1.0 : 0.0;
+        }
         if (_lastCollapsed != isCollapsed) {
           final isInitial = _lastCollapsed == null;
           _lastCollapsed = isCollapsed;
-          if (widget.autoHideOnCollapse && isCollapsed && widget.showSidebar) {
+          if (widget.autoHideOnCollapse &&
+              isCollapsed &&
+              widget.showSidebar &&
+              widget.onShowSidebarChanged != null) {
             if (isInitial) {
               _controller.value = 0.0;
             }
@@ -407,6 +419,7 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
           }
         }
         final isStart = widget.sidebarPosition == AdwSplitViewPosition.start;
+        final isPhysicalLeft = isRtl ? !isStart : isStart;
         final double minW = widget.minSidebarWidth;
         final double maxW =
             widget.maxSidebarWidth < minW ? minW : widget.maxSidebarWidth;
@@ -458,11 +471,12 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
               boxShadow: showShadow
                   ? [
                       BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, 0.36 * shadowProgress),
+                        color: AdwColors.dark5
+                            .withValues(alpha: 0.36 * shadowProgress),
                         blurRadius: 18.0,
                         offset: isBottom
                             ? const Offset(0, -4.0)
-                            : Offset(isStart ? 4.0 : -4.0, 0),
+                            : Offset(isPhysicalLeft ? 4.0 : -4.0, 0),
                       ),
                     ]
                   : null,
@@ -475,22 +489,26 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                         child: AdwBottomInsetConsumer(child: widget.sidebar),
                       )
                     : widget.sidebar,
-                left: isBottom ? true : isStart,
-                right: isBottom ? true : !isStart,
+                left: isBottom ? true : isPhysicalLeft,
+                right: isBottom ? true : !isPhysicalLeft,
                 top: !isBottom,
               ),
             ),
           );
         }
 
-        final bool sidebarDockedStart =
-            !_isCollapsed && widget.showSidebar && isStart;
-        final bool sidebarDockedEnd =
-            !_isCollapsed && widget.showSidebar && !isStart;
+        final bool sidebarDockedLeft =
+            !_isCollapsed && widget.showSidebar && isPhysicalLeft;
+        final bool sidebarDockedRight =
+            !_isCollapsed && widget.showSidebar && !isPhysicalLeft;
+        final bool contentHandlesTopSafeArea =
+            widget.content is AdwToolbarView &&
+                (widget.content as AdwToolbarView).topSafeArea;
         final wrappedContent = wrapPaneSafeArea(
           widget.content,
-          left: !sidebarDockedStart,
-          right: !sidebarDockedEnd,
+          left: !sidebarDockedLeft,
+          right: !sidebarDockedRight,
+          top: !contentHandlesTopSafeArea,
         );
 
         return PopScope(
@@ -591,7 +609,7 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                     if (showBottomOverlay)
                       Positioned.fill(
                         child: IgnorePointer(
-                          ignoring: !widget.showSidebar,
+                          ignoring: !widget.showSidebar || progress <= 0.001,
                           child: GestureDetector(
                             onTap: () =>
                                 widget.onShowSidebarChanged?.call(false),
@@ -600,15 +618,16 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                                       d,
                                       effectiveHeight: effectiveBottomHeight,
                                     )
-                                : (_) {},
+                                : null,
                             onVerticalDragEnd: widget.enableHideGesture
                                 ? (d) => _handleBottomDragEnd(
                                       d,
                                       effectiveHeight: effectiveBottomHeight,
                                     )
-                                : (_) {},
+                                : null,
                             child: ColoredBox(
-                              color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                              color: AdwColors.dark5
+                                  .withValues(alpha: 0.33 * progress),
                             ),
                           ),
                         ),
@@ -620,20 +639,20 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                         bottom: bottomOffset,
                         height: effectiveBottomHeight,
                         child: IgnorePointer(
-                          ignoring: !widget.showSidebar,
+                          ignoring: !widget.showSidebar || progress <= 0.001,
                           child: GestureDetector(
                             onVerticalDragUpdate: widget.enableHideGesture
                                 ? (d) => _handleBottomDragUpdate(
                                       d,
                                       effectiveHeight: effectiveBottomHeight,
                                     )
-                                : (_) {},
+                                : null,
                             onVerticalDragEnd: widget.enableHideGesture
                                 ? (d) => _handleBottomDragEnd(
                                       d,
                                       effectiveHeight: effectiveBottomHeight,
                                     )
-                                : (_) {},
+                                : null,
                             child: buildSidebarPane(
                               isBottom: true,
                               shadowProgress: progress,
@@ -663,37 +682,38 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                         onHorizontalDragUpdate: (d) => _handleDragUpdate(
                           d,
                           effectiveWidth: effectiveWidth,
-                          isStart: isStart,
+                          isStart: isPhysicalLeft,
                         ),
                         onHorizontalDragEnd: (d) => _handleDragEnd(
                           d,
                           effectiveWidth: effectiveWidth,
-                          isStart: isStart,
+                          isStart: isPhysicalLeft,
                         ),
                       ),
                     ),
                   if (showOverlay)
                     Positioned.fill(
                       child: IgnorePointer(
-                        ignoring: !widget.showSidebar,
+                        ignoring: !widget.showSidebar || progress <= 0.001,
                         child: GestureDetector(
                           onTap: () => widget.onShowSidebarChanged?.call(false),
                           onHorizontalDragUpdate: widget.enableHideGesture
                               ? (d) => _handleDragUpdate(
                                     d,
                                     effectiveWidth: effectiveWidth,
-                                    isStart: isStart,
+                                    isStart: isPhysicalLeft,
                                   )
                               : null,
                           onHorizontalDragEnd: widget.enableHideGesture
                               ? (d) => _handleDragEnd(
                                     d,
                                     effectiveWidth: effectiveWidth,
-                                    isStart: isStart,
+                                    isStart: isPhysicalLeft,
                                   )
                               : null,
                           child: ColoredBox(
-                            color: Color.fromRGBO(0, 0, 0, 0.33 * progress),
+                            color: AdwColors.dark5
+                                .withValues(alpha: 0.33 * progress),
                           ),
                         ),
                       ),
@@ -706,20 +726,20 @@ class _AdwOverlaySplitViewState extends State<AdwOverlaySplitView>
                       end: !isStart ? offset : null,
                       width: effectiveWidth,
                       child: IgnorePointer(
-                        ignoring: !widget.showSidebar,
+                        ignoring: !widget.showSidebar || progress <= 0.001,
                         child: GestureDetector(
                           onHorizontalDragUpdate: widget.enableHideGesture
                               ? (d) => _handleDragUpdate(
                                     d,
                                     effectiveWidth: effectiveWidth,
-                                    isStart: isStart,
+                                    isStart: isPhysicalLeft,
                                   )
                               : null,
                           onHorizontalDragEnd: widget.enableHideGesture
                               ? (d) => _handleDragEnd(
                                     d,
                                     effectiveWidth: effectiveWidth,
-                                    isStart: isStart,
+                                    isStart: isPhysicalLeft,
                                   )
                               : null,
                           child: buildSidebarPane(shadowProgress: progress),

@@ -297,6 +297,16 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
   bool get _isClickable => widget.item.enabled && widget.onSelected != null;
 
   @override
+  void didUpdateWidget(covariant _AdwToggleSegment<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isClickable) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
     final duration =
@@ -328,7 +338,7 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
       }
     }
 
-    if (!widget.item.enabled) {
+    if (!_isClickable) {
       fg = fg.withValues(alpha: 0.4);
     }
 
@@ -387,11 +397,15 @@ class _AdwToggleSegmentState<T> extends State<_AdwToggleSegment<T>> {
         mouseCursor:
             _isClickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onShowHoverHighlight: (hovered) {
-          if (_isClickable && _isHovered != hovered) {
-            setState(() {
-              _isHovered = hovered;
-              if (!hovered) _isPressed = false;
-            });
+          if (!hovered) {
+            if (_isHovered || _isPressed) {
+              setState(() {
+                _isHovered = false;
+                _isPressed = false;
+              });
+            }
+          } else if (_isClickable && !_isHovered) {
+            setState(() => _isHovered = true);
           }
         },
         onShowFocusHighlight: (focused) {

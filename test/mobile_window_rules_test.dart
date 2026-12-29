@@ -9,12 +9,12 @@ void main() {
       'AdwHeaderBar hides window controls on Android and iOS but keeps them on Linux',
       (WidgetTester tester) async {
     Widget buildHeaderBar() {
-      return AdwApplication(
+      return const AdwApplication(
         home: AdwWindow(
-          headerBar: const AdwHeaderBar(
+          headerBar: AdwHeaderBar(
             title: Text('Mobile Test'),
           ),
-          child: const Center(child: Text('Body')),
+          child: Center(child: Text('Body')),
         ),
       );
     }
@@ -502,8 +502,6 @@ void main() {
   testWidgets('AdwSwitch triggers haptic lock on Android and iOS but not Linux',
       (WidgetTester tester) async {
     final List<String> hapticCalls = <String>[];
-    final List<bool> androidChannelCalls = <bool>[];
-    const styleChannel = MethodChannel('libadwaitter/style');
 
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -514,21 +512,9 @@ void main() {
         return null;
       },
     );
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      styleChannel,
-      (MethodCall methodCall) async {
-        if (methodCall.method == 'performSwitchHaptic') {
-          final args = methodCall.arguments as Map<dynamic, dynamic>;
-          androidChannelCalls.add(args['checked'] as bool);
-        }
-        return null;
-      },
-    );
     addTearDown(() {
       tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null);
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(styleChannel, null);
     });
 
     bool value = false;
@@ -556,7 +542,6 @@ void main() {
 
     // iOS: tap triggers lightImpact haptic.
     hapticCalls.clear();
-    androidChannelCalls.clear();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -568,7 +553,6 @@ void main() {
 
     // Linux: no haptic feedback.
     hapticCalls.clear();
-    androidChannelCalls.clear();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -577,7 +561,6 @@ void main() {
     await tester.tap(find.byType(AdwSwitch));
     await tester.pumpAndSettle();
     expect(hapticCalls, isEmpty);
-    expect(androidChannelCalls, isEmpty);
   });
 
   testWidgets(
@@ -594,20 +577,8 @@ void main() {
       tester.view.resetPadding();
     });
 
-    const styleChannel = MethodChannel('libadwaitter/style');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      styleChannel,
-      (MethodCall methodCall) async {
-        if (methodCall.method == 'isInMultiWindowMode') {
-          return true;
-        }
-        return null;
-      },
-    );
-    addTearDown(() {
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(styleChannel, null);
-    });
+    AdwStyleManager.delegate = _FakeStyleDelegate(inMultiWindowMode: true);
+    addTearDown(() => AdwStyleManager.resetForTesting(clearDelegate: true));
 
     await tester.pumpWidget(
       const AdwApplication(
@@ -765,31 +736,18 @@ void main() {
   });
 
   testWidgets(
-      'AdwWindow uses square corners on Windows and headerbar buttons invoke system actions',
+      'AdwWindow uses square corners on Windows and headerbar buttons invoke controller actions',
       (WidgetTester tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    const channel = MethodChannel('libadwaitter/window');
     final recordedMethods = <String>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (MethodCall call) async {
-      recordedMethods.add(call.method);
-      switch (call.method) {
-        case 'isMaximized':
-        case 'isFullscreen':
-        case 'isTiled':
-          return false;
-        case 'isActive':
-          return true;
-        default:
-          return null;
-      }
-    });
-    addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
+    AdwWindowController.defaultFactory = ({
+      int viewId = 0,
+      VoidCallback? onCloseOverride,
+    }) =>
+        _RecordingWindowController(recordedMethods);
+    addTearDown(() => AdwWindowController.defaultFactory = null);
 
     late AdwWindowScope scope;
     AdwWindowShapeScope? shapeScope;
@@ -852,33 +810,20 @@ void main() {
   });
 
   testWidgets(
-      'AdwStyleManager syncs Windows accent color, color scheme, and live updates',
+      'AdwStyleManager applies delegate appearance, dynamic accent, and live updates',
       (WidgetTester tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    AdwStyleManager.resetForTesting();
-    addTearDown(() {
-      AdwStyleManager.resetForTesting();
-      debugDefaultTargetPlatformOverride = null;
-    });
+    AdwStyleManager.resetForTesting(clearDelegate: true);
+    addTearDown(() => AdwStyleManager.resetForTesting(clearDelegate: true));
 
-    const styleChannel = MethodChannel('libadwaitter/style');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(styleChannel, (MethodCall call) async {
-      if (call.method == 'getSystemAppearance') {
-        return <String, Object>{
-          'colorScheme': 'prefer-dark',
-          'accentColor': 'purple',
-          'highContrast': false,
-          'dynamicAccentLight': 0xFF2E2E51,
-          'dynamicAccentDark': 0xFF404071,
-        };
-      }
-      return null;
-    });
-    addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(styleChannel, null);
-    });
+    final fakeDelegate = _FakeStyleDelegate(
+      initialAppearance: const AdwSystemAppearance(
+        colorScheme: AdwSystemColorScheme.preferDark,
+        accentColor: AdwAccentColor.purple,
+      ),
+      dynamicAccentLight: const Color(0xFF2E2E51),
+      dynamicAccentDark: const Color(0xFF404071),
+    );
+    AdwStyleManager.delegate = fakeDelegate;
 
     late AdwColorScheme colors;
 
@@ -900,59 +845,20 @@ void main() {
     expect(AdwStyleManager.instance.accentColor, AdwAccentColor.purple);
     expect(colors.accentColor, const Color(0xFF404071));
 
-    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      'libadwaitter/style',
-      const StandardMethodCodec().encodeMethodCall(
-        const MethodCall('onSystemAppearanceChanged', <String, Object>{
-          'colorScheme': 'prefer-light',
-          'accentColor': 'blue',
-          'highContrast': false,
-          'dynamicAccentLight': 0xFF0078D4,
-          'dynamicAccentDark': 0xFF60CDFF,
-        }),
+    AdwStyleManager.instance.applyPlatformAppearance(
+      appearance: const AdwSystemAppearance(
+        colorScheme: AdwSystemColorScheme.preferLight,
+        accentColor: AdwAccentColor.blue,
       ),
-      (_) {},
+      hasDynamicAccent: true,
+      dynamicAccentLight: const Color(0xFF0078D4),
+      dynamicAccentDark: const Color(0xFF60CDFF),
     );
     await tester.pumpAndSettle();
 
     expect(colors.isDark, isFalse);
     expect(AdwStyleManager.instance.accentColor, AdwAccentColor.blue);
     expect(colors.accentColor, const Color(0xFF0078D4));
-  });
-
-  testWidgets(
-      'AdwStyleManager skips platform style channel on unsupported Apple platforms',
-      (WidgetTester tester) async {
-    const styleChannel = MethodChannel('libadwaitter/style');
-    final calls = <String>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(styleChannel, (MethodCall call) async {
-      calls.add(call.method);
-      return null;
-    });
-    addTearDown(() {
-      AdwStyleManager.resetForTesting();
-      debugDefaultTargetPlatformOverride = null;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(styleChannel, null);
-    });
-
-    for (final platform in const [TargetPlatform.macOS, TargetPlatform.iOS]) {
-      AdwStyleManager.resetForTesting();
-      debugDefaultTargetPlatformOverride = platform;
-      await tester.pumpWidget(
-        const AdwApplication(
-          home: AdwWindow(
-            child: SizedBox.shrink(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    }
-
-    expect(calls, isEmpty);
   });
 
   testWidgets(
@@ -998,48 +904,6 @@ void main() {
     handle.close();
     await tester.pumpAndSettle();
     expect(find.text('Secondary Tab Window'), findsNothing);
-  });
-
-  testWidgets(
-      'AdwNativeWindowController.attachSubWindow forwards initialPosition and coordinates',
-      (WidgetTester tester) async {
-    const channel = MethodChannel('libadwaitter/window');
-    final payloads = <Map<Object?, Object?>>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (MethodCall call) async {
-      if (call.method == 'attachSubWindow' && call.arguments is Map) {
-        payloads.add(call.arguments as Map<Object?, Object?>);
-      }
-      return null;
-    });
-    addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
-
-    await AdwNativeWindowController.attachSubWindow(
-      windowHandle: 1234,
-      viewHandle: 0,
-      viewId: 1,
-      parentViewId: 0,
-    );
-    await AdwNativeWindowController.attachSubWindow(
-      windowHandle: 5678,
-      viewHandle: 0,
-      viewId: 2,
-      parentViewId: 0,
-      initialPosition: AdwWindowPosition.custom.name,
-      position: const Offset(120, 80),
-    );
-
-    expect(payloads, hasLength(2));
-    expect(payloads[0]['parentViewId'], 0);
-    expect(payloads[0]['initialPosition'], 'centerOnParent');
-    expect(payloads[0].containsKey('positionX'), isFalse);
-
-    expect(payloads[1]['initialPosition'], 'custom');
-    expect(payloads[1]['positionX'], 120.0);
-    expect(payloads[1]['positionY'], 80.0);
   });
 
   testWidgets(
@@ -1116,4 +980,68 @@ void main() {
     final contentRect = tester.getRect(find.text('TopContent'));
     expect(contentRect.top, headerRect.bottom);
   });
+}
+
+class _FakeStyleDelegate extends AdwStyleDelegate {
+  final bool? inMultiWindowMode;
+  final AdwSystemAppearance? initialAppearance;
+  final Color? dynamicAccentLight;
+  final Color? dynamicAccentDark;
+
+  _FakeStyleDelegate({
+    this.inMultiWindowMode,
+    this.initialAppearance,
+    this.dynamicAccentLight,
+    this.dynamicAccentDark,
+  });
+
+  @override
+  void initialize(AdwStyleManager manager) {
+    if (initialAppearance != null) {
+      manager.applyPlatformAppearance(
+        appearance: initialAppearance!,
+        hasDynamicAccent:
+            dynamicAccentLight != null || dynamicAccentDark != null,
+        dynamicAccentLight: dynamicAccentLight,
+        dynamicAccentDark: dynamicAccentDark,
+      );
+    }
+  }
+
+  @override
+  Future<void> refreshSystemAppearance(AdwStyleManager manager) async {}
+
+  @override
+  Future<bool?> isInMultiWindowMode() async => inMultiWindowMode;
+}
+
+class _RecordingWindowController extends AdwWindowController {
+  final List<String> recordedMethods;
+
+  _RecordingWindowController(this.recordedMethods);
+
+  @override
+  bool get isMaximized => false;
+
+  @override
+  bool get isActive => true;
+
+  @override
+  ValueListenable<bool>? get activeListenable => null;
+
+  @override
+  void close() => recordedMethods.add('close');
+
+  @override
+  void minimize() => recordedMethods.add('minimize');
+
+  @override
+  void maximize() => recordedMethods.add('maximize');
+
+  @override
+  void startDragging() => recordedMethods.add('startDragging');
+
+  @override
+  void beginResizeDrag(AdwWindowEdge edge) =>
+      recordedMethods.add('beginResizeDrag:${edge.name}');
 }

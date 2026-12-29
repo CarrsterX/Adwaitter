@@ -100,17 +100,31 @@ class AdwClamp extends StatelessWidget {
       tighteningThreshold,
       textScale: textScale,
     );
+    final effectiveMin = adwLengthUnitToPx(
+      unit,
+      minimumSize,
+      textScale: textScale,
+    );
+    final safeMinMargin =
+        minimumMargin.isFinite && minimumMargin > 0.0 ? minimumMargin : 0.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         if (!constraints.hasBoundedWidth) {
           return Padding(
-            padding: EdgeInsets.symmetric(horizontal: minimumMargin),
+            padding: EdgeInsets.symmetric(horizontal: safeMinMargin),
             child: Align(
               alignment: Alignment.topCenter,
               heightFactor: 1.0,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: effectiveMax),
+                constraints: BoxConstraints(
+                  minWidth: effectiveMin.isFinite && effectiveMin > 0.0
+                      ? effectiveMin
+                      : 0.0,
+                  maxWidth: effectiveMax.isFinite && effectiveMax >= 0.0
+                      ? effectiveMax
+                      : double.infinity,
+                ),
                 child: child,
               ),
             ),
@@ -118,29 +132,48 @@ class AdwClamp extends StatelessWidget {
         }
 
         final availableWidth = constraints.maxWidth;
-        final usableWidth = math.max(0.0, availableWidth - minimumMargin * 2);
-        final lower = math.min(effectiveThreshold, effectiveMax);
-        final maxVal = math.max(lower, effectiveMax);
-        final upper = lower + _easeOutTanCubic * (maxVal - lower);
+        final usableWidth = math.max(0.0, availableWidth - safeMinMargin * 2);
 
         final double contentMaxWidth;
-        if (usableWidth <= lower) {
+        if (!effectiveMax.isFinite) {
           contentMaxWidth = usableWidth;
-        } else if (usableWidth >= upper) {
-          contentMaxWidth = maxVal;
         } else {
-          final progress = (usableWidth - lower) / (upper - lower);
-          final ease = 1.0 - math.pow(1.0 - progress, 3.0);
-          contentMaxWidth = lower + (maxVal - lower) * ease;
+          final safeMax = math.max(0.0, effectiveMax);
+          final safeThreshold = effectiveThreshold.isFinite
+              ? math.max(0.0, effectiveThreshold)
+              : safeMax;
+          final lower = math.min(safeThreshold, safeMax);
+          final maxVal = math.max(lower, safeMax);
+          final upper = lower + _easeOutTanCubic * (maxVal - lower);
+
+          if (usableWidth <= lower || upper <= lower) {
+            contentMaxWidth = math.min(usableWidth, maxVal);
+          } else if (usableWidth >= upper) {
+            contentMaxWidth = maxVal;
+          } else {
+            final progress = (usableWidth - lower) / (upper - lower);
+            final ease = 1.0 - math.pow(1.0 - progress, 3.0);
+            contentMaxWidth = lower + (maxVal - lower) * ease;
+          }
         }
 
-        final double clampedMaxWidth = math.max(
-          math.min(usableWidth, minimumSize),
-          contentMaxWidth,
-        );
+        final safeMin = effectiveMin.isFinite && effectiveMin > 0.0
+            ? math.min(usableWidth, effectiveMin)
+            : 0.0;
+        double clampedMaxWidth = math.max(safeMin, contentMaxWidth);
+        if (maximumMargin != null &&
+            maximumMargin!.isFinite &&
+            maximumMargin! >= 0.0) {
+          final minWidthForMaxMargin =
+              math.max(0.0, availableWidth - maximumMargin! * 2.0);
+          clampedMaxWidth = math.max(
+            clampedMaxWidth,
+            math.min(usableWidth, minWidthForMaxMargin),
+          );
+        }
 
         return Padding(
-          padding: EdgeInsets.symmetric(horizontal: minimumMargin),
+          padding: EdgeInsets.symmetric(horizontal: safeMinMargin),
           child: Align(
             alignment: Alignment.topCenter,
             heightFactor: 1.0,

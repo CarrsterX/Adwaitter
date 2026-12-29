@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
@@ -124,11 +125,13 @@ class AdwToolbarView extends StatefulWidget {
 class _AdwToolbarViewState extends State<AdwToolbarView> {
   bool _isScrolledUnderTop = false;
   bool _isScrolledUnderBottom = false;
+  bool _metricsRebuildScheduled = false;
 
   @override
   void didUpdateWidget(covariant AdwToolbarView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.content.key != oldWidget.content.key) {
+    if (widget.content.key != oldWidget.content.key ||
+        widget.content.runtimeType != oldWidget.content.runtimeType) {
       _isScrolledUnderTop = false;
       _isScrolledUnderBottom = false;
     }
@@ -144,15 +147,31 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
     if (metrics.axis != Axis.vertical) return;
     if (_isFromCarousel(notifContext)) return;
 
-    final bool underTop = metrics.pixels > 0.5;
-    final bool underBottom = metrics.maxScrollExtent - metrics.pixels > 0.5;
+    final bool isReversed = metrics.axisDirection == AxisDirection.up;
+    final double distFromTop = isReversed
+        ? metrics.maxScrollExtent - metrics.pixels
+        : metrics.pixels - metrics.minScrollExtent;
+    final double distFromBottom = isReversed
+        ? metrics.pixels - metrics.minScrollExtent
+        : metrics.maxScrollExtent - metrics.pixels;
+    final bool underTop = distFromTop > 0.5;
+    final bool underBottom = distFromBottom > 0.5;
 
     if (underTop != _isScrolledUnderTop ||
         underBottom != _isScrolledUnderBottom) {
-      setState(() {
-        _isScrolledUnderTop = underTop;
-        _isScrolledUnderBottom = underBottom;
-      });
+      _isScrolledUnderTop = underTop;
+      _isScrolledUnderBottom = underBottom;
+      final phase = SchedulerBinding.instance.schedulerPhase;
+      if (phase == SchedulerPhase.idle ||
+          phase == SchedulerPhase.postFrameCallbacks) {
+        if (mounted) setState(() {});
+      } else if (!_metricsRebuildScheduled) {
+        _metricsRebuildScheduled = true;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          _metricsRebuildScheduled = false;
+          if (mounted) setState(() {});
+        });
+      }
     }
   }
 
@@ -176,7 +195,10 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
       ),
     );
 
-    if (widget.topBar != null || widget.bottomBar != null) {
+    if (widget.topBar != null ||
+        widget.bottomBar != null ||
+        widget.loading ||
+        widget.progress != null) {
       body = Stack(
         children: [
           Positioned.fill(child: body),
@@ -354,6 +376,10 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
       );
     }
 
+    final bool bottomBarRevealed = resolvedBottomBar != null &&
+        !(widget.bottomBar is AdwViewSwitcherBar &&
+            !(widget.bottomBar as AdwViewSwitcherBar).reveal);
+
     // Paint topBar last so raised headerbar shadows cast cleanly onto the
     // content area below it, while preserving logical top -> content -> bottom
     // keyboard Tab order and avoiding RenderFlex overflow on transient small
@@ -369,17 +395,20 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                 id: _AdwToolbarSlot.bottomBar,
                 child: FocusTraversalOrder(
                   order: const NumericFocusOrder(3.0),
-                  child: _BottomInsetPadding(
-                    backgroundColor: widget.bottomBarBackgroundColor ??
-                        (widget.bottomBarStyle != AdwToolbarStyle.flat ||
-                                widget.bottomBar is AdwTabBottomBar ||
-                                (widget.bottomBar is AdwViewSwitcherBar &&
-                                    !(widget.bottomBar as AdwViewSwitcherBar)
-                                        .isFlat)
-                            ? theme.colors.headerBarBackground
-                            : null),
-                    child: resolvedBottomBar,
-                  ),
+                  child: bottomBarRevealed
+                      ? _BottomInsetPadding(
+                          backgroundColor: widget.bottomBarBackgroundColor ??
+                              (widget.bottomBarStyle != AdwToolbarStyle.flat ||
+                                      widget.bottomBar is AdwTabBottomBar ||
+                                      (widget.bottomBar is AdwViewSwitcherBar &&
+                                          !(widget.bottomBar
+                                                  as AdwViewSwitcherBar)
+                                              .isFlat)
+                                  ? theme.colors.headerBarBackground
+                                  : null),
+                          child: resolvedBottomBar,
+                        )
+                      : resolvedBottomBar,
                 ),
               ),
             LayoutId(
@@ -391,11 +420,13 @@ class _AdwToolbarViewState extends State<AdwToolbarView> {
                     final bool delegateBottomInsetToChild =
                         widget.content is AdwOverlaySplitView ||
                             widget.content is AdwNavigationSplitView;
-                    Widget resolvedBody = (widget.bottomBar == null &&
+                    Widget resolvedBody = (!bottomBarRevealed &&
                             widget.bottomSafeArea &&
                             !delegateBottomInsetToChild)
                         ? _BottomInsetPadding(child: body)
-                        : body;
+                        : (bottomBarRevealed
+                            ? AdwBottomInsetConsumer(child: body)
+                            : body);
                     if (resolvedTopBar != null && applyTopSafeArea) {
                       resolvedBody = MediaQuery.removePadding(
                         context: bodyContext,

@@ -79,8 +79,7 @@ abstract class AdwGeneratedLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,9 +87,7 @@ abstract class AdwGeneratedLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -242,6 +239,126 @@ abstract class AdwGeneratedLocalizations {
   /// In en, this message translates to:
   /// **'Try a different search'**
   String get noResultsDescription;
+
+  /// Default Apply button label in AdwEntryRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get applyLabel;
+
+  /// Context menu action to open the emoji picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Insert Emoji'**
+  String get insertEmojiLabel;
+
+  /// Confirmation label shown after copying a code block.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copiedLabel;
+
+  /// Heading for GitHub-flavored Markdown Note callout.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get alertNoteLabel;
+
+  /// Heading for GitHub-flavored Markdown Tip callout.
+  ///
+  /// In en, this message translates to:
+  /// **'Tip'**
+  String get alertTipLabel;
+
+  /// Heading for GitHub-flavored Markdown Important callout.
+  ///
+  /// In en, this message translates to:
+  /// **'Important'**
+  String get alertImportantLabel;
+
+  /// Heading for GitHub-flavored Markdown Warning callout.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get alertWarningLabel;
+
+  /// Heading for GitHub-flavored Markdown Caution callout.
+  ///
+  /// In en, this message translates to:
+  /// **'Caution'**
+  String get alertCautionLabel;
+
+  /// Default placeholder text with ellipsis for inline search bars.
+  ///
+  /// In en, this message translates to:
+  /// **'Search…'**
+  String get searchEllipsisPlaceholder;
+
+  /// Label for the floating New Tab button in AdwTabOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'New Tab'**
+  String get newTabLabel;
+
+  /// Header title showing the number of open tabs in AdwTabOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 tab} other{{count} tabs}}'**
+  String tabCountLabel(int count);
+
+  /// Default section header in AdwSearchResultsView.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Results'**
+  String get searchResultsTitle;
+
+  /// Default empty state message when a search query yields no results.
+  ///
+  /// In en, this message translates to:
+  /// **'No results found'**
+  String get emptySearchResultsText;
+
+  /// Default prompt shown in AdwSearchResultsView when the query is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to search'**
+  String get emptySearchQueryText;
+
+  /// Default title for AdwPreferencesDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get preferencesDialogTitle;
+
+  /// Default search field placeholder in AdwPreferencesDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Search preferences'**
+  String get searchPreferencesPlaceholder;
+
+  /// Default title for AdwShortcutsDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get shortcutsDialogTitle;
+
+  /// Default search field placeholder in AdwShortcutsDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Search shortcuts'**
+  String get searchShortcutsPlaceholder;
+
+  /// Accessible semantic label for dismissing modal barriers and popovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismissLabel;
+
+  /// Default header label for the primary name column in AdwItemView.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get nameColumnLabel;
 }
 
 class _AdwGeneratedLocalizationsDelegate

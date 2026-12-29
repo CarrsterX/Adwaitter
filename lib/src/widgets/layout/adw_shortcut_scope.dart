@@ -1,9 +1,44 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'adw_window.dart';
+
+WeakReference<PointerEvent>? _lastHandledMouseNavBackEvent;
+WeakReference<PointerEvent>? _lastHandledMouseNavForwardEvent;
+
+/// Handles mouse back/forward side buttons ([kBackMouseButton] /
+/// [kForwardMouseButton]) for a [PointerDownEvent].
+///
+/// Deduplicates nested listeners using the untransformed root event
+/// (`event.original ?? event`) with weak identity tracking so only the
+/// innermost eligible handler fires across transformed coordinate spaces.
+/// Returns `true` if [onBack] or [onForward] was invoked.
+bool adwHandleMouseNavigationEvent(
+  PointerDownEvent event, {
+  VoidCallback? onBack,
+  VoidCallback? onForward,
+}) {
+  final PointerEvent canonical = event.original ?? event;
+  if ((event.buttons & kBackMouseButton) != 0 &&
+      onBack != null &&
+      !identical(_lastHandledMouseNavBackEvent?.target, canonical)) {
+    _lastHandledMouseNavBackEvent = WeakReference<PointerEvent>(canonical);
+    onBack();
+    return true;
+  }
+  if ((event.buttons & kForwardMouseButton) != 0 &&
+      onForward != null &&
+      !identical(_lastHandledMouseNavForwardEvent?.target, canonical)) {
+    _lastHandledMouseNavForwardEvent = WeakReference<PointerEvent>(canonical);
+    onForward();
+    return true;
+  }
+  return false;
+}
 
 /// Sentinel [ShortcutActivator] indicating that a shortcut slot should use its
 /// platform-aware default (`Cmd` on macOS, `Ctrl` on Linux, Windows, Android,
@@ -214,6 +249,16 @@ class AdwShortcutScope extends StatefulWidget {
   /// Optional extra shortcuts merged on top of [bindings].
   final Map<ShortcutActivator, VoidCallback>? extraShortcuts;
 
+  /// Optional callback invoked when the mouse back button is pressed inside
+  /// this scope (only when non-null, so unhandled events can bubble to an
+  /// enclosing navigation view).
+  final VoidCallback? onMouseBack;
+
+  /// Optional callback invoked when the mouse forward button is pressed inside
+  /// this scope (only when non-null, so unhandled events can bubble to an
+  /// enclosing navigation view).
+  final VoidCallback? onMouseForward;
+
   /// Whether this scope should request focus automatically when mounted.
   final bool autofocus;
 
@@ -227,6 +272,8 @@ class AdwShortcutScope extends StatefulWidget {
     super.key,
     required this.bindings,
     this.extraShortcuts,
+    this.onMouseBack,
+    this.onMouseForward,
     this.autofocus = true,
     this.debugLabel,
     required this.child,
@@ -241,16 +288,23 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
     debugLabel: widget.debugLabel ?? 'AdwShortcutScope',
   );
   bool _wasWindowActive = false;
+  bool _isWindowActive = true;
+  ModalRoute<dynamic>? _route;
 
   void _ensureFocusIfIdle() {
     if (!widget.autofocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _focusNode.hasFocus) return;
+      if (!mounted || _focusNode.hasFocus || !_focusNode.canRequestFocus) {
+        return;
+      }
+      if (!_isWindowActive || (_route != null && !_route!.isCurrent)) {
+        return;
+      }
       final primary = FocusManager.instance.primaryFocus;
-      final inEditable =
-          primary?.context?.findAncestorWidgetOfExactType<EditableText>() !=
-              null;
-      if (!inEditable) {
+      final scope = _focusNode.enclosingScope;
+      // Only claim focus when focus is genuinely idle (not held by a modal
+      // dialog, popover, button, or editable text field).
+      if (primary == null || primary == scope) {
         _focusNode.requestFocus();
       }
     });
@@ -265,21 +319,20 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
 
   void _onGlobalFocusChange() {
     if (!mounted || _focusNode.hasFocus || !widget.autofocus) return;
+    if (!_isWindowActive || (_route != null && !_route!.isCurrent)) return;
     final primary = FocusManager.instance.primaryFocus;
     final scope = _focusNode.enclosingScope;
     if (primary == null || primary == scope) {
-      final isActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
-      final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-      if (isActive && isCurrentRoute) {
-        _ensureFocusIfIdle();
-      }
+      _ensureFocusIfIdle();
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = ModalRoute.of(context);
     final isActive = AdwWindowScope.maybeOf(context)?.isActive ?? true;
+    _isWindowActive = isActive;
     if (isActive && !_wasWindowActive) {
       _ensureFocusIfIdle();
     }
@@ -306,10 +359,15 @@ class _AdwShortcutScopeState extends State<AdwShortcutScope> {
         autofocus: widget.autofocus,
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) {
+          onPointerDown: (event) {
             if (!_focusNode.hasFocus) {
               _focusNode.requestFocus();
             }
+            adwHandleMouseNavigationEvent(
+              event,
+              onBack: widget.onMouseBack,
+              onForward: widget.onMouseForward,
+            );
           },
           child: widget.child,
         ),

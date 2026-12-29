@@ -169,4 +169,128 @@ void main() {
 
     expect(controller.currentPage, 0);
   });
+
+  testWidgets(
+      'horizontal AdwCarousel preserves touch vertical scrolling inside nested AdwStatusPage',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 260));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = AdwCarouselController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      AdwApplication(
+        home: AdwWindow(
+          child: AdwCarousel(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            children: const [
+              AdwStatusPage(
+                icon: SizedBox(width: 128, height: 128),
+                title: Text('Carousel'),
+                description: Text(
+                  'A long description that overflows vertically on landscape mobile screens and must scroll via touch.',
+                ),
+              ),
+              Center(child: Text('Page 2')),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final descBefore = tester.getRect(
+      find.textContaining('A long description'),
+    );
+    final scrollableState = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(AdwStatusPage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollableState.position.maxScrollExtent, greaterThan(0.0));
+
+    // Drag vertically with a touch pointer on Android/mobile.
+    final gesture = await tester.startGesture(
+      const Offset(320, 180),
+      kind: PointerDeviceKind.touch,
+    );
+    for (int i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, -25));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final descAfter = tester.getRect(
+      find.textContaining('A long description'),
+    );
+    expect(scrollableState.position.pixels, greaterThan(0.0));
+    expect(descAfter.top, lessThan(descBefore.top));
+    expect(controller.currentPage, 0);
+  });
+
+  testWidgets(
+      'vertical AdwCarousel scrolls nested page content first and hands off to next page at edge',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 300));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = AdwCarouselController();
+    addTearDown(controller.dispose);
+    final innerScroll = ScrollController();
+    addTearDown(innerScroll.dispose);
+
+    await tester.pumpWidget(
+      AdwApplication(
+        home: AdwWindow(
+          child: AdwCarousel(
+            controller: controller,
+            scrollDirection: Axis.vertical,
+            children: [
+              SingleChildScrollView(
+                controller: innerScroll,
+                child: const SizedBox(
+                  height: 600,
+                  width: 400,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('TopContent'),
+                      Text('BottomContent'),
+                    ],
+                  ),
+                ),
+              ),
+              const Center(child: Text('SecondPage')),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Drag up from top: must scroll inner content first, staying on page 0.
+    await tester.fling(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -250),
+      600,
+    );
+    await tester.pumpAndSettle();
+    expect(innerScroll.offset, greaterThan(0));
+    expect(controller.currentPage, 0);
+
+    // Jump to bottom edge and drag past it: must hand off to page 1.
+    innerScroll.jumpTo(innerScroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.fling(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -220),
+      900,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.currentPage, 1);
+  });
 }

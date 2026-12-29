@@ -4,3 +4,4 @@ output-class: AdwGeneratedLocalizations
 output-localization-file: adw_generated_localizations.dart
 output-dir: lib/src/l10n/generated
 nullable-getter: false
+format: true

@@ -98,7 +98,7 @@ class AdwShortcutLabel extends StatelessWidget {
       return Text(
         disabledText!,
         style: theme.typography.body.copyWith(
-          color: theme.colors.foreground.withValues(alpha: 0.55),
+          color: theme.colors.secondaryForeground,
         ),
       );
     }
@@ -115,7 +115,7 @@ class AdwShortcutLabel extends StatelessWidget {
             child: Text(
               '/',
               style: theme.typography.body.copyWith(
-                color: theme.colors.foreground.withValues(alpha: 0.55),
+                color: theme.colors.secondaryForeground,
               ),
             ),
           ),
@@ -134,7 +134,7 @@ class AdwShortcutLabel extends StatelessWidget {
               child: Text(
                 token.label,
                 style: theme.typography.body.copyWith(
-                  color: theme.colors.foreground.withValues(alpha: 0.55),
+                  color: theme.colors.secondaryForeground,
                 ),
               ),
             ),
@@ -372,8 +372,8 @@ class AdwShortcutsDialog extends StatefulWidget {
   /// Creates an [AdwShortcutsDialog].
   const AdwShortcutsDialog({
     required this.sections,
-    this.title = 'Keyboard Shortcuts',
-    this.searchPlaceholder = 'Search shortcuts',
+    this.title,
+    this.searchPlaceholder,
     this.emptyTitle,
     this.emptyDescription,
     super.key,
@@ -382,11 +382,13 @@ class AdwShortcutsDialog extends StatefulWidget {
   /// The shortcut sections to display.
   final List<AdwShortcutsSection> sections;
 
-  /// Accessible dialog title (defaults to `'Keyboard Shortcuts'`).
-  final String title;
+  /// Accessible dialog title. Defaults to
+  /// `AdwLocalizations.of(context).shortcutsDialogTitle`.
+  final String? title;
 
-  /// Placeholder text shown inside the header bar search entry.
-  final String searchPlaceholder;
+  /// Placeholder text shown inside the header bar search entry. Defaults to
+  /// `AdwLocalizations.of(context).searchShortcutsPlaceholder`.
+  final String? searchPlaceholder;
 
   /// Title shown when a search query produces no results.
   final String? emptyTitle;
@@ -459,8 +461,7 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
 
     Widget content;
     if (!isSearching) {
-      final groups = <Widget>[];
-      var previousHadTitle = false;
+      final sectionsGroups = <List<Widget>>[];
       for (final section in widget.sections) {
         final visibleItems = section.items
             .where((item) => _itemVisibleForDirection(item, textDirection))
@@ -477,18 +478,28 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
 
         // In Libadwaita, untitled AdwShortcutsSections sit below the preceding
         // group with a tighter 12px gap instead of the full 18px section gap.
-        if (!hasTitle && previousHadTitle && groups.isNotEmpty) {
-          groups.add(
-            Transform.translate(
-              offset: const Offset(0, -6),
-              child: group,
-            ),
-          );
+        if (!hasTitle && sectionsGroups.isNotEmpty) {
+          sectionsGroups.last.add(group);
         } else {
-          groups.add(group);
+          sectionsGroups.add(<Widget>[group]);
         }
-        previousHadTitle = true;
       }
+
+      final groups = <Widget>[
+        for (final cluster in sectionsGroups)
+          cluster.length == 1
+              ? cluster.first
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < cluster.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      cluster[i],
+                    ],
+                  ],
+                ),
+      ];
 
       content = AdwPreferencesPage(
         groupSpacing: 18,
@@ -542,11 +553,13 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
       }
     }
 
+    final l10n = AdwLocalizations.of(context);
     return AdwDialog(
-      title: widget.title,
+      title: widget.title ?? l10n.shortcutsDialogTitle,
       contentWidth: 600,
       contentHeight: 900,
       child: AdwToolbarView(
+        bottomSafeArea: false,
         topBar: AdwHeaderBar(
           isFlat: true,
           showBackButton: false,
@@ -556,7 +569,8 @@ class _AdwShortcutsDialogState extends State<AdwShortcutsDialog> {
             child: AdwSearchEntry(
               controller: _searchController,
               focusNode: _searchFocusNode,
-              placeholder: widget.searchPlaceholder,
+              placeholder:
+                  widget.searchPlaceholder ?? l10n.searchShortcutsPlaceholder,
               useCircleClearIcon: true,
             ),
           ),
@@ -595,6 +609,7 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
     return Semantics(
       label:
           '${item.title}, ${AdwShortcutLabel.searchableText(item.accelerator)}',
+      excludeSemantics: true,
       child: FocusableActionDetector(
         focusNode: _focusNode,
         onShowFocusHighlight: (focused) {
@@ -633,8 +648,7 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
                         Text(
                           item.subtitle!,
                           style: theme.typography.caption.copyWith(
-                            color:
-                                theme.colors.foreground.withValues(alpha: 0.55),
+                            color: theme.colors.secondaryForeground,
                           ),
                         ),
                       ],
@@ -656,8 +670,8 @@ class _AdwShortcutRowState extends State<_AdwShortcutRow> {
 Future<T?> showAdwShortcutsDialog<T>({
   required BuildContext context,
   required List<AdwShortcutsSection> sections,
-  String title = 'Keyboard Shortcuts',
-  String searchPlaceholder = 'Search shortcuts',
+  String? title,
+  String? searchPlaceholder,
 }) {
   return showAdwDialog<T>(
     context: context,

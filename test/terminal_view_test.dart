@@ -41,7 +41,7 @@ void main() {
     });
 
     test(
-        'CSI 2J clears screen and scrollback on main screen, preserves on alt screen',
+        'CSI 2J clears screen while preserving scrollback and cursor; CSI 3J clears scrollback',
         () {
       final controller = AdwTerminalController(cols: 40, rows: 3);
       controller.write('l1\r\nl2\r\nl3\r\nl4\r\nl5');
@@ -51,12 +51,18 @@ void main() {
       controller.write('\x1b[?1049hALT\x1b[2J\x1b[?1049l');
       expect(controller.scrollbackLength, 2);
 
-      // Main screen CSI 2J clears both screen and scrollback.
-      controller.write('\x1b[H\x1b[2J');
+      // Main screen CSI 2J clears visible screen without destroying scrollback or moving cursor.
+      controller.write('\x1b[2;4H\x1b[2J');
+      expect(controller.scrollbackLength, 2);
+      expect(controller.cursorRow, 1);
+      expect(controller.cursorCol, 3);
+      expect(controller.lineAt(2).every((c) => c.char == ' '), isTrue);
+
+      // CSI 3J clears scrollback history.
+      controller.write('\x1b[H\x1b[3J');
       expect(controller.scrollbackLength, 0);
       expect(controller.cursorRow, 0);
       expect(controller.cursorCol, 0);
-      expect(controller.lineAt(0).every((c) => c.char == ' '), isTrue);
       controller.dispose();
     });
 

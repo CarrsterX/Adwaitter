@@ -34,7 +34,10 @@ class AdwLayoutSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = _AdwMultiLayoutScope.maybeOf(context);
-    return scope?.children[id] ?? const SizedBox.shrink();
+    final child = scope?.children[id];
+    if (child == null) return const SizedBox.shrink();
+    final slotKey = scope?.slotKeys[id];
+    return KeyedSubtree(key: slotKey, child: child);
   }
 }
 
@@ -57,7 +60,7 @@ class AdwLayoutSlot extends StatelessWidget {
 /// * [AdwBreakpointBin], for driving [layoutName] from viewport breakpoints.
 ///
 /// {@category Layout}
-class AdwMultiLayoutView extends StatelessWidget {
+class AdwMultiLayoutView extends StatefulWidget {
   /// Available named layout definitions.
   final List<AdwLayout> layouts;
 
@@ -77,15 +80,41 @@ class AdwMultiLayoutView extends StatelessWidget {
   });
 
   @override
+  State<AdwMultiLayoutView> createState() => _AdwMultiLayoutViewState();
+}
+
+class _AdwMultiLayoutViewState extends State<AdwMultiLayoutView> {
+  final Map<String, GlobalKey> _slotKeys = <String, GlobalKey>{};
+
+  void _syncSlotKeys() {
+    _slotKeys.removeWhere((id, _) => !widget.children.containsKey(id));
+    for (final id in widget.children.keys) {
+      _slotKeys.putIfAbsent(id, GlobalKey.new);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSlotKeys();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwMultiLayoutView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncSlotKeys();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (layouts.isEmpty) {
+    if (widget.layouts.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    AdwLayout activeLayout = layouts.first;
-    if (layoutName != null) {
-      for (final layout in layouts) {
-        if (layout.name == layoutName) {
+    AdwLayout activeLayout = widget.layouts.first;
+    if (widget.layoutName != null) {
+      for (final layout in widget.layouts) {
+        if (layout.name == widget.layoutName) {
           activeLayout = layout;
           break;
         }
@@ -93,7 +122,8 @@ class AdwMultiLayoutView extends StatelessWidget {
     }
 
     return _AdwMultiLayoutScope(
-      children: children,
+      children: widget.children,
+      slotKeys: Map<String, GlobalKey>.unmodifiable(_slotKeys),
       child: activeLayout.content,
     );
   }
@@ -101,9 +131,11 @@ class AdwMultiLayoutView extends StatelessWidget {
 
 class _AdwMultiLayoutScope extends InheritedWidget {
   final Map<String, Widget> children;
+  final Map<String, GlobalKey> slotKeys;
 
   const _AdwMultiLayoutScope({
     required this.children,
+    required this.slotKeys,
     required super.child,
   });
 
@@ -113,6 +145,6 @@ class _AdwMultiLayoutScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_AdwMultiLayoutScope oldWidget) {
-    return children != oldWidget.children;
+    return children != oldWidget.children || slotKeys != oldWidget.slotKeys;
   }
 }

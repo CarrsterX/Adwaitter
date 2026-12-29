@@ -62,6 +62,16 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'AdwSidebarItem');
 
   @override
+  void didUpdateWidget(covariant AdwSidebarItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && oldWidget.onTap != null) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.dispose();
     super.dispose();
@@ -71,25 +81,27 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
 
+    final isEnabled = widget.onTap != null;
+
     Color bg = const Color(0x00000000);
     if (widget.isSelected) {
-      if (_isPressed) {
+      if (isEnabled && _isPressed) {
         bg = theme.colors.sidebarSelectedActiveBackground; // 19%
-      } else if (_isHovered || _isFocused) {
+      } else if (isEnabled && (_isHovered || _isFocused)) {
         bg = theme.colors.sidebarSelectedHoverBackground; // 13%
       } else {
         bg = theme.colors
             .sidebarSelectedBackground; // 10% -> exact #424246 over #2e2e32
       }
-    } else if (_isPressed) {
+    } else if (isEnabled && _isPressed) {
       bg = theme.colors.sidebarActiveBackground; // 16%
-    } else if (_isHovered || _isFocused) {
+    } else if (isEnabled && (_isHovered || _isFocused)) {
       bg = theme.colors.sidebarHoverBackground; // 7%
     }
 
-    final effectiveFg = theme.colors.windowForeground;
-
-    final isEnabled = widget.onTap != null;
+    final effectiveFg = isEnabled
+        ? theme.colors.windowForeground
+        : theme.colors.windowForeground.withValues(alpha: 0.45);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
@@ -104,7 +116,16 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
           mouseCursor:
               isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           onShowHoverHighlight: (hovered) {
-            if (_isHovered != hovered) setState(() => _isHovered = hovered);
+            if (!hovered) {
+              if (_isHovered || _isPressed) {
+                setState(() {
+                  _isHovered = false;
+                  _isPressed = false;
+                });
+              }
+            } else if (isEnabled && !_isHovered) {
+              setState(() => _isHovered = true);
+            }
           },
           onShowFocusHighlight: (focused) {
             if (!focused) {
@@ -125,17 +146,20 @@ class _AdwSidebarItemState extends State<AdwSidebarItem> {
               : const <Type, Action<Intent>>{},
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => setState(() => _isPressed = true),
-            onTapUp: (_) => setState(() => _isPressed = false),
-            onTapCancel: () => setState(() => _isPressed = false),
-            onTap: () {
-              if (isEnabled) {
-                _focusedByPointer = true;
-                if (_isFocused) setState(() => _isFocused = false);
-                _focusNode.requestFocus();
-              }
-              widget.onTap?.call();
-            },
+            onTapDown:
+                isEnabled ? (_) => setState(() => _isPressed = true) : null,
+            onTapUp:
+                isEnabled ? (_) => setState(() => _isPressed = false) : null,
+            onTapCancel:
+                isEnabled ? () => setState(() => _isPressed = false) : null,
+            onTap: isEnabled
+                ? () {
+                    _focusedByPointer = true;
+                    if (_isFocused) setState(() => _isFocused = false);
+                    _focusNode.requestFocus();
+                    widget.onTap?.call();
+                  }
+                : null,
             child: AnimatedContainer(
               duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
               constraints: const BoxConstraints(minHeight: 40.0),

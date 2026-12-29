@@ -38,12 +38,12 @@ class AdwLocalizations {
   }
 
   AdwGeneratedLocalizations get _bundle {
-    final code = AdwGeneratedLocalizations.delegate.isSupported(locale)
-        ? locale.languageCode
-        : 'en';
+    final supported = AdwGeneratedLocalizations.delegate.isSupported(locale);
+    final effectiveLocale = supported ? locale : const Locale('en');
+    final key = effectiveLocale.toLanguageTag();
     return _bundleCache.putIfAbsent(
-      code,
-      () => lookupAdwGeneratedLocalizations(Locale(code)),
+      key,
+      () => lookupAdwGeneratedLocalizations(effectiveLocale),
     );
   }
 
@@ -118,6 +118,67 @@ class AdwLocalizations {
 
   /// Default description shown when a search query yields no results.
   String get noResultsDescription => _bundle.noResultsDescription;
+
+  /// Default "Apply" button label in [AdwEntryRow].
+  String get applyLabel => _bundle.applyLabel;
+
+  /// Context menu action label for inserting an emoji.
+  String get insertEmojiLabel => _bundle.insertEmojiLabel;
+
+  /// Confirmation label shown after copying a code block.
+  String get copiedLabel => _bundle.copiedLabel;
+
+  /// Heading for GitHub-flavored Markdown Note callouts.
+  String get alertNoteLabel => _bundle.alertNoteLabel;
+
+  /// Heading for GitHub-flavored Markdown Tip callouts.
+  String get alertTipLabel => _bundle.alertTipLabel;
+
+  /// Heading for GitHub-flavored Markdown Important callouts.
+  String get alertImportantLabel => _bundle.alertImportantLabel;
+
+  /// Heading for GitHub-flavored Markdown Warning callouts.
+  String get alertWarningLabel => _bundle.alertWarningLabel;
+
+  /// Heading for GitHub-flavored Markdown Caution callouts.
+  String get alertCautionLabel => _bundle.alertCautionLabel;
+
+  /// Default placeholder text with ellipsis for inline search bars.
+  String get searchEllipsisPlaceholder => _bundle.searchEllipsisPlaceholder;
+
+  /// Label for the floating New Tab button in [AdwTabOverview].
+  String get newTabLabel => _bundle.newTabLabel;
+
+  /// Header title showing the number of open tabs in [AdwTabOverview].
+  String tabCountLabel(int count) => _bundle.tabCountLabel(count);
+
+  /// Default section header in [AdwSearchResultsView].
+  String get searchResultsTitle => _bundle.searchResultsTitle;
+
+  /// Default empty state message when a search query yields no results.
+  String get emptySearchResultsText => _bundle.emptySearchResultsText;
+
+  /// Default prompt shown in [AdwSearchResultsView] when the query is empty.
+  String get emptySearchQueryText => _bundle.emptySearchQueryText;
+
+  /// Default title for [AdwPreferencesDialog].
+  String get preferencesDialogTitle => _bundle.preferencesDialogTitle;
+
+  /// Default search field placeholder in [AdwPreferencesDialog].
+  String get searchPreferencesPlaceholder =>
+      _bundle.searchPreferencesPlaceholder;
+
+  /// Default title for [AdwShortcutsDialog].
+  String get shortcutsDialogTitle => _bundle.shortcutsDialogTitle;
+
+  /// Default search field placeholder in [AdwShortcutsDialog].
+  String get searchShortcutsPlaceholder => _bundle.searchShortcutsPlaceholder;
+
+  /// Accessible semantic label for dismissing modal barriers and popovers.
+  String get dismissLabel => _bundle.dismissLabel;
+
+  /// Default header label for the primary name column in [AdwItemView].
+  String get nameColumnLabel => _bundle.nameColumnLabel;
 }
 
 /// Localization delegate for [AdwLocalizations].

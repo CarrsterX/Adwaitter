@@ -208,6 +208,13 @@ class AdwAboutDialog extends StatefulWidget {
   /// Optional license name displayed in the Legal subpage.
   final String? license;
 
+  /// Optional URL to the full license text linked from [license].
+  ///
+  /// When `null`, common open-source license identifiers (GPL, LGPL, MIT,
+  /// Apache, BSD, MPL) resolve automatically; unrecognized license names render
+  /// as plain text rather than linking to an unrelated license.
+  final String? licenseUrl;
+
   /// List of developer names shown in the Credits subpage.
   final List<String> developers;
 
@@ -262,6 +269,7 @@ class AdwAboutDialog extends StatefulWidget {
     this.supportUrl,
     this.copyright,
     this.license,
+    this.licenseUrl,
     this.developers = const [],
     this.artists = const [],
     this.translatorCredits,
@@ -286,6 +294,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
   late final AdwNavigationViewController _navController;
   late final ScrollController _mainScrollController;
   final FocusNode _legalFocusNode = FocusNode();
+  final Map<String, TapGestureRecognizer> _linkRecognizers =
+      <String, TapGestureRecognizer>{};
   bool _showScrolledTitle = false;
   String? _hoveredLink;
 
@@ -305,6 +315,10 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
 
   @override
   void dispose() {
+    for (final recognizer in _linkRecognizers.values) {
+      recognizer.dispose();
+    }
+    _linkRecognizers.clear();
     _legalFocusNode.dispose();
     _navController.dispose();
     _mainScrollController.dispose();
@@ -333,7 +347,8 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
 
   bool get _hasDetails =>
       (widget.comments != null && widget.comments!.isNotEmpty) ||
-      (widget.website != null && widget.website!.isNotEmpty);
+      (widget.website != null && widget.website!.isNotEmpty) ||
+      widget.links.isNotEmpty;
 
   bool get _hasCredits =>
       widget.developers.isNotEmpty ||
@@ -603,7 +618,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                       color: theme.colors.windowForeground,
                     ),
                     onPressed: () => _pushSubpage(
-                      'Acknowledgements',
+                      widget.labels.acknowledgementsLabel,
                       _buildAcknowledgementsPage,
                     ),
                   ),
@@ -880,6 +895,42 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
     );
   }
 
+  static String? _resolveLicenseUrl(String? explicitUrl, String license) {
+    if (explicitUrl != null && explicitUrl.isNotEmpty) return explicitUrl;
+    final lower = license.toLowerCase();
+    if (lower.contains('lgpl') && lower.contains('2.1')) {
+      return 'https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html';
+    }
+    if (lower.contains('lgpl') && lower.contains('3')) {
+      return 'https://www.gnu.org/licenses/lgpl-3.0.html';
+    }
+    if (lower.contains('agpl')) {
+      return 'https://www.gnu.org/licenses/agpl-3.0.html';
+    }
+    if (lower.contains('gpl') && lower.contains('3')) {
+      return 'https://www.gnu.org/licenses/gpl-3.0.html';
+    }
+    if (lower.contains('gpl') && lower.contains('2')) {
+      return 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html';
+    }
+    if (lower.contains('apache')) {
+      return 'https://www.apache.org/licenses/LICENSE-2.0';
+    }
+    if (lower.contains('mit')) {
+      return 'https://opensource.org/licenses/MIT';
+    }
+    if (lower.contains('bsd-3') || lower.contains('bsd 3')) {
+      return 'https://opensource.org/licenses/BSD-3-Clause';
+    }
+    if (lower.contains('bsd-2') || lower.contains('bsd 2')) {
+      return 'https://opensource.org/licenses/BSD-2-Clause';
+    }
+    if (lower.contains('mpl') || lower.contains('mozilla')) {
+      return 'https://www.mozilla.org/en-US/MPL/2.0/';
+    }
+    return null;
+  }
+
   InlineSpan _buildLinkSpan({
     required String id,
     required String label,
@@ -891,6 +942,10 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
   }) {
     final isHovered = _hoveredLink == id;
     final color = isHovered ? hoverColor : linkColor;
+    final recognizer = _linkRecognizers.putIfAbsent(
+      id,
+      () => TapGestureRecognizer(),
+    )..onTap = () => widget.onOpenUrl?.call(url);
     return TextSpan(
       text: label,
       mouseCursor: SystemMouseCursors.click,
@@ -903,8 +958,7 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
         decoration: TextDecoration.underline,
         decorationColor: color,
       ),
-      recognizer: TapGestureRecognizer()
-        ..onTap = () => widget.onOpenUrl?.call(url),
+      recognizer: recognizer,
     );
   }
 
@@ -967,27 +1021,35 @@ class _AdwAboutDialogState extends State<AdwAboutDialog> {
                   const SizedBox(height: 16),
                 ],
                 if (widget.license != null) ...[
-                  Text.rich(
-                    TextSpan(
-                      style: bodyStyle,
-                      children: [
-                        TextSpan(
-                          text: widget.labels.legalNoWarrantyPrefix,
-                        ),
-                        _buildLinkSpan(
-                          id: '__main_license__',
-                          label: widget.license!,
-                          url:
-                              'https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html',
-                          baseStyle: bodyStyle,
-                          linkColor: linkColor,
-                          hoverColor: hoverColor,
-                          setLegalState: setLegalState,
-                        ),
-                        TextSpan(text: widget.labels.legalNoWarrantySuffix),
-                      ],
-                    ),
-                  ),
+                  () {
+                    final resolvedLicenseUrl = _resolveLicenseUrl(
+                      widget.licenseUrl,
+                      widget.license!,
+                    );
+                    return Text.rich(
+                      TextSpan(
+                        style: bodyStyle,
+                        children: [
+                          TextSpan(
+                            text: widget.labels.legalNoWarrantyPrefix,
+                          ),
+                          if (resolvedLicenseUrl != null)
+                            _buildLinkSpan(
+                              id: '__main_license__',
+                              label: widget.license!,
+                              url: resolvedLicenseUrl,
+                              baseStyle: bodyStyle,
+                              linkColor: linkColor,
+                              hoverColor: hoverColor,
+                              setLegalState: setLegalState,
+                            )
+                          else
+                            TextSpan(text: widget.license!),
+                          TextSpan(text: widget.labels.legalNoWarrantySuffix),
+                        ],
+                      ),
+                    );
+                  }(),
                   const SizedBox(height: 20),
                 ],
                 for (final section in widget.legalSections) ...[
@@ -1030,12 +1092,13 @@ class _ChevronRightIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return SizedBox(
       width: 18,
       height: 18,
       child: CustomPaint(
         painter: AdwChevronPainter(
-          direction: AdwGlyphDirection.right,
+          direction: isRtl ? AdwGlyphDirection.left : AdwGlyphDirection.right,
           strokeWidth: 2.25,
           color: color,
         ),
@@ -1115,6 +1178,7 @@ Future<void> showAdwAboutDialog({
   String? supportUrl,
   String? copyright,
   String? license,
+  String? licenseUrl,
   List<String> developers = const [],
   List<String> artists = const [],
   String? translatorCredits,
@@ -1145,6 +1209,7 @@ Future<void> showAdwAboutDialog({
       supportUrl: supportUrl,
       copyright: copyright,
       license: license,
+      licenseUrl: licenseUrl,
       developers: developers,
       artists: artists,
       translatorCredits: translatorCredits,

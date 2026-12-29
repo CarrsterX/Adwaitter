@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
+import '../../l10n/adw_localizations.dart';
 import '../controls/adw_search_entry.dart';
 import '../controls/adw_text_selection.dart';
 import '../../theme/adw_colors.dart';
@@ -329,7 +331,17 @@ class _AdwPathBarState extends State<AdwPathBar> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
-  final Map<String, GlobalKey> _segmentKeys = <String, GlobalKey>{};
+  final List<GlobalKey> _segmentKeys = <GlobalKey>[];
+
+  void _syncSegmentKeys() {
+    final targetLength = widget.segments.length;
+    while (_segmentKeys.length < targetLength) {
+      _segmentKeys.add(GlobalKey());
+    }
+    if (_segmentKeys.length > targetLength) {
+      _segmentKeys.removeRange(targetLength, _segmentKeys.length);
+    }
+  }
 
   bool _isEditing = false;
   bool _isSearching = false;
@@ -360,6 +372,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
     if (widget.mode == AdwPathBarMode.locationEntry) {
       _textController.text = _resolvedLocation;
     }
+    _syncSegmentKeys();
     _scrollBreadcrumbsToEnd();
   }
 
@@ -376,12 +389,18 @@ class _AdwPathBarState extends State<AdwPathBar> {
         widget.controller!._segmentHitTester = _hitTestSegment;
       }
     }
+    if (oldWidget.mode != widget.mode &&
+        widget.mode == AdwPathBarMode.locationEntry) {
+      _isEditing = false;
+      _hadFocusSinceEditStart = false;
+    }
     if (widget.mode == AdwPathBarMode.locationEntry &&
         !_focused &&
         _resolvedLocation != _textController.text) {
       _textController.text = _resolvedLocation;
     }
-    if (oldWidget.segments != widget.segments) {
+    _syncSegmentKeys();
+    if (!listEquals(oldWidget.segments, widget.segments)) {
       _scrollBreadcrumbsToEnd();
     }
   }
@@ -697,7 +716,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
                         bottom: 0,
                         height: 2.0,
                         child: Align(
-                          alignment: Alignment.centerLeft,
+                          alignment: AlignmentDirectional.centerStart,
                           child: FractionallySizedBox(
                             widthFactor: clampedProgress,
                             child: Container(
@@ -718,13 +737,13 @@ class _AdwPathBarState extends State<AdwPathBar> {
 
   AdwPathSegment? _hitTestSegment(Offset globalPosition) {
     if (_showingEntry || _isSearching) return null;
-    for (final segment in widget.segments) {
-      final key = _segmentKeys[segment.value];
-      final renderObject = key?.currentContext?.findRenderObject();
+    final count = math.min(widget.segments.length, _segmentKeys.length);
+    for (int i = 0; i < count; i++) {
+      final renderObject = _segmentKeys[i].currentContext?.findRenderObject();
       if (renderObject is RenderBox && renderObject.hasSize) {
         final local = renderObject.globalToLocal(globalPosition);
         if ((Offset.zero & renderObject.size).contains(local)) {
-          return segment;
+          return widget.segments[i];
         }
       }
     }
@@ -732,6 +751,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
   }
 
   Widget _buildBreadcrumbs(AdwThemeData theme) {
+    _syncSegmentKeys();
     return MouseRegion(
       cursor: widget.allowLocationEditing
           ? SystemMouseCursors.text
@@ -759,10 +779,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
                     ),
                   ),
                 _AdwPathSegmentButton(
-                  key: _segmentKeys.putIfAbsent(
-                    widget.segments[i].value,
-                    () => GlobalKey(),
-                  ),
+                  key: _segmentKeys[i],
                   segment: widget.segments[i],
                   isCurrent: i == widget.segments.length - 1,
                   isDropTarget: (widget.dropTargetSegmentValue ??
@@ -794,7 +811,8 @@ class _AdwPathBarState extends State<AdwPathBar> {
       controller: _searchController,
       focusNode: _searchFocusNode,
       decorated: false,
-      placeholder: widget.searchPlaceholder ?? 'Search…',
+      placeholder: widget.searchPlaceholder ??
+          AdwLocalizations.of(context).searchEllipsisPlaceholder,
       placeholderStyle: theme.typography.body.copyWith(
         color: textColor.withValues(alpha: 0.55),
       ),
@@ -837,7 +855,7 @@ class _AdwPathBarState extends State<AdwPathBar> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4.0),
             child: Stack(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               children: [
                 if (widget.placeholder != null && _textController.text.isEmpty)
                   Text(
@@ -915,7 +933,7 @@ class _AdwPathSegmentButtonState extends State<_AdwPathSegmentButton> {
 
     final Color fgColor = widget.isDropTarget
         ? (theme.colors.isDark
-            ? const Color(0xFFFFFFFF)
+            ? AdwColors.light1
             : theme.colors.windowForeground)
         : (widget.isCurrent
             ? theme.colors.windowForeground

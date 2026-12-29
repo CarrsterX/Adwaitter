@@ -86,6 +86,19 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
   bool _isFocused = false;
   final FocusNode _focusNode = FocusNode(debugLabel: 'AdwComboRow');
 
+  bool get _isEnabled => widget.onSelected != null && widget.items.isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant AdwComboRow<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEnabled) {
+      _isHovered = false;
+      _isPressed = false;
+      _isFocused = false;
+      _removeOverlay();
+    }
+  }
+
   @override
   void dispose() {
     _focusNode.dispose();
@@ -106,6 +119,7 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
   }
 
   void _showPopoverMenu(BuildContext context) {
+    if (!_isEnabled) return;
     if (_popoverHandle != null && _popoverHandle!.isOpen) {
       _removeOverlay();
       return;
@@ -193,22 +207,31 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
+    final fgColor = _isEnabled
+        ? theme.colors.windowForeground
+        : theme.colors.windowForeground
+            .withValues(alpha: theme.colors.windowForeground.a * 0.45);
 
     Color rowBg = const Color(0x00000000);
-    if (_isPressed) {
-      rowBg = theme.colors.activeColor;
-    } else if (_isHovered || _isFocused) {
-      rowBg = theme.colors.hoverBackground;
+    if (_isEnabled) {
+      if (_isPressed) {
+        rowBg = theme.colors.activeColor;
+      } else if (_isHovered || _isFocused) {
+        rowBg = theme.colors.hoverBackground;
+      }
     }
 
     return Semantics(
       button: true,
-      enabled: true,
-      onTap: () => _showPopoverMenu(context),
+      enabled: _isEnabled,
+      onTap: _isEnabled ? () => _showPopoverMenu(context) : null,
       child: FocusableActionDetector(
         focusNode: _focusNode,
-        mouseCursor: SystemMouseCursors.click,
+        enabled: _isEnabled,
+        mouseCursor:
+            _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onShowHoverHighlight: (hovered) {
+          if (!_isEnabled) return;
           if (_isHovered != hovered) {
             setState(() {
               _isHovered = hovered;
@@ -221,23 +244,30 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
             setState(() => _isFocused = focused);
           }
         },
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              _showPopoverMenu(context);
-              return null;
-            },
-          ),
-        },
+        actions: _isEnabled
+            ? <Type, Action<Intent>>{
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) {
+                    _showPopoverMenu(context);
+                    return null;
+                  },
+                ),
+              }
+            : const <Type, Action<Intent>>{},
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          onTap: () {
-            _focusNode.requestFocus();
-            _showPopoverMenu(context);
-          },
+          onTapDown:
+              _isEnabled ? (_) => setState(() => _isPressed = true) : null,
+          onTapUp:
+              _isEnabled ? (_) => setState(() => _isPressed = false) : null,
+          onTapCancel:
+              _isEnabled ? () => setState(() => _isPressed = false) : null,
+          onTap: _isEnabled
+              ? () {
+                  _focusNode.requestFocus();
+                  _showPopoverMenu(context);
+                }
+              : null,
           child: AnimatedContainer(
             duration: AdwCurves.resolve(context, AdwCurves.shortDuration),
             curve: AdwCurves.standard,
@@ -259,7 +289,7 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                 if (widget.prefix != null) ...[
                   IconTheme(
                     data: IconThemeData(
-                      color: theme.colors.windowForeground,
+                      color: fgColor,
                       size: AdwMetrics.iconSizeMedium,
                     ),
                     child: widget.prefix!,
@@ -272,13 +302,20 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       DefaultTextStyle(
-                        style: theme.typography.body,
+                        style: theme.typography.body.copyWith(color: fgColor),
                         child: widget.title,
                       ),
                       if (widget.subtitle != null) ...[
                         const SizedBox(height: 2),
                         DefaultTextStyle(
-                          style: theme.typography.subtitle,
+                          style: theme.typography.subtitle.copyWith(
+                            color: _isEnabled
+                                ? theme.colors.secondaryForeground
+                                : theme.colors.secondaryForeground.withValues(
+                                    alpha: theme.colors.secondaryForeground.a *
+                                        0.55,
+                                  ),
+                          ),
                           child: widget.subtitle!,
                         ),
                       ],
@@ -296,7 +333,7 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.copyWith(
-                          color: theme.colors.windowForeground,
+                          color: fgColor,
                         ),
                       ),
                     ),
@@ -307,7 +344,7 @@ class _AdwComboRowState<T> extends State<AdwComboRow<T>> {
                       painter: AdwChevronPainter(
                         direction: AdwGlyphDirection.down,
                         strokeWidth: 2.0,
-                        color: theme.colors.windowForeground,
+                        color: fgColor,
                       ),
                     ),
                   ],
@@ -452,6 +489,7 @@ class _AdwPopoverItem extends StatefulWidget {
 class _AdwPopoverItemState extends State<_AdwPopoverItem> {
   bool _isHovered = false;
   bool _isPressed = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -460,48 +498,81 @@ class _AdwPopoverItemState extends State<_AdwPopoverItem> {
     Color bg = const Color(0x00000000);
     if (_isPressed) {
       bg = theme.colors.activeColor;
-    } else if (_isHovered) {
+    } else if (_isHovered || _isFocused) {
       bg = theme.colors.hoverColor;
     }
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() {
-        _isHovered = false;
-        _isPressed = false;
-      }),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        onTap: widget.onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(AdwMetrics.buttonRadius),
+    return Semantics(
+      button: true,
+      selected: widget.isSelected,
+      label: widget.label,
+      onTap: widget.onTap,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (hovered) {
+          if (_isHovered != hovered) {
+            setState(() {
+              _isHovered = hovered;
+              if (!hovered) _isPressed = false;
+            });
+          }
+        },
+        onShowFocusHighlight: (focused) {
+          if (_isFocused != focused) {
+            setState(() => _isFocused = focused);
+          }
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: theme.typography.body.copyWith(
-                    color: theme.colors.popoverForeground,
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTapCancel: () => setState(() => _isPressed = false),
+          onTap: widget.onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(AdwMetrics.buttonRadius),
+            ),
+            foregroundDecoration: _isFocused
+                ? BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(AdwMetrics.buttonRadius),
+                    border: Border.all(
+                      color: theme.colors.focusBorderColor,
+                      width: 2.0,
+                    ),
+                  )
+                : null,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    style: theme.typography.body.copyWith(
+                      color: theme.colors.popoverForeground,
+                    ),
                   ),
                 ),
-              ),
-              if (widget.isSelected) ...[
-                const SizedBox(width: 8),
-                CustomPaint(
-                  size: const Size(16, 16),
-                  painter: AdwCheckGlyphPainter(
-                    color: theme.colors.popoverForeground,
+                if (widget.isSelected) ...[
+                  const SizedBox(width: 8),
+                  CustomPaint(
+                    size: const Size(16, 16),
+                    painter: AdwCheckGlyphPainter(
+                      color: theme.colors.popoverForeground,
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

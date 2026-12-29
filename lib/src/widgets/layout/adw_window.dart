@@ -1,16 +1,13 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/gestures.dart'
-    show
-        PointerPanZoomEndEvent,
-        PointerPanZoomStartEvent,
-        PointerPanZoomUpdateEvent,
-        kPrimaryMouseButton;
-import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show kPrimaryMouseButton;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter/widgets.dart';
 
+import '../../core/adw_insets.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
+import '../../theme/adw_style_manager.dart';
 import '../../theme/adw_theme.dart';
 import '../navigation/adw_navigation_split_view.dart';
 import '../navigation/adw_overlay_split_view.dart';
@@ -48,10 +45,26 @@ enum AdwWindowEdge {
   bottomRight,
 }
 
+/// Factory creating a platform-backed [AdwWindowController] for a window
+/// identified by [viewId].
+///
+/// {@category Layout}
+typedef AdwWindowControllerFactory = AdwWindowController? Function({
+  int viewId,
+  VoidCallback? onCloseOverride,
+});
+
 /// Decoupled interface for native Client-Side Decorations (CSD) / frameless window control.
 ///
 /// {@category Layout}
 abstract class AdwWindowController {
+  /// Optional platform factory registered by `libadwaitter` to create native
+  /// desktop CSD window controllers.
+  ///
+  /// When `null` (or when it returns `null`), [AdwWindow] falls back to a
+  /// pure-UI no-op controller.
+  static AdwWindowControllerFactory? defaultFactory;
+
   bool get isMaximized;
   bool get isFullscreen => false;
   bool get isTiled => false;
@@ -70,402 +83,7 @@ abstract class AdwWindowController {
   void setShadowMargin(int margin) {}
   void startDragging();
   void beginResizeDrag(AdwWindowEdge edge);
-}
-
-/// Native implementation delegating to the desktop platform channel (`libadwaitter/window`).
-class AdwNativeWindowController implements AdwWindowController {
-  static const MethodChannel _channel = MethodChannel('libadwaitter/window');
-  static final Map<int, AdwNativeWindowController> _controllersByViewId =
-      <int, AdwNativeWindowController>{};
-  static bool _handlerRegistered = false;
-
-  final int viewId;
-  final VoidCallback? onCloseOverride;
-  final ValueNotifier<bool> _maximizedNotifier = ValueNotifier<bool>(false);
-  final ValueNotifier<bool> _fullscreenNotifier = ValueNotifier<bool>(false);
-  final ValueNotifier<bool> _tiledNotifier = ValueNotifier<bool>(false);
-  final ValueNotifier<bool> _hiddenNotifier = ValueNotifier<bool>(false);
-  final ValueNotifier<bool> _activeNotifier = ValueNotifier<bool>(true);
-  bool _hasReceivedActiveEvent = false;
-  final ValueNotifier<bool> _maximizeButtonHoveredNotifier =
-      ValueNotifier<bool>(false);
-  final ValueNotifier<bool> _maximizeButtonPressedNotifier =
-      ValueNotifier<bool>(false);
-  Rect? _lastMaximizeButtonRect;
-  Object? _maximizeButtonOwner;
-  late final Listenable _stateListenable = Listenable.merge([
-    _maximizedNotifier,
-    _fullscreenNotifier,
-    _tiledNotifier,
-    _hiddenNotifier,
-  ]);
-
-  AdwNativeWindowController({
-    this.viewId = 0,
-    this.onCloseOverride,
-  }) {
-    _controllersByViewId[viewId] = this;
-    _ensureChannelHandler();
-    _init();
-  }
-
-  void dispose() {
-    if (_controllersByViewId[viewId] == this) {
-      _controllersByViewId.remove(viewId);
-    }
-    _maximizedNotifier.dispose();
-    _fullscreenNotifier.dispose();
-    _tiledNotifier.dispose();
-    _hiddenNotifier.dispose();
-    _activeNotifier.dispose();
-    _maximizeButtonHoveredNotifier.dispose();
-    _maximizeButtonPressedNotifier.dispose();
-  }
-
-  static Future<void> attachSubWindow({
-    required int windowHandle,
-    required int viewHandle,
-    required int viewId,
-    int? parentViewId,
-    String initialPosition = 'centerOnParent',
-    Offset? position,
-  }) async {
-    if (kIsWeb) return;
-    try {
-      await _channel.invokeMethod('attachSubWindow', <String, Object>{
-        'windowHandle': windowHandle,
-        'viewHandle': viewHandle,
-        'viewId': viewId,
-        if (parentViewId != null) 'parentViewId': parentViewId,
-        'initialPosition': initialPosition,
-        if (position != null) 'positionX': position.dx,
-        if (position != null) 'positionY': position.dy,
-      });
-    } catch (_) {}
-  }
-
-  static Future<({int windowHandle, int viewHandle, int viewId})?>
-      getWindowHandles({int viewId = 0}) async {
-    if (kIsWeb) return null;
-    try {
-      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-        'getWindowHandles',
-        <String, Object>{'viewId': viewId},
-      );
-      if (result == null) return null;
-      final windowHandle = result['windowHandle'] as int?;
-      final viewHandle = result['viewHandle'] as int?;
-      final resolvedViewId = (result['viewId'] as int?) ?? viewId;
-      if (windowHandle == null ||
-          viewHandle == null ||
-          windowHandle == 0 ||
-          viewHandle == 0) {
-        return null;
-      }
-      return (
-        windowHandle: windowHandle,
-        viewHandle: viewHandle,
-        viewId: resolvedViewId,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<void> attachPopupWindow({
-    required int windowHandle,
-    bool acceptFocus = true,
-  }) async {
-    if (kIsWeb) return;
-    try {
-      await _channel.invokeMethod('attachPopupWindow', <String, Object>{
-        'windowHandle': windowHandle,
-        'acceptFocus': acceptFocus,
-      });
-    } catch (_) {}
-  }
-
-  /// Returns the `(x, y)` origin of the `FlView` inside its host `GtkWindow`
-  /// (i.e. the GTK3 CSD decoration/shadow margin on floating Linux windows,
-  /// or `Offset.zero` when maximized/tiled or on other platforms).
-  static Future<Offset> getViewOrigin({int? viewId}) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
-      return Offset.zero;
-    }
-    try {
-      final result = await _channel.invokeMapMethod<String, dynamic>(
-        'getViewOrigin',
-        viewId != null ? <String, Object>{'viewId': viewId} : null,
-      );
-      if (result == null) return Offset.zero;
-      final x = (result['x'] as num?)?.toDouble() ?? 0.0;
-      final y = (result['y'] as num?)?.toDouble() ?? 0.0;
-      return Offset(x, y);
-    } catch (_) {
-      return Offset.zero;
-    }
-  }
-
-  static void _ensureChannelHandler() {
-    if (kIsWeb || _handlerRegistered) return;
-    _handlerRegistered = true;
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onWindowActiveChanged') {
-        final args = call.arguments;
-        if (args is bool) {
-          final target = _controllersByViewId[0];
-          if (target != null) {
-            target._hasReceivedActiveEvent = true;
-            target._activeNotifier.value = args;
-          }
-        } else if (args is Map) {
-          final targetId = (args['viewId'] as int?) ?? 0;
-          final active = args['isActive'] as bool?;
-          if (active != null) {
-            final target = _controllersByViewId[targetId];
-            if (target != null) {
-              target._hasReceivedActiveEvent = true;
-              target._activeNotifier.value = active;
-            }
-          }
-        }
-      } else if (call.method == 'onWindowStateChanged') {
-        final Map? map = call.arguments as Map?;
-        if (map != null) {
-          final targetId = (map['viewId'] as int?) ?? 0;
-          final target = _controllersByViewId[targetId];
-          if (target != null) {
-            final isMax = map['isMaximized'] as bool?;
-            final isFull = map['isFullscreen'] as bool?;
-            final isTiled = map['isTiled'] as bool?;
-            final isHidden = map['isHidden'] as bool?;
-            if (isMax != null) target._maximizedNotifier.value = isMax;
-            if (isFull != null) target._fullscreenNotifier.value = isFull;
-            if (isTiled != null) target._tiledNotifier.value = isTiled;
-            if (isHidden != null) target._hiddenNotifier.value = isHidden;
-          }
-        }
-      } else if (call.method == 'onMaximizeButtonStateChanged') {
-        final Map? map = call.arguments as Map?;
-        if (map != null) {
-          final targetId = (map['viewId'] as int?) ?? 0;
-          final target = _controllersByViewId[targetId];
-          if (target != null) {
-            final isHovered = map['isHovered'] as bool?;
-            final isPressed = map['isPressed'] as bool?;
-            if (isHovered != null) {
-              target._maximizeButtonHoveredNotifier.value = isHovered;
-            }
-            if (isPressed != null) {
-              target._maximizeButtonPressedNotifier.value = isPressed;
-            }
-          }
-        }
-      } else if (call.method == 'onTouchpadPinch') {
-        final Map? map = call.arguments as Map?;
-        if (map != null) {
-          final viewId = (map['viewId'] as int?) ?? 0;
-          final phase = map['phase'] as String?;
-          final scale = (map['scale'] as num?)?.toDouble() ?? 1.0;
-          final x = (map['x'] as num?)?.toDouble() ?? 0.0;
-          final y = (map['y'] as num?)?.toDouble() ?? 0.0;
-          final pointerId = 0x41445700 + viewId;
-          final pos = Offset(x, y);
-          if (phase == 'start') {
-            WidgetsBinding.instance.handlePointerEvent(
-              PointerPanZoomStartEvent(
-                viewId: viewId,
-                pointer: pointerId,
-                position: pos,
-              ),
-            );
-          } else if (phase == 'update') {
-            WidgetsBinding.instance.handlePointerEvent(
-              PointerPanZoomUpdateEvent(
-                viewId: viewId,
-                pointer: pointerId,
-                position: pos,
-                scale: scale,
-              ),
-            );
-          } else if (phase == 'end') {
-            WidgetsBinding.instance.handlePointerEvent(
-              PointerPanZoomEndEvent(
-                viewId: viewId,
-                pointer: pointerId,
-                position: pos,
-              ),
-            );
-          }
-        }
-      }
-    });
-  }
-
-  void _init() async {
-    if (kIsWeb) return;
-    final args = <String, Object>{'viewId': viewId};
-    try {
-      final bool? isMax =
-          await _channel.invokeMethod<bool>('isMaximized', args);
-      if (isMax != null) {
-        _maximizedNotifier.value = isMax;
-      }
-      final bool? isFull =
-          await _channel.invokeMethod<bool>('isFullscreen', args);
-      if (isFull != null) {
-        _fullscreenNotifier.value = isFull;
-      }
-      final bool? tiled = await _channel.invokeMethod<bool>('isTiled', args);
-      if (tiled != null) {
-        _tiledNotifier.value = tiled;
-      }
-      final bool? active = await _channel.invokeMethod<bool>('isActive', args);
-      if (active != null && !_hasReceivedActiveEvent) {
-        _activeNotifier.value = active;
-      }
-    } catch (_) {}
-  }
-
-  @override
-  bool get isMaximized => _maximizedNotifier.value;
-
-  @override
-  bool get isFullscreen => _fullscreenNotifier.value;
-
-  @override
-  bool get isTiled => _tiledNotifier.value;
-
-  @override
-  bool get isHidden => _hiddenNotifier.value;
-
-  @override
-  bool get isActive => _activeNotifier.value;
-
-  @override
-  ValueListenable<bool> get activeListenable => _activeNotifier;
-
-  @override
-  Listenable get windowStateListenable => _stateListenable;
-
-  @override
-  ValueListenable<bool> get maximizeButtonHoveredListenable =>
-      _maximizeButtonHoveredNotifier;
-
-  @override
-  ValueListenable<bool> get maximizeButtonPressedListenable =>
-      _maximizeButtonPressedNotifier;
-
-  @override
-  void setMaximizeButtonRect(Rect? physicalRect, {Object? owner}) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
-    final Rect? normalized = (physicalRect == null || physicalRect.isEmpty)
-        ? null
-        : Rect.fromLTRB(
-            physicalRect.left.roundToDouble(),
-            physicalRect.top.roundToDouble(),
-            physicalRect.right.roundToDouble(),
-            physicalRect.bottom.roundToDouble(),
-          );
-    if (normalized == null) {
-      if (owner != null &&
-          _maximizeButtonOwner != null &&
-          !identical(owner, _maximizeButtonOwner)) {
-        return;
-      }
-      _maximizeButtonOwner = null;
-      if (_lastMaximizeButtonRect == null) return;
-      _lastMaximizeButtonRect = null;
-      _channel.invokeMethod(
-        'setMaximizeButtonRect',
-        <String, Object>{'viewId': viewId, 'clear': true},
-      ).catchError((_) {});
-      return;
-    }
-    _maximizeButtonOwner = owner;
-    if (normalized == _lastMaximizeButtonRect) return;
-    _lastMaximizeButtonRect = normalized;
-    _channel.invokeMethod(
-      'setMaximizeButtonRect',
-      <String, Object>{
-        'viewId': viewId,
-        'left': normalized.left,
-        'top': normalized.top,
-        'right': normalized.right,
-        'bottom': normalized.bottom,
-      },
-    ).catchError((_) {});
-  }
-
-  @override
-  void close() {
-    if (onCloseOverride != null) {
-      onCloseOverride!();
-      return;
-    }
-    if (kIsWeb) return;
-    _channel.invokeMethod(
-        'close', <String, Object>{'viewId': viewId}).catchError((_) {});
-  }
-
-  @override
-  void minimize() {
-    if (kIsWeb) return;
-    _channel.invokeMethod(
-        'minimize', <String, Object>{'viewId': viewId}).catchError((_) {});
-  }
-
-  @override
-  void maximize() {
-    if (kIsWeb) return;
-    _maximizedNotifier.value = !_maximizedNotifier.value;
-    _channel.invokeMethod(
-        'maximize', <String, Object>{'viewId': viewId}).catchError((_) {});
-  }
-
-  @override
-  void toggleFullscreen() {
-    setFullscreen(!_fullscreenNotifier.value);
-  }
-
-  @override
-  void setFullscreen(bool fullscreen) {
-    if (kIsWeb) return;
-    _fullscreenNotifier.value = fullscreen;
-    _channel.invokeMethod(
-      'setFullscreen',
-      <String, Object>{'viewId': viewId, 'fullscreen': fullscreen},
-    ).catchError((_) {});
-  }
-
-  int? _lastShadowMargin;
-
-  @override
-  void setShadowMargin(int margin) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) return;
-    if (_lastShadowMargin == margin) return;
-    _lastShadowMargin = margin;
-    _channel.invokeMethod(
-      'setShadowMargin',
-      <String, Object>{'viewId': viewId, 'margin': margin},
-    ).catchError((_) {});
-  }
-
-  @override
-  void startDragging() {
-    if (kIsWeb) return;
-    _channel.invokeMethod(
-        'startDragging', <String, Object>{'viewId': viewId}).catchError((_) {});
-  }
-
-  @override
-  void beginResizeDrag(AdwWindowEdge edge) {
-    if (kIsWeb) return;
-    _channel.invokeMethod('beginResizeDrag', <String, Object>{
-      'edge': edge.name,
-      'viewId': viewId,
-    }).catchError((_) {});
-  }
+  void dispose() {}
 }
 
 /// Inherited scope providing window state and [AdwWindowController] down the widget tree.
@@ -596,9 +214,8 @@ class AdwWindow extends StatefulWidget {
 }
 
 class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
-  static const MethodChannel _styleChannel =
-      MethodChannel('libadwaitter/style');
-  late final AdwWindowController _effectiveController;
+  late AdwWindowController _effectiveController;
+  bool _ownsController = false;
   bool _isActive = true;
   bool _isAppHidden = false;
   bool _isAndroidDesktopWindow = false;
@@ -607,19 +224,47 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _effectiveController = widget.controller ?? _createDefaultController();
+    _attachController(widget.controller);
+    _refreshAndroidWindowMode();
+  }
+
+  void _attachController(AdwWindowController? external) {
+    if (external != null) {
+      _effectiveController = external;
+      _ownsController = false;
+    } else {
+      _effectiveController = _createDefaultController();
+      _ownsController = true;
+    }
     _isActive = _effectiveController.isActive;
     _effectiveController.activeListenable?.addListener(_onActiveChanged);
     _effectiveController.windowStateListenable
         ?.addListener(_onWindowStateChanged);
-    _refreshAndroidWindowMode();
+  }
+
+  void _detachController() {
+    _effectiveController.activeListenable?.removeListener(_onActiveChanged);
+    _effectiveController.windowStateListenable
+        ?.removeListener(_onWindowStateChanged);
+    if (_ownsController) {
+      _effectiveController.dispose();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwWindow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _detachController();
+      _attachController(widget.controller);
+    }
   }
 
   Future<void> _refreshAndroidWindowMode() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final bool? inMultiWindow =
-          await _styleChannel.invokeMethod<bool>('isInMultiWindowMode');
+          await AdwStyleManager.queryInMultiWindowMode();
       if (mounted &&
           inMultiWindow != null &&
           inMultiWindow != _isAndroidDesktopWindow) {
@@ -635,9 +280,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _effectiveController.activeListenable?.removeListener(_onActiveChanged);
-    _effectiveController.windowStateListenable
-        ?.removeListener(_onWindowStateChanged);
+    _detachController();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -674,11 +317,8 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
   }
 
   AdwWindowController _createDefaultController() {
-    if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.linux ||
-            defaultTargetPlatform == TargetPlatform.windows)) {
-      return AdwNativeWindowController();
-    }
+    final created = AdwWindowController.defaultFactory?.call();
+    if (created != null) return created;
     return _NoopWindowController();
   }
 
@@ -762,7 +402,15 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
                   ),
                 )
               : widget.headerBar!,
-        Expanded(child: widget.child),
+        Expanded(
+          child: raisedWindowHeader
+              ? MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: widget.child,
+                )
+              : widget.child,
+        ),
       ],
     );
 
@@ -785,7 +433,10 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
             child: SafeArea(
               top: !_isAndroidDesktopWindow && !raisedWindowHeader,
               bottom: widget.bottomSafeArea,
-              child: windowContent,
+              child: AdwBottomInsetConsumer(
+                enabled: widget.bottomSafeArea,
+                child: windowContent,
+              ),
             ),
           ),
         );
@@ -873,7 +524,7 @@ class _AdwWindowState extends State<AdwWindow> with WidgetsBindingObserver {
         isActive: effectiveIsActive,
         isDevel: widget.isDevel,
         applyTopSafeArea: !_isAndroidDesktopWindow,
-        bottomSafeInset: effectiveBottom,
+        bottomSafeInset: delegateSafeAreaToSplitView ? effectiveBottom : 0.0,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: theme.colors.windowBackground,
@@ -924,8 +575,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
         if (enabled) ...[
           Positioned(
             top: 0,
-            left: 14,
-            right: 14,
+            left: 8,
+            right: 8,
             height: 6,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeUp,
@@ -935,8 +586,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
           ),
           Positioned(
             bottom: 0,
-            left: 14,
-            right: 14,
+            left: 8,
+            right: 8,
             height: 6,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeDown,
@@ -945,8 +596,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 14,
-            bottom: 14,
+            top: 8,
+            bottom: 8,
             left: 0,
             width: 6,
             child: _ResizeHandle(
@@ -956,8 +607,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 14,
-            bottom: 14,
+            top: 8,
+            bottom: 8,
             right: 0,
             width: 6,
             child: _ResizeHandle(
@@ -969,8 +620,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
           Positioned(
             top: 0,
             left: 0,
-            width: 14,
-            height: 14,
+            width: 8,
+            height: 8,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeUpLeft,
               edge: AdwWindowEdge.topLeft,
@@ -980,8 +631,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
           Positioned(
             top: 0,
             right: 0,
-            width: 14,
-            height: 14,
+            width: 8,
+            height: 8,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeUpRight,
               edge: AdwWindowEdge.topRight,
@@ -992,8 +643,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
           Positioned(
             bottom: 0,
             left: 0,
-            width: 14,
-            height: 14,
+            width: 8,
+            height: 8,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeDownLeft,
               edge: AdwWindowEdge.bottomLeft,
@@ -1004,8 +655,8 @@ class AdwWindowResizeOverlay extends StatelessWidget {
           Positioned(
             bottom: 0,
             right: 0,
-            width: 14,
-            height: 14,
+            width: 8,
+            height: 8,
             child: _ResizeHandle(
               cursor: SystemMouseCursors.resizeDownRight,
               edge: AdwWindowEdge.bottomRight,
@@ -1084,6 +735,8 @@ class _NoopWindowController implements AdwWindowController {
   void startDragging() {}
   @override
   void beginResizeDrag(AdwWindowEdge edge) {}
+  @override
+  void dispose() {}
 }
 
 /// Renders the upstream `assets/devel-stripes.svg` (`64x64` repeating tile with

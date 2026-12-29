@@ -72,13 +72,14 @@ class AdwOsdSurface extends StatelessWidget {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final effectiveSigma = reduceMotion ? 0.0 : blurSigma;
 
+    final bool hasBlur = effectiveSigma > 0.0;
     Widget surface = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: effectiveBg,
         borderRadius: borderRadius,
         border: border,
-        boxShadow: boxShadow,
+        boxShadow: hasBlur ? null : boxShadow,
       ),
       child: DefaultTextStyle(
         style: theme.typography.body.copyWith(color: effectiveFg),
@@ -89,7 +90,7 @@ class AdwOsdSurface extends StatelessWidget {
       ),
     );
 
-    if (effectiveSigma > 0.0) {
+    if (hasBlur) {
       surface = ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
@@ -100,6 +101,15 @@ class AdwOsdSurface extends StatelessWidget {
           child: surface,
         ),
       );
+      if (boxShadow != null && boxShadow!.isNotEmpty) {
+        surface = DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            boxShadow: boxShadow,
+          ),
+          child: surface,
+        );
+      }
     }
 
     return surface;

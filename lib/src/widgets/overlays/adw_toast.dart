@@ -65,8 +65,8 @@ class AdwToastOverlay extends StatefulWidget {
 
   /// Returns the nearest [AdwToastOverlay] state for enqueueing toasts,
   /// asserting if none exists in the widget tree.
-  static _AdwToastOverlayState of(BuildContext context) {
-    final state = context.findAncestorStateOfType<_AdwToastOverlayState>();
+  static AdwToastOverlayState of(BuildContext context) {
+    final state = context.findAncestorStateOfType<AdwToastOverlayState>();
     assert(
       state != null,
       'No AdwToastOverlay found in context. '
@@ -76,19 +76,22 @@ class AdwToastOverlay extends StatefulWidget {
   }
 
   /// Safely returns the nearest [AdwToastOverlay] state, or `null` if absent.
-  static _AdwToastOverlayState? maybeOf(BuildContext context) {
-    return context.findAncestorStateOfType<_AdwToastOverlayState>();
+  static AdwToastOverlayState? maybeOf(BuildContext context) {
+    return context.findAncestorStateOfType<AdwToastOverlayState>();
   }
 
   @override
-  State<AdwToastOverlay> createState() => _AdwToastOverlayState();
+  State<AdwToastOverlay> createState() => AdwToastOverlayState();
 }
 
-class _AdwToastOverlayState extends State<AdwToastOverlay>
+/// State for [AdwToastOverlay], obtained via [AdwToastOverlay.of] or
+/// [AdwToastOverlay.maybeOf] to show and dismiss toasts.
+class AdwToastOverlayState extends State<AdwToastOverlay>
     with SingleTickerProviderStateMixin {
   final List<AdwToast> _queue = [];
   AdwToast? _currentToast;
   Timer? _timer;
+  int _toastEpoch = 0;
   bool _isDismissing = false;
   bool _isToastHovered = false;
   bool _isToastFocused = false;
@@ -96,7 +99,9 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
   bool _isCloseFocused = false;
 
   late final AnimationController _animController;
-  late final Animation<double> _fadeAnimation;
+  late final CurvedAnimation _fadeAnimation;
+  late final CurvedAnimation _slideCurve;
+  late final CurvedAnimation _scaleCurve;
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _scaleAnimation;
 
@@ -105,39 +110,69 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: AdwCurves.windowDuration,
-      reverseDuration: AdwCurves.mediumDuration,
+      duration: AdwCurves.resolveGlobal(AdwCurves.windowDuration),
+      reverseDuration: AdwCurves.resolveGlobal(AdwCurves.mediumDuration),
     );
     _fadeAnimation = CurvedAnimation(
       parent: _animController,
       curve: AdwCurves.smooth,
       reverseCurve: Curves.linear,
     );
+    _slideCurve = CurvedAnimation(
+      parent: _animController,
+      curve: AdwCurves.smooth,
+    );
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 2.0),
       end: Offset.zero,
-    ).animate(CurvedAnimation(
+    ).animate(_slideCurve);
+    _scaleCurve = CurvedAnimation(
       parent: _animController,
-      curve: AdwCurves.smooth,
-    ));
+      curve: Curves.linear,
+    );
     _scaleAnimation = Tween<double>(
       begin: 0.85,
       end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.linear,
-    ));
+    ).animate(_scaleCurve);
+  }
+
+  void _syncAnimationDurations() {
+    _animController.duration =
+        AdwCurves.resolve(context, AdwCurves.windowDuration);
+    _animController.reverseDuration =
+        AdwCurves.resolve(context, AdwCurves.mediumDuration);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _fadeAnimation.dispose();
+    _slideCurve.dispose();
+    _scaleCurve.dispose();
     _animController.dispose();
     super.dispose();
   }
 
+  void _resetInteractionState() {
+    _isToastHovered = false;
+    _isToastFocused = false;
+    _isCloseHovered = false;
+    _isCloseFocused = false;
+  }
+
+  void _scheduleDismissTimer(AdwToast toast, int epoch) {
+    _timer?.cancel();
+    if (!_isToastHovered && !_isToastFocused) {
+      _timer = Timer(toast.timeout, () {
+        if (!mounted || _toastEpoch != epoch) return;
+        _dismissCurrentToast();
+      });
+    }
+  }
+
   /// Adds and presents a new [AdwToast].
   void addToast(AdwToast toast) {
+    if (!mounted) return;
     if (_currentToast != null) {
       final currentHasAction = _currentToast!.action != null;
       final newHasAction = toast.action != null;
@@ -148,15 +183,18 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
       }
       _timer?.cancel();
       _queue.clear();
-      _currentToast?.onDismissed?.call();
+      final previous = _currentToast;
+      final epoch = ++_toastEpoch;
+      _resetInteractionState();
       setState(() {
         _currentToast = toast;
         _isDismissing = false;
       });
+      previous?.onDismissed?.call();
+      if (!mounted || _toastEpoch != epoch) return;
+      _syncAnimationDurations();
       _animController.forward(from: 0.0);
-      if (!_isToastHovered) {
-        _timer = Timer(toast.timeout, _dismissCurrentToast);
-      }
+      _scheduleDismissTimer(toast, epoch);
       return;
     }
     _queue.add(toast);
@@ -166,14 +204,13 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
   /// Replaces [replacing] in-place if it is currently displayed, resetting
   /// its timeout, or adds [toast] normally otherwise.
   void replaceOrAddToast(AdwToast toast, {AdwToast? replacing}) {
+    if (!mounted) return;
     if (replacing != null && _currentToast == replacing && !_isDismissing) {
+      final epoch = ++_toastEpoch;
       setState(() {
         _currentToast = toast;
       });
-      _timer?.cancel();
-      if (!_isToastHovered) {
-        _timer = Timer(toast.timeout, _dismissCurrentToast);
-      }
+      _scheduleDismissTimer(toast, epoch);
       return;
     }
     addToast(toast);
@@ -181,6 +218,7 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
 
   /// Dismisses [toast] if it is currently displayed or queued.
   void dismissToast(AdwToast toast) {
+    if (!mounted) return;
     if (_currentToast == toast) {
       _dismissCurrentToast();
     } else {
@@ -190,6 +228,7 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
 
   /// Dismisses the current toast and clears any queued toasts.
   void dismissAll() {
+    if (!mounted) return;
     _queue.clear();
     if (_currentToast != null) {
       _dismissCurrentToast();
@@ -197,7 +236,9 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
   }
 
   void _showNextToast() {
+    _resetInteractionState();
     if (_queue.isEmpty) {
+      _toastEpoch++;
       if (mounted) {
         setState(() {
           _currentToast = null;
@@ -210,27 +251,30 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
       return;
     }
 
+    if (!mounted) return;
+    final nextToast = _queue.removeAt(0);
+    final epoch = ++_toastEpoch;
     setState(() {
-      _currentToast = _queue.removeAt(0);
+      _currentToast = nextToast;
       _isDismissing = false;
     });
 
+    _syncAnimationDurations();
     _animController.forward(from: 0.0);
-
-    _timer?.cancel();
-    if (!_isToastHovered) {
-      _timer = Timer(_currentToast!.timeout, () {
-        _dismissCurrentToast();
-      });
-    }
+    _scheduleDismissTimer(nextToast, epoch);
   }
 
   void _dismissCurrentToast() {
+    if (!mounted || _currentToast == null || _isDismissing) return;
     _timer?.cancel();
+    final int epoch = _toastEpoch;
+    final AdwToast dismissingToast = _currentToast!;
     setState(() => _isDismissing = true);
+    _syncAnimationDurations();
     _animController.reverse().then((_) {
-      _currentToast?.onDismissed?.call();
-      if (!mounted) return;
+      if (!mounted || _toastEpoch != epoch) return;
+      dismissingToast.onDismissed?.call();
+      if (!mounted || _toastEpoch != epoch) return;
       _showNextToast();
     });
   }
@@ -251,7 +295,9 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
             Positioned(
               left: 12,
               right: 12,
-              bottom: 22 + adwBottomSystemInset(context),
+              bottom: 22 +
+                  adwBottomSystemInset(context) +
+                  MediaQuery.viewInsetsOf(context).bottom,
               child: IgnorePointer(
                 ignoring: _isDismissing,
                 child: FocusTraversalOrder(
@@ -267,10 +313,7 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                         } else if (!_isToastHovered &&
                             _currentToast != null &&
                             !_isDismissing) {
-                          _timer?.cancel();
-                          _timer = Timer(_currentToast!.timeout, () {
-                            _dismissCurrentToast();
-                          });
+                          _scheduleDismissTimer(_currentToast!, _toastEpoch);
                         }
                       },
                       child: Align(
@@ -297,15 +340,19 @@ class _AdwToastOverlayState extends State<AdwToastOverlay>
                                   if (!_isToastFocused &&
                                       _currentToast != null &&
                                       !_isDismissing) {
-                                    _timer?.cancel();
-                                    _timer = Timer(_currentToast!.timeout, () {
-                                      _dismissCurrentToast();
-                                    });
+                                    _scheduleDismissTimer(
+                                      _currentToast!,
+                                      _toastEpoch,
+                                    );
                                   }
                                 },
                                 child: Container(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(18, 7, 8, 7),
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    18,
+                                    7,
+                                    8,
+                                    7,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: theme.colors.toastBackground,
                                     borderRadius: BorderRadius.circular(

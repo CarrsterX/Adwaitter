@@ -111,8 +111,7 @@ class AdwPreferencesPage extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 2.0, right: 2.0),
                 child: DefaultTextStyle(
                   style: theme.typography.body.copyWith(
-                    color:
-                        theme.colors.windowForeground.withValues(alpha: 0.55),
+                    color: theme.colors.secondaryForeground,
                   ),
                   textAlign: TextAlign.start,
                   child: description!,

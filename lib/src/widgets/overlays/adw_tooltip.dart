@@ -51,6 +51,14 @@ class _AdwTooltipState extends State<AdwTooltip> {
   Offset? _pointerGlobalPosition;
 
   @override
+  void didUpdateWidget(covariant AdwTooltip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message != widget.message && _entry != null) {
+      _cancelTooltip();
+    }
+  }
+
+  @override
   void dispose() {
     _cancelTooltip();
     super.dispose();
@@ -65,8 +73,14 @@ class _AdwTooltipState extends State<AdwTooltip> {
     _timer?.cancel();
     _timer = null;
     _pointerGlobalPosition = null;
-    _entry?.remove();
+    final entry = _entry;
     _entry = null;
+    if (entry != null) {
+      if (entry.mounted) {
+        entry.remove();
+      }
+      entry.dispose();
+    }
   }
 
   void _showTooltip() {
@@ -96,10 +110,16 @@ class _AdwTooltipState extends State<AdwTooltip> {
       textDirection: textDirection,
       textScaler: textScaler,
       maxLines: 2,
-    )..layout(maxWidth: 280.0);
-
-    final tipWidth = painter.width + 20.0;
-    final tipHeight = painter.height + 12.0;
+    );
+    late final double tipWidth;
+    late final double tipHeight;
+    try {
+      painter.layout(maxWidth: 280.0);
+      tipWidth = painter.width + 20.0;
+      tipHeight = painter.height + 12.0;
+    } finally {
+      painter.dispose();
+    }
 
     final pointerLocal = _pointerGlobalPosition != null
         ? overlayBox.globalToLocal(_pointerGlobalPosition!)
@@ -124,21 +144,31 @@ class _AdwTooltipState extends State<AdwTooltip> {
         left: left,
         top: top,
         child: IgnorePointer(
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-            decoration: BoxDecoration(
-              color: theme.colors.tooltipBackground,
-              borderRadius: BorderRadius.circular(8.0),
-              border: Border.all(
-                color: theme.colors.tooltipBorderColor,
-                width: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300.0),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+              decoration: BoxDecoration(
+                color: theme.colors.tooltipBackground,
+                borderRadius: BorderRadius.circular(8.0),
+                border: Border.all(
+                  color: theme.colors.tooltipBorderColor,
+                  width: 1.0,
+                ),
+                boxShadow: theme.colors.tooltipShadows,
               ),
-              boxShadow: theme.colors.tooltipShadows,
-            ),
-            child: DefaultTextStyle(
-              style: textStyle,
-              child: Text(widget.message),
+              child: Directionality(
+                textDirection: textDirection,
+                child: DefaultTextStyle(
+                  style: textStyle,
+                  child: Text(
+                    widget.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

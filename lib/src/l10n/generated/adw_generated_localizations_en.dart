@@ -79,4 +79,72 @@ class AdwGeneratedLocalizationsEn extends AdwGeneratedLocalizations {
 
   @override
   String get noResultsDescription => 'Try a different search';
+
+  @override
+  String get applyLabel => 'Apply';
+
+  @override
+  String get insertEmojiLabel => 'Insert Emoji';
+
+  @override
+  String get copiedLabel => 'Copied';
+
+  @override
+  String get alertNoteLabel => 'Note';
+
+  @override
+  String get alertTipLabel => 'Tip';
+
+  @override
+  String get alertImportantLabel => 'Important';
+
+  @override
+  String get alertWarningLabel => 'Warning';
+
+  @override
+  String get alertCautionLabel => 'Caution';
+
+  @override
+  String get searchEllipsisPlaceholder => 'Search…';
+
+  @override
+  String get newTabLabel => 'New Tab';
+
+  @override
+  String tabCountLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tabs',
+      one: '1 tab',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchResultsTitle => 'Search Results';
+
+  @override
+  String get emptySearchResultsText => 'No results found';
+
+  @override
+  String get emptySearchQueryText => 'Type to search';
+
+  @override
+  String get preferencesDialogTitle => 'Preferences';
+
+  @override
+  String get searchPreferencesPlaceholder => 'Search preferences';
+
+  @override
+  String get shortcutsDialogTitle => 'Keyboard Shortcuts';
+
+  @override
+  String get searchShortcutsPlaceholder => 'Search shortcuts';
+
+  @override
+  String get dismissLabel => 'Dismiss';
+
+  @override
+  String get nameColumnLabel => 'Name';
 }

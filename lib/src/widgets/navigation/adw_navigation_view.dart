@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../layout/adw_shortcut_scope.dart';
 import 'adw_navigation_transition.dart';
 
 /// A page inside an [AdwNavigationView], mirroring GNOME Libadwaita's
@@ -104,6 +105,8 @@ class AdwNavigationViewScope extends InheritedWidget {
 class AdwNavigationViewController extends ChangeNotifier {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final List<AdwNavigationPage> _stack = <AdwNavigationPage>[];
+  final Map<Route<dynamic>, AdwNavigationPage> _routePages =
+      <Route<dynamic>, AdwNavigationPage>{};
   bool _defaultPopOnSwipe = true;
   bool _defaultAllowMouseDrag = true;
 
@@ -121,17 +124,31 @@ class AdwNavigationViewController extends ChangeNotifier {
     required List<AdwNavigationPage> initialPages,
     required bool popOnSwipe,
     required bool allowMouseDrag,
+    bool resetStack = false,
   }) {
     _defaultPopOnSwipe = popOnSwipe;
     _defaultAllowMouseDrag = allowMouseDrag;
-    if (_stack.isEmpty) {
+    if (resetStack) {
+      _routePages.clear();
+      _stack
+        ..clear()
+        ..addAll(initialPages);
+    } else if (_stack.isEmpty) {
       _stack.addAll(initialPages);
     }
+  }
+
+  void _registerRoute(Route<dynamic> route, AdwNavigationPage page) {
+    _routePages[route] = page;
   }
 
   /// Pushes [page] onto the navigation stack with Libadwaita slide & spring transition.
   Future<T?> push<T>(
     AdwNavigationPage page, {
+    @Deprecated(
+      'Mouse-drag swipe-back is disabled to avoid interfering with text '
+      'selection; trackpad and touch gestures remain active automatically.',
+    )
     bool? allowMouseDrag,
   }) async {
     final nav = _navigatorKey.currentState;
@@ -144,19 +161,20 @@ class AdwNavigationViewController extends ChangeNotifier {
     page.onShown?.call();
     notifyListeners();
 
-    final result = await nav.push<T>(
-      AdwNavigationPageRoute<T>(
-        settings: RouteSettings(name: page.tag ?? page.title),
-        allowSwipeBack: _defaultPopOnSwipe && page.canPop,
-        allowMouseDrag: allowMouseDrag ?? _defaultAllowMouseDrag,
-        builder: (context) => AdwNavigationViewScope(
-          controller: this,
-          canPop: canPop,
-          visiblePageTitle: page.title,
-          child: page,
-        ),
+    final route = AdwNavigationPageRoute<T>(
+      settings: RouteSettings(name: page.tag ?? page.title),
+      allowSwipeBack: _defaultPopOnSwipe && page.canPop,
+      // ignore: deprecated_member_use_from_same_package
+      allowMouseDrag: allowMouseDrag ?? _defaultAllowMouseDrag,
+      builder: (context) => AdwNavigationViewScope(
+        controller: this,
+        canPop: page.canPop,
+        visiblePageTitle: page.title,
+        child: page,
       ),
     );
+    _registerRoute(route, page);
+    final result = await nav.push<T>(route);
 
     return result;
   }
@@ -174,17 +192,23 @@ class AdwNavigationViewController extends ChangeNotifier {
     if (nav == null) return false;
     final index = _stack.lastIndexWhere((p) => p.tag == tag);
     if (index == -1 || index == _stack.length - 1) return false;
-
-    nav.popUntil((route) => route.settings.name == tag);
+    final targetPage = _stack[index];
+    nav.popUntil(
+      (route) => identical(_routePages[route], targetPage) || route.isFirst,
+    );
     return true;
   }
 
   void _handleRoutePopped(Route<dynamic> route) {
-    if (_stack.length <= 1) return;
-    final popped = _stack.removeLast();
+    final popped = _routePages.remove(route);
+    if (popped == null) return;
+    final idx = _stack.lastIndexOf(popped);
+    if (idx == -1) return;
+    final wasTop = idx == _stack.length - 1;
+    _stack.removeAt(idx);
     popped.onHidden?.call();
     popped.onPopped?.call();
-    if (_stack.isNotEmpty) {
+    if (wasTop && _stack.isNotEmpty) {
       _stack.last.onShown?.call();
     }
     notifyListeners();
@@ -225,6 +249,10 @@ class AdwNavigationView extends StatefulWidget {
   final AdwNavigationViewController? controller;
 
   /// Whether horizontal mouse dragging can trigger predictive back gestures.
+  @Deprecated(
+    'Mouse-drag swipe-back is disabled to avoid interfering with text '
+    'selection; trackpad and touch gestures remain active automatically.',
+  )
   final bool allowMouseDrag;
 
   /// Whether horizontal touch/trackpad swipe-back gestures are enabled.
@@ -235,6 +263,10 @@ class AdwNavigationView extends StatefulWidget {
     required this.initialPage,
     this.initialPages,
     this.controller,
+    @Deprecated(
+      'Mouse-drag swipe-back is disabled to avoid interfering with text '
+      'selection; trackpad and touch gestures remain active automatically.',
+    )
     this.allowMouseDrag = true,
     this.popOnSwipe = true,
   });
@@ -244,28 +276,32 @@ class AdwNavigationView extends StatefulWidget {
 }
 
 class _AdwNavigationViewState extends State<AdwNavigationView> {
-  late final AdwNavigationViewController _controller;
-  late final AdwNavigationViewObserver _observer;
+  late AdwNavigationViewController _controller;
+  late AdwNavigationViewObserver _observer;
   bool _ownsController = false;
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.controller != null) {
-      _controller = widget.controller!;
+  List<AdwNavigationPage> get _effectiveInitialPages =>
+      (widget.initialPages != null && widget.initialPages!.isNotEmpty)
+          ? widget.initialPages!
+          : <AdwNavigationPage>[widget.initialPage];
+
+  void _attachController(
+    AdwNavigationViewController? external, {
+    required bool resetStack,
+  }) {
+    if (external != null) {
+      _controller = external;
+      _ownsController = false;
     } else {
       _controller = AdwNavigationViewController();
       _ownsController = true;
     }
-    final effectiveInitialPages =
-        (widget.initialPages != null && widget.initialPages!.isNotEmpty)
-            ? widget.initialPages!
-            : <AdwNavigationPage>[widget.initialPage];
-
     _controller._attachViewConfig(
-      initialPages: effectiveInitialPages,
+      initialPages: _effectiveInitialPages,
       popOnSwipe: widget.popOnSwipe,
+      // ignore: deprecated_member_use_from_same_package
       allowMouseDrag: widget.allowMouseDrag,
+      resetStack: resetStack,
     );
     _controller.addListener(_onStackChanged);
     _observer = AdwNavigationViewObserver(
@@ -273,8 +309,37 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
       onPop: _controller._handleRoutePopped,
       onPopCompleted: _dispatchNavigationNotification,
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _attachController(widget.controller, resetStack: true);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _dispatchNavigationNotification());
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwNavigationView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _controller.removeListener(_onStackChanged);
+      if (_ownsController) {
+        _controller.dispose();
+      }
+      _attachController(widget.controller, resetStack: true);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _dispatchNavigationNotification());
+    } else if (widget.popOnSwipe != oldWidget.popOnSwipe ||
+        // ignore: deprecated_member_use_from_same_package
+        widget.allowMouseDrag != oldWidget.allowMouseDrag) {
+      _controller._attachViewConfig(
+        initialPages: _effectiveInitialPages,
+        popOnSwipe: widget.popOnSwipe,
+        // ignore: deprecated_member_use_from_same_package
+        allowMouseDrag: widget.allowMouseDrag,
+      );
+    }
   }
 
   @override
@@ -303,11 +368,12 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
     AdwNavigationPage page, {
     required bool isRoot,
   }) {
-    return AdwNavigationPageRoute<dynamic>(
+    final route = AdwNavigationPageRoute<dynamic>(
       settings: RouteSettings(
         name: page.tag ?? page.title,
       ),
       allowSwipeBack: !isRoot && widget.popOnSwipe && page.canPop,
+      // ignore: deprecated_member_use_from_same_package
       allowMouseDrag: widget.allowMouseDrag,
       builder: (context) => AdwNavigationViewScope(
         controller: _controller,
@@ -316,6 +382,8 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
         child: page,
       ),
     );
+    _controller._registerRoute(route, page);
+    return route;
   }
 
   @override
@@ -324,30 +392,42 @@ class _AdwNavigationViewState extends State<AdwNavigationView> {
         (widget.initialPages != null && widget.initialPages!.isNotEmpty)
             ? widget.initialPages!
             : <AdwNavigationPage>[widget.initialPage];
+    // When at the root page (stack length <= 1), AdwNavigationView has nothing
+    // to pop internally — allow the enclosing route (e.g. AdwAboutDialog /
+    // AdwPreferencesDialog) to handle close buttons, scrim taps, and back
+    // gestures even if the root AdwNavigationPage sets canPop: false.
+    final allowParentPop = _controller.navigationStack.length <= 1;
 
     return ClipRect(
       child: PopScope(
-        canPop: !_controller.canPop,
+        canPop: allowParentPop,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
+          if (!didPop && _controller.canPop) {
             _controller.pop();
           }
         },
-        child: Navigator(
-          key: _controller._navigatorKey,
-          observers: [_observer],
-          onGenerateInitialRoutes: (navigator, initialRoute) {
-            return <Route<dynamic>>[
-              for (int i = 0; i < effectiveInitialPages.length; i++)
-                _buildPageRoute(
-                  effectiveInitialPages[i],
-                  isRoot: i == 0,
-                ),
-            ];
-          },
-          onGenerateRoute: (settings) {
-            return _buildPageRoute(widget.initialPage, isRoot: true);
-          },
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (event) => adwHandleMouseNavigationEvent(
+            event,
+            onBack: _controller.canPop ? _controller.pop : null,
+          ),
+          child: Navigator(
+            key: _controller._navigatorKey,
+            observers: [_observer],
+            onGenerateInitialRoutes: (navigator, initialRoute) {
+              return <Route<dynamic>>[
+                for (int i = 0; i < effectiveInitialPages.length; i++)
+                  _buildPageRoute(
+                    effectiveInitialPages[i],
+                    isRoot: i == 0,
+                  ),
+              ];
+            },
+            onGenerateRoute: (settings) {
+              return _buildPageRoute(widget.initialPage, isRoot: true);
+            },
+          ),
         ),
       ),
     );

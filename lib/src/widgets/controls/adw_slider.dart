@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -58,7 +60,7 @@ class AdwSlider extends StatefulWidget {
     this.orientation = Axis.horizontal,
     required this.onChanged,
     this.isOsd = false,
-  });
+  }) : assert(min <= max, 'AdwSlider min must be <= max.');
 
   @override
   State<AdwSlider> createState() => _AdwSliderState();
@@ -69,15 +71,31 @@ class _AdwSliderState extends State<AdwSlider> {
   bool _active = false;
   bool _focused = false;
 
-  double get _range => (widget.max - widget.min).abs();
+  double get _effectiveMin => math.min(widget.min, widget.max);
+  double get _effectiveMax => math.max(widget.min, widget.max);
+  double get _range {
+    final diff = _effectiveMax - _effectiveMin;
+    return diff.isFinite && diff > 0 ? diff : 0.0;
+  }
 
   double _toNormalized(double val) {
-    if (_range <= 0) return 0.0;
-    return ((val - widget.min) / _range).clamp(0.0, 1.0);
+    if (!val.isFinite || _range <= 0) return 0.0;
+    return ((val - _effectiveMin) / _range).clamp(0.0, 1.0).toDouble();
   }
 
   double _fromNormalized(double norm) {
-    return widget.min + norm.clamp(0.0, 1.0) * (widget.max - widget.min);
+    final t = norm.isFinite ? norm.clamp(0.0, 1.0).toDouble() : 0.0;
+    return _effectiveMin + t * _range;
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onChanged != null && widget.onChanged == null) {
+      _hovered = false;
+      _active = false;
+      _focused = false;
+    }
   }
 
   @override
@@ -137,15 +155,28 @@ class _AdwSliderState extends State<AdwSlider> {
         onShowFocusHighlight: (focused) {
           if (_focused != focused) setState(() => _focused = focused);
         },
-        shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.arrowRight):
-              _SliderStepIntent(0.05),
-          SingleActivator(LogicalKeyboardKey.arrowUp): _SliderStepIntent(0.05),
-          SingleActivator(LogicalKeyboardKey.arrowLeft):
-              _SliderStepIntent(-0.05),
-          SingleActivator(LogicalKeyboardKey.arrowDown):
-              _SliderStepIntent(-0.05),
-        },
+        shortcuts: Directionality.of(context) == TextDirection.rtl &&
+                widget.orientation == Axis.horizontal
+            ? const <ShortcutActivator, Intent>{
+                SingleActivator(LogicalKeyboardKey.arrowRight):
+                    _SliderStepIntent(-0.05),
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    _SliderStepIntent(0.05),
+                SingleActivator(LogicalKeyboardKey.arrowLeft):
+                    _SliderStepIntent(0.05),
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    _SliderStepIntent(-0.05),
+              }
+            : const <ShortcutActivator, Intent>{
+                SingleActivator(LogicalKeyboardKey.arrowRight):
+                    _SliderStepIntent(0.05),
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    _SliderStepIntent(0.05),
+                SingleActivator(LogicalKeyboardKey.arrowLeft):
+                    _SliderStepIntent(-0.05),
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    _SliderStepIntent(-0.05),
+              },
         actions: <Type, Action<Intent>>{
           _SliderStepIntent: CallbackAction<_SliderStepIntent>(
             onInvoke: (intent) {
@@ -157,7 +188,10 @@ class _AdwSliderState extends State<AdwSlider> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             if (widget.orientation == Axis.vertical) {
-              final height = constraints.maxHeight;
+              final height = constraints.maxHeight.isFinite
+                  ? constraints.maxHeight
+                  : 200.0;
+              final thumbTravel = math.max(0.0, height - 18.0);
               void updateVertical(Offset localPosition) {
                 if (!isEnabled || height <= 0) return;
                 final next =
@@ -215,7 +249,7 @@ class _AdwSliderState extends State<AdwSlider> {
                         ),
                       ),
                       Positioned(
-                        bottom: (height - 18.0) * clampedValue,
+                        bottom: thumbTravel * clampedValue,
                         child: _SliderThumb(
                           color: thumbColor,
                           focusRingColor: _focused
@@ -231,12 +265,16 @@ class _AdwSliderState extends State<AdwSlider> {
               );
             }
 
-            final width = constraints.maxWidth;
+            final isRtl = Directionality.of(context) == TextDirection.rtl;
+            final width =
+                constraints.maxWidth.isFinite ? constraints.maxWidth : 200.0;
+            final thumbTravel = math.max(0.0, width - 18.0);
+            final markTravel = math.max(0.0, width - 2.0);
             void updateHorizontal(Offset localPosition) {
               if (!isEnabled || width <= 0) return;
-              widget.onChanged!(
-                _fromNormalized((localPosition.dx / width).clamp(0.0, 1.0)),
-              );
+              final rawFraction = (localPosition.dx / width).clamp(0.0, 1.0);
+              final norm = isRtl ? 1.0 - rawFraction : rawFraction;
+              widget.onChanged!(_fromNormalized(norm));
             }
 
             return GestureDetector(
@@ -264,10 +302,11 @@ class _AdwSliderState extends State<AdwSlider> {
               onHorizontalDragCancel:
                   isEnabled ? () => setState(() => _active = false) : null,
               child: SizedBox(
+                width: width,
                 height: 30.0,
                 child: Stack(
                   clipBehavior: Clip.none,
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   children: [
                     Container(
                       height: 6.0,
@@ -288,8 +327,8 @@ class _AdwSliderState extends State<AdwSlider> {
                     ),
                     if (widget.marks != null)
                       for (final mark in widget.marks!)
-                        Positioned(
-                          left: (width - 2.0) * _toNormalized(mark),
+                        PositionedDirectional(
+                          start: markTravel * _toNormalized(mark),
                           bottom: 0,
                           child: Container(
                             width: 2.0,
@@ -300,8 +339,8 @@ class _AdwSliderState extends State<AdwSlider> {
                             ),
                           ),
                         ),
-                    Positioned(
-                      left: (width - 18.0) * clampedValue,
+                    PositionedDirectional(
+                      start: thumbTravel * clampedValue,
                       child: _SliderThumb(
                         color: thumbColor,
                         focusRingColor: _focused

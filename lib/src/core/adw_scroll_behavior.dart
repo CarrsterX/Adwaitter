@@ -4,7 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/adw_curves.dart';
-import '../theme/adw_desktop_settings.dart';
 import '../theme/adw_theme.dart';
 import 'adw_scrollbar.dart';
 
@@ -102,8 +101,12 @@ class AdwOverscrollIndicator extends StatefulWidget {
 
 class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
     with TickerProviderStateMixin {
+  static final Expando<Set<Axis>> _claimedScrollAxes =
+      Expando<Set<Axis>>('adwOverscrollClaimedAxes');
+
   late final AnimationController _leadingController;
   late final AnimationController _trailingController;
+  late final Listenable _repaintListenable;
 
   double _leadingIntensity = 0.0;
   double _trailingIntensity = 0.0;
@@ -133,6 +136,9 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
           _trailingIntensity = 0.0;
         }
       });
+
+    _repaintListenable =
+        Listenable.merge([_leadingController, _trailingController]);
   }
 
   @override
@@ -153,9 +159,7 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
     if (delta == 0.0) return;
 
     const baseDuration = Duration(milliseconds: 420);
-    final animDuration =
-        AdwAnimationScope.maybeOf(context)?.settings.resolve(baseDuration) ??
-            baseDuration;
+    final animDuration = AdwCurves.resolve(context, baseDuration);
     _leadingController.duration = animDuration;
     _trailingController.duration = animDuration;
 
@@ -220,28 +224,33 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
         axis == Axis.vertical ? event.scrollDelta.dy : event.scrollDelta.dx;
     if (delta == 0.0) return;
 
+    // Prevent nested scrollables on the same axis from triggering false glows
+    // on ancestor scroll views while the inner scrollable handles the wheel.
+    final claimed = _claimedScrollAxes[event] ??= <Axis>{};
+    if (claimed.contains(axis)) return;
+    claimed.add(axis);
+
     final isReversed = widget.axisDirection == AxisDirection.up ||
         widget.axisDirection == AxisDirection.left;
     final effectiveDelta = isReversed ? -delta : delta;
 
     // Check if scrolling past the leading or trailing boundary.
+    // For reversed axes (up/left), minScrollExtent sits at the trailing physical
+    // edge and maxScrollExtent sits at the leading physical edge.
     if (effectiveDelta < 0 && _pixels + effectiveDelta < _minScrollExtent) {
       final overscroll = (_pixels + effectiveDelta) - _minScrollExtent;
-      _triggerGlow(isLeading: true, delta: overscroll);
+      _triggerGlow(isLeading: !isReversed, delta: overscroll);
     } else if (effectiveDelta > 0 &&
         _pixels + effectiveDelta > _maxScrollExtent) {
       final overscroll = (_pixels + effectiveDelta) - _maxScrollExtent;
-      _triggerGlow(isLeading: false, delta: overscroll);
+      _triggerGlow(isLeading: isReversed, delta: overscroll);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final effectiveColor = widget.color ??
-        (theme.colors.isDark
-            ? const Color(0xFFFFFFFF)
-            : const Color(0xFF000000));
+    final effectiveColor = widget.color ?? theme.colors.overscrollGlowColor;
     // Subtle GTK4 Libadwaita overshoot edge highlight.
     final maxOpacity = theme.colors.isDark ? 0.13 : 0.09;
 
@@ -254,6 +263,7 @@ class _AdwOverscrollIndicatorState extends State<AdwOverscrollIndicator>
           onNotification: _handleScrollNotification,
           child: CustomPaint(
             foregroundPainter: _AdwOverscrollPainter(
+              repaint: _repaintListenable,
               axis: axisDirectionToAxis(widget.axisDirection),
               color: effectiveColor,
               maxOpacity: maxOpacity,
@@ -280,6 +290,7 @@ class _AdwOverscrollPainter extends CustomPainter {
   final double Function() trailingIntensity;
 
   _AdwOverscrollPainter({
+    required Listenable repaint,
     required this.axis,
     required this.color,
     required this.maxOpacity,
@@ -287,8 +298,7 @@ class _AdwOverscrollPainter extends CustomPainter {
     required this.trailingController,
     required this.leadingIntensity,
     required this.trailingIntensity,
-  }) : super(
-            repaint: Listenable.merge([leadingController, trailingController]));
+  }) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {

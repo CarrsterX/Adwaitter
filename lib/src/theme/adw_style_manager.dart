@@ -1,12 +1,6 @@
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'adw_colors.dart';
-import 'adw_style_platform_stub.dart'
-    if (dart.library.io) 'adw_style_platform_io.dart' as style_platform;
-import 'adw_typography.dart';
 
 /// System color scheme preference mirroring Libadwaita's `AdwColorScheme`.
 ///
@@ -47,22 +41,65 @@ class AdwSystemAppearance {
   int get hashCode => Object.hash(colorScheme, accentColor, highContrast);
 }
 
+/// Optional platform bridge delegate supplying live OS appearance, accent
+/// color, emoji font, and window surface integration to [AdwStyleManager],
+/// `AdwApplication`, and `AdwWindow`.
+///
+/// Implemented and registered automatically by `libadwaitter`. When `null`,
+/// `adwaitter` falls back to Flutter's `platformBrightness` and standard
+/// Adwaita tokens.
+///
+/// {@category Theming & Localization}
+abstract class AdwStyleDelegate {
+  /// Starts platform appearance synchronization (event listeners, initial
+  /// fetch, and optional system emoji font loading).
+  void initialize(AdwStyleManager manager);
+
+  /// Re-queries system appearance or dynamic accent (for example on resume).
+  Future<void> refreshSystemAppearance(AdwStyleManager manager);
+
+  /// Keeps the native host window background synchronized with [color]
+  /// (used on Android to prevent flashes during surface resize).
+  Future<void> setWindowBackground(Color color) async {}
+
+  /// Returns whether the host window is currently in Android multi-window or
+  /// desktop window mode (where top status-bar safe area should be suppressed).
+  Future<bool?> isInMultiWindowMode() async => null;
+
+  /// Releases platform listeners and channel handlers.
+  void dispose() {}
+}
+
 /// Central appearance coordinator mirroring GNOME Libadwaita's `AdwStyleManager`.
 ///
 /// Acts as the single source of truth for light/dark theme transitions and
-/// system accent color changes, synchronizing live with native host platforms
-/// (Linux, Windows, and Android via `libadwaitter/style`) while skipping
-/// automatic system detection on Web and allowing applications to override
-/// preferences centrally.
+/// system accent color changes. Native OS synchronization is supplied through
+/// [delegate] (registered automatically by `libadwaitter`), while standalone
+/// `adwaitter` apps gracefully follow Flutter's `platformBrightness` and allow
+/// programmatic overrides.
 class AdwStyleManager extends ChangeNotifier {
   AdwStyleManager._();
 
   /// The global default [AdwStyleManager] instance (analogous to `adw_style_manager_get_default()`).
   static final AdwStyleManager instance = AdwStyleManager._();
 
-  static const MethodChannel _channel = MethodChannel('libadwaitter/style');
+  static AdwStyleDelegate? _delegate;
   static bool _initialized = false;
-  static bool _emojiFontLoaded = false;
+
+  /// Active platform style bridge delegate, or `null` in pure-UI mode.
+  static AdwStyleDelegate? get delegate => _delegate;
+
+  /// Registers or replaces the platform style bridge delegate.
+  static set delegate(AdwStyleDelegate? value) {
+    if (identical(_delegate, value)) return;
+    if (_initialized) {
+      _delegate?.dispose();
+    }
+    _delegate = value;
+    if (_initialized && value != null) {
+      value.initialize(instance);
+    }
+  }
 
   AdwSystemAppearance _systemAppearance = const AdwSystemAppearance();
   AdwSystemColorScheme? _colorSchemeOverride;
@@ -147,46 +184,21 @@ class AdwStyleManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Initializes the platform bridge for live system theme & accent synchronization.
-  ///
-  /// Active on Linux, Windows, and Android; skips automatic detection on Web
-  /// and unsupported platforms.
+  /// Initializes the registered platform style [delegate], if any.
   static void initialize() {
     if (_initialized) return;
     _initialized = true;
-    if (kIsWeb) return;
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      instance._fetchAndroidDynamicAccent();
-      return;
-    }
-
-    if (defaultTargetPlatform != TargetPlatform.linux &&
-        defaultTargetPlatform != TargetPlatform.windows) {
-      return;
-    }
-
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onSystemAppearanceChanged') {
-        final Map<dynamic, dynamic>? args =
-            call.arguments as Map<dynamic, dynamic>?;
-        if (args != null) {
-          instance._updateFromMap(args);
-        }
-      }
-    });
-    instance._fetchInitialAppearance();
-    if (defaultTargetPlatform == TargetPlatform.linux) {
-      instance._loadSystemEmojiFont();
-    }
+    _delegate?.initialize(instance);
   }
 
   /// Resets internal state for unit and widget tests.
   @visibleForTesting
-  static void resetForTesting() {
+  static void resetForTesting({bool clearDelegate = false}) {
     _initialized = false;
-    _emojiFontLoaded = false;
-    _channel.setMethodCallHandler(null);
+    _delegate?.dispose();
+    if (clearDelegate) {
+      _delegate = null;
+    }
     instance._systemAppearance = const AdwSystemAppearance();
     instance._colorSchemeOverride = null;
     instance._accentColorOverride = null;
@@ -196,73 +208,26 @@ class AdwStyleManager extends ChangeNotifier {
     instance._hasPlatformBridge = false;
   }
 
-  /// Refreshes system appearance / dynamic accent from the host platform.
+  /// Refreshes system appearance / dynamic accent from the registered
+  /// [delegate].
   void refreshSystemAppearance() {
-    if (kIsWeb) return;
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      _fetchAndroidDynamicAccent();
-    } else if (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.windows) {
-      _fetchInitialAppearance();
-    }
+    _delegate?.refreshSystemAppearance(this);
   }
 
-  Future<void> _fetchAndroidDynamicAccent() async {
-    try {
-      final Map<dynamic, dynamic>? result = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getSystemDynamicAccent');
-      if (result == null) return;
-      final int? lightArgb = result['light'] as int?;
-      final int? darkArgb = result['dark'] as int?;
-      final Color? nextLight = lightArgb != null ? Color(lightArgb) : null;
-      final Color? nextDark = darkArgb != null ? Color(darkArgb) : null;
-      if (nextLight != _systemDynamicAccentLight ||
-          nextDark != _systemDynamicAccentDark) {
-        _systemDynamicAccentLight = nextLight;
-        _systemDynamicAccentDark = nextDark;
-        notifyListeners();
-      }
-    } catch (_) {
-      // Gracefully fall back to standard Adwaita accent colors if unavailable
-    }
+  /// Keeps the native host window background in sync with [color] via
+  /// [delegate].
+  static Future<void> syncNativeWindowBackground(Color color) {
+    final activeDelegate = _delegate;
+    if (activeDelegate == null) return Future<void>.value();
+    return activeDelegate.setWindowBackground(color);
   }
 
-  Future<void> _loadSystemEmojiFont() async {
-    if (_emojiFontLoaded) return;
-    _emojiFontLoaded = true;
-    try {
-      String? fontPath;
-      try {
-        fontPath =
-            await _channel.invokeMethod<String>('getSystemEmojiFontPath');
-      } catch (_) {
-        // Fall back to direct fc-match query if runner does not implement method
-      }
-      if (fontPath == null || fontPath.isEmpty) {
-        fontPath = await style_platform.querySystemEmojiFontPath();
-      }
-      if (fontPath == null || fontPath.isEmpty) return;
-      final bytes = await style_platform.readLocalFileBytes(fontPath);
-      if (bytes == null) return;
-      final loader = FontLoader(AdwTypography.systemEmojiFamily)
-        ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
-      await loader.load();
-      notifyListeners();
-    } catch (_) {
-      _emojiFontLoaded = false;
-    }
-  }
-
-  void _fetchInitialAppearance() async {
-    try {
-      final Map<dynamic, dynamic>? result = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getSystemAppearance');
-      if (result != null) {
-        _updateFromMap(result);
-      }
-    } catch (_) {
-      // Gracefully retain platformBrightness / default accent if channel is unavailable
-    }
+  /// Queries whether the host window is in Android multi-window / desktop mode
+  /// via [delegate].
+  static Future<bool?> queryInMultiWindowMode() {
+    final activeDelegate = _delegate;
+    if (activeDelegate == null) return Future<bool?>.value(null);
+    return activeDelegate.isInMultiWindowMode();
   }
 
   /// Called by [AdwApplication] when platform brightness changes at the engine level.
@@ -272,76 +237,48 @@ class AdwStyleManager extends ChangeNotifier {
     }
   }
 
-  void _updateFromMap(Map<dynamic, dynamic> map) {
-    final String? schemeStr = map['colorScheme'] as String?;
-    final String? accentStr = map['accentColor'] as String?;
-    final bool highContrast = map['highContrast'] as bool? ?? false;
-
-    final next = AdwSystemAppearance(
-      colorScheme: _parseColorScheme(schemeStr),
-      accentColor: _parseAccentColor(accentStr),
-      highContrast: highContrast,
-    );
-
-    final bool hasDynamicKeys = map.containsKey('dynamicAccentLight') ||
-        map.containsKey('dynamicAccentDark') ||
-        map.containsKey('accentArgb');
-    Color? nextDynamicLight = _systemDynamicAccentLight;
-    Color? nextDynamicDark = _systemDynamicAccentDark;
-    if (hasDynamicKeys) {
-      final int? lightArgb =
-          (map['dynamicAccentLight'] as int?) ?? (map['accentArgb'] as int?);
-      final int? darkArgb =
-          (map['dynamicAccentDark'] as int?) ?? (map['accentArgb'] as int?);
-      nextDynamicLight = lightArgb != null ? Color(lightArgb) : null;
-      nextDynamicDark = darkArgb != null ? Color(darkArgb) : null;
-    }
+  /// Applies a full system appearance snapshot pushed by a platform [delegate].
+  void applyPlatformAppearance({
+    required AdwSystemAppearance appearance,
+    bool hasDynamicAccent = false,
+    Color? dynamicAccentLight,
+    Color? dynamicAccentDark,
+  }) {
+    final Color? nextDynamicLight =
+        hasDynamicAccent ? dynamicAccentLight : _systemDynamicAccentLight;
+    final Color? nextDynamicDark =
+        hasDynamicAccent ? dynamicAccentDark : _systemDynamicAccentDark;
 
     final bool firstBridgeSync = !_hasPlatformBridge;
     final bool dynamicChanged = nextDynamicLight != _systemDynamicAccentLight ||
         nextDynamicDark != _systemDynamicAccentDark;
     _hasPlatformBridge = true;
 
-    if (next != _systemAppearance || dynamicChanged || firstBridgeSync) {
-      _systemAppearance = next;
+    if (appearance != _systemAppearance || dynamicChanged || firstBridgeSync) {
+      _systemAppearance = appearance;
       _systemDynamicAccentLight = nextDynamicLight;
       _systemDynamicAccentDark = nextDynamicDark;
       notifyListeners();
     }
   }
 
-  static AdwSystemColorScheme _parseColorScheme(String? value) {
-    switch (value) {
-      case 'prefer-dark':
-        return AdwSystemColorScheme.preferDark;
-      case 'prefer-light':
-        return AdwSystemColorScheme.preferLight;
-      default:
-        return AdwSystemColorScheme.defaultScheme;
+  /// Applies updated platform dynamic accent colors (such as Android 12+
+  /// wallpaper accents) pushed by a platform [delegate].
+  void applyPlatformDynamicAccent({
+    Color? light,
+    Color? dark,
+  }) {
+    if (light != _systemDynamicAccentLight ||
+        dark != _systemDynamicAccentDark) {
+      _systemDynamicAccentLight = light;
+      _systemDynamicAccentDark = dark;
+      notifyListeners();
     }
   }
 
-  static AdwAccentColor _parseAccentColor(String? value) {
-    switch (value) {
-      case 'teal':
-        return AdwAccentColor.teal;
-      case 'green':
-        return AdwAccentColor.green;
-      case 'yellow':
-        return AdwAccentColor.yellow;
-      case 'orange':
-        return AdwAccentColor.orange;
-      case 'red':
-        return AdwAccentColor.red;
-      case 'pink':
-        return AdwAccentColor.pink;
-      case 'purple':
-        return AdwAccentColor.purple;
-      case 'slate':
-        return AdwAccentColor.slate;
-      case 'blue':
-      default:
-        return AdwAccentColor.blue;
-    }
+  /// Notifies listeners after a platform [delegate] dynamically loads a system
+  /// font (such as the Linux color emoji font).
+  void notifySystemFontLoaded() {
+    notifyListeners();
   }
 }

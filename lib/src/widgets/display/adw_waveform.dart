@@ -23,7 +23,7 @@ import '../../theme/adw_theme.dart';
 /// ```
 ///
 /// {@category Display}
-class AdwWaveform extends StatelessWidget {
+class AdwWaveform extends StatefulWidget {
   final List<double>? samples;
   final double progress;
   final ValueChanged<double>? onChanged;
@@ -72,54 +72,97 @@ class AdwWaveform extends StatelessWidget {
     }, growable: false);
   }
 
+  @override
+  State<AdwWaveform> createState() => _AdwWaveformState();
+}
+
+class _AdwWaveformState extends State<AdwWaveform> {
+  List<double>? _cachedEmulatedSamples;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncEmulatedSamples();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwWaveform oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.emulatedSampleCount != widget.emulatedSampleCount ||
+        oldWidget.seed != widget.seed ||
+        ((widget.samples == null || widget.samples!.isEmpty) &&
+            _cachedEmulatedSamples == null)) {
+      _syncEmulatedSamples();
+    }
+  }
+
+  void _syncEmulatedSamples() {
+    if (widget.samples == null || widget.samples!.isEmpty) {
+      _cachedEmulatedSamples = AdwWaveform.generateEmulatedSamples(
+        count: widget.emulatedSampleCount,
+        seed: widget.seed,
+      );
+    } else {
+      _cachedEmulatedSamples = null;
+    }
+  }
+
   void _notifyProgress(Offset localPosition, double width) {
-    if (onChanged == null || width <= 0) return;
+    if (widget.onChanged == null || !width.isFinite || width <= 0) return;
+    if (!localPosition.dx.isFinite) return;
     final next = (localPosition.dx / width).clamp(0.0, 1.0);
-    onChanged!(next);
+    widget.onChanged!(next);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final effectiveActive = activeColor ?? theme.colors.accentColor;
-    final effectiveInactive =
-        inactiveColor ?? theme.colors.windowForeground.withValues(alpha: 0.45);
-    final effectivePlayhead = playheadColor ?? theme.colors.accentColor;
-    final resolvedSamples = (samples != null && samples!.isNotEmpty)
-        ? samples!
-        : generateEmulatedSamples(count: emulatedSampleCount, seed: seed);
+    final effectiveActive = widget.activeColor ?? theme.colors.accentColor;
+    final effectiveInactive = widget.inactiveColor ??
+        theme.colors.windowForeground.withValues(alpha: 0.45);
+    final effectivePlayhead = widget.playheadColor ?? theme.colors.accentColor;
+    final resolvedSamples =
+        (widget.samples != null && widget.samples!.isNotEmpty)
+            ? widget.samples!
+            : (_cachedEmulatedSamples ?? const <double>[]);
+    final double safeHeight =
+        widget.height.isFinite && widget.height > 0 ? widget.height : 112.0;
+    final double safeProgress = widget.progress.isFinite
+        ? widget.progress.clamp(0.0, 1.0).toDouble()
+        : 0.0;
 
     return SizedBox(
-      height: height,
+      height: safeHeight,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth;
+          final double width =
+              constraints.maxWidth.isFinite ? constraints.maxWidth : 240.0;
           return MouseRegion(
-            cursor: onChanged != null
+            cursor: widget.onChanged != null
                 ? SystemMouseCursors.click
                 : MouseCursor.defer,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapDown: onChanged != null
+              onTapDown: widget.onChanged != null
                   ? (d) => _notifyProgress(d.localPosition, width)
                   : null,
-              onHorizontalDragStart: onChanged != null
+              onHorizontalDragStart: widget.onChanged != null
                   ? (d) => _notifyProgress(d.localPosition, width)
                   : null,
-              onHorizontalDragUpdate: onChanged != null
+              onHorizontalDragUpdate: widget.onChanged != null
                   ? (d) => _notifyProgress(d.localPosition, width)
                   : null,
               child: CustomPaint(
-                size: Size(width, height),
+                size: Size(width, safeHeight),
                 painter: _AdwWaveformPainter(
                   samples: resolvedSamples,
-                  progress: progress.clamp(0.0, 1.0),
-                  barWidth: barWidth,
-                  barGap: barGap,
+                  progress: safeProgress,
+                  barWidth: widget.barWidth,
+                  barGap: widget.barGap,
                   activeColor: effectiveActive,
                   inactiveColor: effectiveInactive,
                   playheadColor: effectivePlayhead,
-                  showPlayhead: showPlayhead,
+                  showPlayhead: widget.showPlayhead,
                 ),
               ),
             ),
@@ -153,13 +196,25 @@ class _AdwWaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || samples.isEmpty) return;
+    if (size.isEmpty ||
+        !size.width.isFinite ||
+        !size.height.isFinite ||
+        samples.isEmpty) {
+      return;
+    }
 
-    final step = barWidth + barGap;
+    final safeBarWidth = barWidth.isFinite && barWidth > 0 ? barWidth : 0.0;
+    final safeBarGap = barGap.isFinite && barGap >= 0 ? barGap : 0.0;
+    final step = safeBarWidth + safeBarGap;
+    if (!step.isFinite || step <= 0 || safeBarWidth <= 0) return;
+
     final barCount = math.max(1, (size.width / step).floor());
-    final playheadX = progress * size.width;
+    final safeProgress = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
+    final playheadX = safeProgress * size.width;
     final centerY = size.height / 2.0;
-    final maxBarHalfHeight = (size.height - 8.0) / 2.0;
+    final maxBarHalfHeight =
+        math.max(0.5, math.min(size.height / 2.0, (size.height - 8.0) / 2.0));
+    final minBarHalfHeight = math.min(2.0, maxBarHalfHeight);
 
     final activePaint = Paint()
       ..color = activeColor
@@ -171,29 +226,31 @@ class _AdwWaveformPainter extends CustomPainter {
     for (var i = 0; i < barCount; i++) {
       final sampleIndex =
           ((i / math.max(1, barCount - 1)) * (samples.length - 1)).round();
-      final amp = samples[sampleIndex].clamp(0.05, 1.0);
-      final halfH = math.max(2.0, amp * maxBarHalfHeight);
+      final rawSample = samples[sampleIndex];
+      final amp = rawSample.isFinite ? rawSample.clamp(0.05, 1.0) : 0.05;
+      final halfH = math.max(minBarHalfHeight, amp * maxBarHalfHeight);
       final x = i * step;
       final rect = RRect.fromRectAndRadius(
-        Rect.fromLTRB(x, centerY - halfH, x + barWidth, centerY + halfH),
-        Radius.circular(barWidth / 2.0),
+        Rect.fromLTRB(x, centerY - halfH, x + safeBarWidth, centerY + halfH),
+        Radius.circular(safeBarWidth / 2.0),
       );
       canvas.drawRRect(
         rect,
-        (x + barWidth / 2.0) <= playheadX ? activePaint : inactivePaint,
+        (x + safeBarWidth / 2.0) <= playheadX ? activePaint : inactivePaint,
       );
     }
 
-    if (showPlayhead) {
+    if (showPlayhead && size.height > 1.0) {
       final playheadPaint = Paint()
         ..color = playheadColor
         ..strokeWidth = 2.0
         ..strokeCap = StrokeCap.round;
       final clampedX =
           playheadX.clamp(1.0, math.max(1.0, size.width - 1.0)).toDouble();
+      final insetY = math.min(2.0, size.height / 4.0);
       canvas.drawLine(
-        Offset(clampedX, 2.0),
-        Offset(clampedX, size.height - 2.0),
+        Offset(clampedX, insetY),
+        Offset(clampedX, size.height - insetY),
         playheadPaint,
       );
     }

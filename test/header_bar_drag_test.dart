@@ -65,6 +65,9 @@ class _SpyWindowController implements AdwWindowController {
 
   @override
   void beginResizeDrag(AdwWindowEdge edge) {}
+
+  @override
+  void dispose() {}
 }
 
 Widget _wrapHeader({
@@ -91,10 +94,12 @@ Widget _wrapHeader({
 }
 
 void main() {
+  final linuxVariant = TargetPlatformVariant.only(TargetPlatform.linux);
+
   group('AdwHeaderBar universal window move & double-click', () {
     testWidgets(
         'dragging, holding, and double-clicking AdwWindowTitle moves or maximizes window',
-        (tester) async {
+        variant: linuxVariant, (tester) async {
       final spy = _SpyWindowController();
       await tester.pumpWidget(
         _wrapHeader(
@@ -142,7 +147,7 @@ void main() {
 
     testWidgets(
         'enabled AdwButton taps normally, but dragging or holding it moves window without firing onPressed',
-        (tester) async {
+        variant: linuxVariant, (tester) async {
       final spy = _SpyWindowController();
       int pressedCount = 0;
 
@@ -198,7 +203,7 @@ void main() {
 
     testWidgets(
         'disabled AdwButton in header bar acts as passive drag & double-click area',
-        (tester) async {
+        variant: linuxVariant, (tester) async {
       final spy = _SpyWindowController();
 
       await tester.pumpWidget(
@@ -236,7 +241,7 @@ void main() {
 
     testWidgets(
         'AdwEntry inside header bar does not trigger window drag or maximize',
-        (tester) async {
+        variant: linuxVariant, (tester) async {
       final spy = _SpyWindowController();
 
       await tester.pumpWidget(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_glyphs.dart';
@@ -231,7 +233,7 @@ class _AdwSearchEntryState extends State<AdwSearchEntry> {
         SizedBox(width: widget.leadingGap),
         Expanded(
           child: Stack(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             children: [
               if (!hasText)
                 IgnorePointer(
@@ -318,10 +320,12 @@ class _AdwSearchEntryState extends State<AdwSearchEntry> {
       );
     }
 
-    final double effectiveHPad =
-        widget.compensateFocusBorderPadding && widget.showBorder && _focused
-            ? widget.horizontalPadding - 1.0
-            : widget.horizontalPadding;
+    final double effectiveHPad = math.max(
+      0.0,
+      widget.compensateFocusBorderPadding && widget.showBorder && _focused
+          ? widget.horizontalPadding - 1.0
+          : widget.horizontalPadding,
+    );
     final Border? border;
     if (_focused) {
       border = Border.all(
@@ -338,12 +342,13 @@ class _AdwSearchEntryState extends State<AdwSearchEntry> {
       border = null;
     }
 
-    return TapRegion(
-      onTapOutside: (_) {
-        if (_focusNode.hasFocus) {
-          _focusNode.unfocus();
-        }
-      },
+    return TextFieldTapRegion(
+      onTapOutside: widget.onTapOutside ??
+          (_) {
+            if (_focusNode.hasFocus) {
+              _focusNode.unfocus();
+            }
+          },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _focusNode.requestFocus,

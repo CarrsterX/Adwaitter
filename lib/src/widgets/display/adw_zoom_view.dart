@@ -50,6 +50,7 @@ class AdwZoomController extends ChangeNotifier {
     double? minZoom,
     double? maxZoom,
     double? zoomStepFactor,
+    bool notify = true,
   }) {
     _minZoom = minZoom ?? _minZoom;
     _maxZoom = maxZoom ?? _maxZoom;
@@ -57,7 +58,9 @@ class AdwZoomController extends ChangeNotifier {
     final clamped = _zoom.clamp(_minZoom, _maxZoom);
     if (clamped != _zoom) {
       _zoom = clamped;
-      notifyListeners();
+      if (notify) {
+        notifyListeners();
+      }
     }
   }
 
@@ -176,6 +179,7 @@ class _AdwZoomViewState extends State<AdwZoomView> {
 
   double _gestureStartScale = 1.0;
   Offset _lastFocalPoint = Offset.zero;
+  Offset? _lastDoubleTapLocalPosition;
   bool _gestureIsPinching = false;
   bool _gestureStartedAtLeftEdge = true;
   bool _gestureStartedAtRightEdge = true;
@@ -214,11 +218,6 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       );
       _isLocalController = true;
     }
-    _controller.updateLimits(
-      minZoom: widget.minZoom,
-      maxZoom: widget.maxZoom,
-      zoomStepFactor: widget.zoomStepFactor,
-    );
     _controller.addListener(_onControllerChanged);
   }
 
@@ -237,13 +236,15 @@ class _AdwZoomViewState extends State<AdwZoomView> {
         _controller.dispose();
       }
       _initController();
-    } else if (widget.minZoom != oldWidget.minZoom ||
-        widget.maxZoom != oldWidget.maxZoom ||
-        widget.zoomStepFactor != oldWidget.zoomStepFactor) {
+    } else if (_isLocalController &&
+        (widget.minZoom != oldWidget.minZoom ||
+            widget.maxZoom != oldWidget.maxZoom ||
+            widget.zoomStepFactor != oldWidget.zoomStepFactor)) {
       _controller.updateLimits(
         minZoom: widget.minZoom,
         maxZoom: widget.maxZoom,
         zoomStepFactor: widget.zoomStepFactor,
+        notify: false,
       );
     }
   }
@@ -360,13 +361,55 @@ class _AdwZoomViewState extends State<AdwZoomView> {
     );
   }
 
-  void _applyZoom(double nextScale) {
-    final clampedScale = nextScale.clamp(widget.minZoom, widget.maxZoom);
-    final clampedOffset = _clampOffset(_controller.offset, clampedScale);
-    _controller.setOffset(clampedOffset, notify: false);
-    _controller.setZoom(clampedScale);
-    widget.onZoomChanged?.call(clampedScale);
-    widget.onOffsetChanged?.call(clampedOffset);
+  void _applyZoom(
+    double nextScale, {
+    Offset? focalPoint,
+    Offset panDelta = Offset.zero,
+  }) {
+    if (!nextScale.isFinite) return;
+    final oldScale = _controller.zoom;
+    final oldOffset = _controller.offset;
+    final clampedScale =
+        nextScale.clamp(_controller.minZoom, _controller.maxZoom).toDouble();
+
+    Offset nextOffset = oldOffset;
+    if (widget.enablePan &&
+        !_viewportSize.isEmpty &&
+        _viewportSize.width.isFinite &&
+        _viewportSize.height.isFinite &&
+        oldScale > 0) {
+      final viewportCenter = Offset(
+        _viewportSize.width / 2.0,
+        _viewportSize.height / 2.0,
+      );
+      if (focalPoint != null &&
+          focalPoint.dx.isFinite &&
+          focalPoint.dy.isFinite) {
+        final newLocalDelta = focalPoint - viewportCenter;
+        final oldLocalDelta = newLocalDelta - panDelta;
+        nextOffset = newLocalDelta -
+            (oldLocalDelta - oldOffset) * (clampedScale / oldScale);
+      } else {
+        nextOffset = oldOffset * (clampedScale / oldScale) + panDelta;
+      }
+    }
+
+    final clampedOffset = _clampOffset(nextOffset, clampedScale);
+    final zoomChanged = (clampedScale - oldScale).abs() >= 0.0005;
+    final offsetChanged = clampedOffset != oldOffset;
+    if (!zoomChanged && !offsetChanged) return;
+
+    if (zoomChanged) {
+      _controller.setOffset(clampedOffset, notify: false);
+      _controller.setZoom(clampedScale);
+      widget.onZoomChanged?.call(clampedScale);
+      if (offsetChanged) {
+        widget.onOffsetChanged?.call(clampedOffset);
+      }
+    } else if (offsetChanged) {
+      _controller.setOffset(clampedOffset);
+      widget.onOffsetChanged?.call(clampedOffset);
+    }
   }
 
   void _captureGestureEdgeState() {
@@ -466,7 +509,16 @@ class _AdwZoomViewState extends State<AdwZoomView> {
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScaleEvent) {
       if (!widget.enablePinchZoom) return;
-      _applyZoom(_controller.zoom * event.scale);
+      GestureBinding.instance.pointerSignalResolver.register(event, (
+        resolvedEvent,
+      ) {
+        if (!mounted) return;
+        final scaleEvent = resolvedEvent as PointerScaleEvent;
+        _applyZoom(
+          _controller.zoom * scaleEvent.scale,
+          focalPoint: scaleEvent.localPosition,
+        );
+      });
       return;
     }
 
@@ -518,9 +570,15 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       if (isCtrlZoom || isPureVerticalMouseWheel) {
         if (widget.enableWheelZoom) {
           if (dy < 0) {
-            _applyZoom(_controller.zoom * widget.zoomStepFactor);
+            _applyZoom(
+              _controller.zoom * _controller.zoomStepFactor,
+              focalPoint: scrollEvent.localPosition,
+            );
           } else {
-            _applyZoom(_controller.zoom / widget.zoomStepFactor);
+            _applyZoom(
+              _controller.zoom / _controller.zoomStepFactor,
+              focalPoint: scrollEvent.localPosition,
+            );
           }
         }
         return;
@@ -639,7 +697,10 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       _trackpadIsPinching = true;
       _activeCarouselDrag?.cancel();
       _activeCarouselDrag = null;
-      _applyZoom(_trackpadStartScale * event.scale);
+      _applyZoom(
+        _trackpadStartScale * event.scale,
+        focalPoint: event.localPosition,
+      );
       return;
     }
 
@@ -686,8 +747,13 @@ class _AdwZoomViewState extends State<AdwZoomView> {
       _gestureIsPinching = true;
       _activeCarouselDrag?.cancel();
       _activeCarouselDrag = null;
-      _applyZoom(_gestureStartScale * details.scale);
+      final focalDelta = details.focalPoint - _lastFocalPoint;
       _lastFocalPoint = details.focalPoint;
+      _applyZoom(
+        _gestureStartScale * details.scale,
+        focalPoint: details.localFocalPoint,
+        panDelta: widget.enablePan ? focalDelta : Offset.zero,
+      );
       return;
     }
 
@@ -753,13 +819,20 @@ class _AdwZoomViewState extends State<AdwZoomView> {
                 DoubleTapGestureRecognizer>(
               () => DoubleTapGestureRecognizer(),
               (DoubleTapGestureRecognizer instance) {
-                instance.onDoubleTap = () {
-                  if (_controller.isFitToWindow) {
-                    _applyZoom(widget.doubleTapZoom);
-                  } else {
-                    _applyZoom(1.0);
+                instance
+                  ..onDoubleTapDown = (details) {
+                    _lastDoubleTapLocalPosition = details.localPosition;
                   }
-                };
+                  ..onDoubleTap = () {
+                    if (_controller.isFitToWindow) {
+                      _applyZoom(
+                        widget.doubleTapZoom,
+                        focalPoint: _lastDoubleTapLocalPosition,
+                      );
+                    } else {
+                      _applyZoom(1.0);
+                    }
+                  };
               },
             ),
           _AdwZoomScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<
@@ -776,7 +849,11 @@ class _AdwZoomViewState extends State<AdwZoomView> {
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
-            _viewportSize = constraints.biggest;
+            final safeW =
+                constraints.maxWidth.isFinite ? constraints.maxWidth : 0.0;
+            final safeH =
+                constraints.maxHeight.isFinite ? constraints.maxHeight : 0.0;
+            _viewportSize = Size(safeW, safeH);
             final clampedOffset = _clampOffset(
               _controller.offset,
               _controller.zoom,

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_metrics.dart';
@@ -104,8 +105,9 @@ class AdwItemViewColumn<T> {
   /// Fixed width of this column in logical pixels. Defaults to `100.0`.
   final double width;
 
-  /// Alignment of the header label and cell content. Defaults to [Alignment.centerRight].
-  final Alignment alignment;
+  /// Alignment of the header label and cell content. Defaults to
+  /// [AlignmentDirectional.centerEnd].
+  final AlignmentGeometry alignment;
 
   /// Minimum viewport width required to display this column. Defaults to `0.0`.
   final double minViewportWidth;
@@ -120,7 +122,7 @@ class AdwItemViewColumn<T> {
   const AdwItemViewColumn({
     required this.label,
     this.width = 100.0,
-    this.alignment = Alignment.centerRight,
+    this.alignment = AlignmentDirectional.centerEnd,
     this.minViewportWidth = 0.0,
     required this.cellBuilder,
     this.sortable = true,
@@ -138,7 +140,15 @@ class AdwItemViewController {
       ValueNotifier<Object?>(null);
 
   /// Current vertical scroll offset tracked by this controller.
-  double get scrollOffset => _scrollOffset;
+  double get scrollOffset {
+    final state = _state;
+    final ctrl =
+        state?.widget.scrollController ?? state?._internalScrollController;
+    if (ctrl != null && ctrl.hasClients) {
+      return ctrl.offset;
+    }
+    return _scrollOffset;
+  }
 
   /// Key of the item currently highlighted as a drag-and-drop target.
   Object? get dropTargetKey => _dropTargetKeyNotifier.value;
@@ -237,7 +247,8 @@ class AdwItemView<T> extends StatefulWidget {
   final List<AdwItemViewColumn<T>> columns;
 
   /// Header label for the primary name column in [AdwItemViewMode.list].
-  final String nameColumnLabel;
+  /// Defaults to `AdwLocalizations.of(context).nameColumnLabel`.
+  final String? nameColumnLabel;
 
   /// Currently active sort column (`0` = name column, `1..N` = `columns[i - 1]`).
   final int? sortColumnIndex;
@@ -314,7 +325,7 @@ class AdwItemView<T> extends StatefulWidget {
     this.singleClickActivate = false,
     this.enableRubberBand = true,
     this.columns = const [],
-    this.nameColumnLabel = 'Name',
+    this.nameColumnLabel,
     this.sortColumnIndex,
     this.sortAscending = true,
     this.onSortChanged,
@@ -413,12 +424,22 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
       _scrollOffset =
           _scrollController.hasClients ? _scrollController.offset : 0.0;
     }
+    if (_tileCardKeys.isNotEmpty) {
+      final activeKeys = <Object>{
+        for (final item in widget.items) widget.itemKey(item),
+      };
+      _tileCardKeys.removeWhere((key, _) => !activeKeys.contains(key));
+    }
     if (oldWidget.mode != widget.mode) {
       _scrollOffset = 0.0;
       widget.controller?._scrollOffset = 0.0;
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0.0);
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_scrollController.hasClients && _scrollController.offset != 0.0) {
+          _scrollController.jumpTo(0.0);
+        }
+        setState(() => _scrollOffset = 0.0);
+      });
     }
   }
 
@@ -444,9 +465,14 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
 
   void _handleScroll() {
     if (!mounted || !_scrollController.hasClients) return;
-    final nextOffset = _scrollController.offset;
+    final pos = _scrollController.position;
+    final nextOffset = pos.pixels;
     widget.controller?._scrollOffset = nextOffset;
-    if ((nextOffset - _scrollOffset).abs() >= 4.0) {
+    final atBoundary = (nextOffset <= pos.minScrollExtent + 0.5 &&
+            _scrollOffset > pos.minScrollExtent + 0.5) ||
+        (nextOffset >= pos.maxScrollExtent - 0.5 &&
+            _scrollOffset < pos.maxScrollExtent - 0.5);
+    if ((nextOffset - _scrollOffset).abs() >= 96.0 || atBoundary) {
       setState(() => _scrollOffset = nextOffset);
     }
   }
@@ -522,7 +548,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     }
   }
 
-  void _clearSelection() {
+  void _handleCanvasTap() {
     if (_suppressNextCanvasTap) {
       _suppressNextCanvasTap = false;
       return;
@@ -531,10 +557,19 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
       _marqueeDidDrag = false;
       return;
     }
-    _focusingFromPointer = true;
-    _focusNode.requestFocus();
-    if (_showKeyboardFocus) {
-      setState(() => _showKeyboardFocus = false);
+    _clearSelection(fromPointer: true);
+  }
+
+  void _clearSelection({bool fromPointer = false}) {
+    if (fromPointer) {
+      _focusingFromPointer = true;
+      _focusNode.requestFocus();
+      if (_showKeyboardFocus) {
+        setState(() => _showKeyboardFocus = false);
+      }
+    } else {
+      _suppressNextCanvasTap = false;
+      _marqueeDidDrag = false;
     }
     if (widget.selectedKeys.isNotEmpty) {
       widget.onSelectionChanged?.call({});
@@ -666,14 +701,16 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
       if (widget.mode == AdwItemViewMode.grid) {
-        _moveSelectionBy(-1);
+        final isRtl = Directionality.of(context) == TextDirection.rtl;
+        _moveSelectionBy(isRtl ? 1 : -1);
         return KeyEventResult.handled;
       }
       return _isShiftPressed ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
       if (widget.mode == AdwItemViewMode.grid) {
-        _moveSelectionBy(1);
+        final isRtl = Directionality.of(context) == TextDirection.rtl;
+        _moveSelectionBy(isRtl ? -1 : 1);
         return KeyEventResult.handled;
       }
       return _isShiftPressed ? KeyEventResult.handled : KeyEventResult.ignored;
@@ -839,10 +876,14 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
   Rect _rectForIndex(int index, _ItemLayoutMetrics metrics) {
     final int col = index % metrics.columnCount;
     final int row = index ~/ metrics.columnCount;
+    final bool isRtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final int visualCol = (widget.mode == AdwItemViewMode.grid && isRtl)
+        ? (metrics.columnCount - 1 - col)
+        : col;
     final double horizontalInset =
         math.max(0.0, (metrics.trackWidth - metrics.cellWidth) / 2);
     return Rect.fromLTWH(
-      widget.padding.left + col * metrics.trackWidth + horizontalInset,
+      widget.padding.left + visualCol * metrics.trackWidth + horizontalInset,
       widget.padding.top + row * (metrics.cellHeight + metrics.verticalSpacing),
       metrics.cellWidth,
       metrics.cellHeight,
@@ -1022,7 +1063,8 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
               children: [
                 if (showListHeader)
                   _AdwListColumnHeader<T>(
-                    nameLabel: widget.nameColumnLabel,
+                    nameLabel: widget.nameColumnLabel ??
+                        AdwLocalizations.of(context).nameColumnLabel,
                     columns: visibleColumns,
                     allColumns: widget.columns,
                     padding: EdgeInsets.symmetric(
@@ -1167,7 +1209,7 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                         : null,
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.translucent,
-                                  onTap: _clearSelection,
+                                  onTap: _handleCanvasTap,
                                   child: Listener(
                                     behavior: HitTestBehavior.translucent,
                                     onPointerDown: (event) {
@@ -1222,6 +1264,24 @@ class _AdwItemViewState<T> extends State<AdwItemView<T>> {
                                               });
                                               _focusedKey = key;
                                               HapticFeedback.mediumImpact();
+                                              return;
+                                            }
+                                            if (!widget.enableRubberBand ||
+                                                widget.onSelectionChanged ==
+                                                    null) {
+                                              if (widget
+                                                      .backgroundContextMenuBuilder !=
+                                                  null) {
+                                                _suppressNextCanvasTap = true;
+                                                _openContextMenu(
+                                                  context: context,
+                                                  globalPosition:
+                                                      _touchHoldGlobalOrigin ??
+                                                          event.position,
+                                                  builder: widget
+                                                      .backgroundContextMenuBuilder!,
+                                                );
+                                              }
                                               return;
                                             }
                                             setState(() {

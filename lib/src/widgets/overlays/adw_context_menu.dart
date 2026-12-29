@@ -23,7 +23,7 @@ import 'adw_popover.dart';
 /// * [AdwPopoverMenuItem], standard menu rows for [itemsBuilder].
 ///
 /// {@category Overlays}
-class AdwContextMenu extends StatelessWidget {
+class AdwContextMenu extends StatefulWidget {
   /// Target widget that triggers the context menu on secondary click or long press.
   final Widget child;
 
@@ -56,39 +56,66 @@ class AdwContextMenu extends StatelessWidget {
     this.isOsd = false,
   });
 
+  @override
+  State<AdwContextMenu> createState() => _AdwContextMenuState();
+}
+
+class _AdwContextMenuState extends State<AdwContextMenu> {
+  AdwPopoverHandle? _activeHandle;
+
+  @override
+  void dispose() {
+    _activeHandle?.dismiss();
+    _activeHandle = null;
+    super.dispose();
+  }
+
   void _openAt(BuildContext context, Offset globalPosition) {
+    _activeHandle?.dismiss();
+    _activeHandle = null;
     final anchorRect = Rect.fromCenter(
       center: globalPosition,
       width: 2.0,
       height: 2.0,
     );
-    showAdwPopover(
+    late final AdwPopoverHandle handle;
+    handle = showAdwPopover(
       context: context,
       anchorRect: anchorRect,
       parentAnchor: AdwPopoverAnchor.bottomLeft,
       childAnchor: AdwPopoverAnchor.topLeft,
       constraints: BoxConstraints(
-        minWidth: minWidth,
-        maxWidth: maxWidth,
+        minWidth: widget.minWidth,
+        maxWidth: widget.maxWidth,
       ),
-      builder: (popoverContext, handle) {
+      onDismiss: () {
+        if (identical(_activeHandle, handle)) {
+          _activeHandle = null;
+        }
+      },
+      builder: (popoverContext, popoverHandle) {
         return AdwPopoverSurface(
-          isOsd: isOsd,
+          isOsd: widget.isOsd,
           arrowSide: AdwPopoverArrowSide.none,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minWidth: minWidth,
-              maxWidth: maxWidth,
+              minWidth: widget.minWidth,
+              maxWidth: widget.maxWidth,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: itemsBuilder(popoverContext, handle),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: widget.itemsBuilder(popoverContext, popoverHandle),
+              ),
             ),
           ),
         );
       },
     );
+    if (handle.isOpen) {
+      _activeHandle = handle;
+    }
   }
 
   @override
@@ -96,10 +123,10 @@ class AdwContextMenu extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onSecondaryTapDown: (details) => _openAt(context, details.globalPosition),
-      onLongPressStart: enableLongPress
+      onLongPressStart: widget.enableLongPress
           ? (details) => _openAt(context, details.globalPosition)
           : null,
-      child: child,
+      child: widget.child,
     );
   }
 }

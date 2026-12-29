@@ -1,3 +1,10 @@
+## 1.0.0-alpha.31
+
+- **Architecture**: Decoupled remaining platform bridges to keep `adwaitter` 100% pure UI, centralized colors/localization strings, and enabled stricter lints.
+- **Tab Overview & Carousel**: Replaced stale raster snapshots with live vector `thumbnailBuilder` rendering, fixed rotation/padding transitions and close pre-paint flicker, relaxed card aspect ratios for mobile landscape/portrait, restored touch scrolling inside nested scrollables, added same-axis edge handoff (`allowLongSwipes`), and kept `AdwCarousel` state intact when toggling navigation buttons.
+- **Navigation & Overlays**: Added mouse back/forward navigation, popover side arrows, and `AdwDrilldownMenu` predictive back; fixed rapid consecutive predictive back gestures leaving departing routes stuck; fixed `AdwNavigationView` allowing parent dialog dismissal when stack length `<= 1`; added `AdwButtonDefaults` and aligned `AdwAlertDialog` button sizing and window dragging.
+- **UI & Formatting**: Restored `AdwHeaderBar` back chevron size, delegated top `SafeArea` in split views for raised headers, and formatted the codebase with `dart format`.
+
 ## 1.0.0-alpha.30
 
 - **Breaking (alpha)**: Defaulted `AdwSubWindowManager.nativeWindowingEnabled` to `false` (prioritizing runtime stability and avoiding global `isWindowingEnabled = true`); added optional `AdwApplication.enableNativeWindowing` opt-in parameter.

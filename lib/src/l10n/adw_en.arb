@@ -95,5 +95,90 @@
   "noResultsDescription": "Try a different search",
   "@noResultsDescription": {
     "description": "Default description shown when a search query yields no results."
+  },
+  "applyLabel": "Apply",
+  "@applyLabel": {
+    "description": "Default Apply button label in AdwEntryRow."
+  },
+  "insertEmojiLabel": "Insert Emoji",
+  "@insertEmojiLabel": {
+    "description": "Context menu action to open the emoji picker."
+  },
+  "copiedLabel": "Copied",
+  "@copiedLabel": {
+    "description": "Confirmation label shown after copying a code block."
+  },
+  "alertNoteLabel": "Note",
+  "@alertNoteLabel": {
+    "description": "Heading for GitHub-flavored Markdown Note callout."
+  },
+  "alertTipLabel": "Tip",
+  "@alertTipLabel": {
+    "description": "Heading for GitHub-flavored Markdown Tip callout."
+  },
+  "alertImportantLabel": "Important",
+  "@alertImportantLabel": {
+    "description": "Heading for GitHub-flavored Markdown Important callout."
+  },
+  "alertWarningLabel": "Warning",
+  "@alertWarningLabel": {
+    "description": "Heading for GitHub-flavored Markdown Warning callout."
+  },
+  "alertCautionLabel": "Caution",
+  "@alertCautionLabel": {
+    "description": "Heading for GitHub-flavored Markdown Caution callout."
+  },
+  "searchEllipsisPlaceholder": "Search…",
+  "@searchEllipsisPlaceholder": {
+    "description": "Default placeholder text with ellipsis for inline search bars."
+  },
+  "newTabLabel": "New Tab",
+  "@newTabLabel": {
+    "description": "Label for the floating New Tab button in AdwTabOverview."
+  },
+  "tabCountLabel": "{count, plural, =1{1 tab} other{{count} tabs}}",
+  "@tabCountLabel": {
+    "description": "Header title showing the number of open tabs in AdwTabOverview.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchResultsTitle": "Search Results",
+  "@searchResultsTitle": {
+    "description": "Default section header in AdwSearchResultsView."
+  },
+  "emptySearchResultsText": "No results found",
+  "@emptySearchResultsText": {
+    "description": "Default empty state message when a search query yields no results."
+  },
+  "emptySearchQueryText": "Type to search",
+  "@emptySearchQueryText": {
+    "description": "Default prompt shown in AdwSearchResultsView when the query is empty."
+  },
+  "preferencesDialogTitle": "Preferences",
+  "@preferencesDialogTitle": {
+    "description": "Default title for AdwPreferencesDialog."
+  },
+  "searchPreferencesPlaceholder": "Search preferences",
+  "@searchPreferencesPlaceholder": {
+    "description": "Default search field placeholder in AdwPreferencesDialog."
+  },
+  "shortcutsDialogTitle": "Keyboard Shortcuts",
+  "@shortcutsDialogTitle": {
+    "description": "Default title for AdwShortcutsDialog."
+  },
+  "searchShortcutsPlaceholder": "Search shortcuts",
+  "@searchShortcutsPlaceholder": {
+    "description": "Default search field placeholder in AdwShortcutsDialog."
+  },
+  "dismissLabel": "Dismiss",
+  "@dismissLabel": {
+    "description": "Accessible semantic label for dismissing modal barriers and popovers."
+  },
+  "nameColumnLabel": "Name",
+  "@nameColumnLabel": {
+    "description": "Default header label for the primary name column in AdwItemView."
   }
 }

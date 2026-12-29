@@ -148,6 +148,7 @@ class AdwWrapBox extends StatelessWidget {
       packDirection: packDirection,
       lineHomogeneous: lineHomogeneous,
       wrapReverse: wrapReverse,
+      wrapPolicy: wrapPolicy,
       textDirection: textDirection,
       children: children,
     );
@@ -164,6 +165,7 @@ class _AdwWrapRenderObjectWidget extends MultiChildRenderObjectWidget {
   final AdwPackDirection packDirection;
   final bool lineHomogeneous;
   final bool wrapReverse;
+  final AdwWrapPolicy wrapPolicy;
   final TextDirection textDirection;
 
   const _AdwWrapRenderObjectWidget({
@@ -176,6 +178,7 @@ class _AdwWrapRenderObjectWidget extends MultiChildRenderObjectWidget {
     required this.packDirection,
     required this.lineHomogeneous,
     required this.wrapReverse,
+    required this.wrapPolicy,
     required this.textDirection,
     required super.children,
   });
@@ -192,6 +195,7 @@ class _AdwWrapRenderObjectWidget extends MultiChildRenderObjectWidget {
       packDirection: packDirection,
       lineHomogeneous: lineHomogeneous,
       wrapReverse: wrapReverse,
+      wrapPolicy: wrapPolicy,
       textDirection: textDirection,
     );
   }
@@ -209,6 +213,7 @@ class _AdwWrapRenderObjectWidget extends MultiChildRenderObjectWidget {
       ..packDirection = packDirection
       ..lineHomogeneous = lineHomogeneous
       ..wrapReverse = wrapReverse
+      ..wrapPolicy = wrapPolicy
       ..textDirection = textDirection;
   }
 }
@@ -217,7 +222,9 @@ class _WrapParentData extends ContainerBoxParentData<RenderBox> {}
 
 class _WrapLine {
   final List<RenderBox> children = [];
+  final List<double> minMains = [];
   double mainExtent = 0.0;
+  double minMainExtent = 0.0;
   double crossExtent = 0.0;
 }
 
@@ -235,6 +242,7 @@ class _RenderAdwWrapBox extends RenderBox
     required AdwPackDirection packDirection,
     required bool lineHomogeneous,
     required bool wrapReverse,
+    required AdwWrapPolicy wrapPolicy,
     required TextDirection textDirection,
   })  : _orientation = orientation,
         _childSpacing = childSpacing,
@@ -245,6 +253,7 @@ class _RenderAdwWrapBox extends RenderBox
         _packDirection = packDirection,
         _lineHomogeneous = lineHomogeneous,
         _wrapReverse = wrapReverse,
+        _wrapPolicy = wrapPolicy,
         _textDirection = textDirection;
 
   Axis _orientation;
@@ -310,6 +319,13 @@ class _RenderAdwWrapBox extends RenderBox
     markNeedsLayout();
   }
 
+  AdwWrapPolicy _wrapPolicy;
+  set wrapPolicy(AdwWrapPolicy value) {
+    if (_wrapPolicy == value) return;
+    _wrapPolicy = value;
+    markNeedsLayout();
+  }
+
   TextDirection _textDirection;
   set textDirection(TextDirection value) {
     if (_textDirection == value) return;
@@ -335,6 +351,138 @@ class _RenderAdwWrapBox extends RenderBox
           ? Offset(main, cross)
           : Offset(cross, main);
 
+  double _childMinMain(RenderBox child, double fallbackMain) {
+    try {
+      final raw = _orientation == Axis.horizontal
+          ? child.getMinIntrinsicWidth(double.infinity)
+          : child.getMinIntrinsicHeight(double.infinity);
+      if (raw.isFinite && raw >= 0.0) {
+        return math.min(raw, fallbackMain);
+      }
+    } catch (_) {}
+    return fallbackMain;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    if (childCount == 0) return 0.0;
+    if (_orientation == Axis.horizontal) {
+      double maxChildWidth = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildWidth = math.max(
+          maxChildWidth,
+          child.getMinIntrinsicWidth(height),
+        );
+        child = childAfter(child);
+      }
+      return maxChildWidth;
+    }
+    if (!height.isFinite) {
+      double maxChildWidth = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildWidth = math.max(
+          maxChildWidth,
+          child.getMinIntrinsicWidth(double.infinity),
+        );
+        child = childAfter(child);
+      }
+      return maxChildWidth;
+    }
+    return computeDryLayout(BoxConstraints(maxHeight: height)).width;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    if (childCount == 0) return 0.0;
+    if (_orientation == Axis.horizontal) {
+      double totalWidth = 0.0;
+      int count = 0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        if (count > 0) totalWidth += _childSpacing;
+        totalWidth += child.getMaxIntrinsicWidth(height);
+        count++;
+        child = childAfter(child);
+      }
+      return totalWidth;
+    }
+    if (!height.isFinite) {
+      double maxChildWidth = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildWidth = math.max(
+          maxChildWidth,
+          child.getMaxIntrinsicWidth(double.infinity),
+        );
+        child = childAfter(child);
+      }
+      return maxChildWidth;
+    }
+    return computeDryLayout(BoxConstraints(maxHeight: height)).width;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    if (childCount == 0) return 0.0;
+    if (_orientation == Axis.vertical) {
+      double maxChildHeight = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildHeight = math.max(
+          maxChildHeight,
+          child.getMinIntrinsicHeight(width),
+        );
+        child = childAfter(child);
+      }
+      return maxChildHeight;
+    }
+    if (!width.isFinite) {
+      double maxChildHeight = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildHeight = math.max(
+          maxChildHeight,
+          child.getMinIntrinsicHeight(double.infinity),
+        );
+        child = childAfter(child);
+      }
+      return maxChildHeight;
+    }
+    return computeDryLayout(BoxConstraints(maxWidth: width)).height;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    if (childCount == 0) return 0.0;
+    if (_orientation == Axis.vertical) {
+      double totalHeight = 0.0;
+      int count = 0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        if (count > 0) totalHeight += _childSpacing;
+        totalHeight += child.getMaxIntrinsicHeight(width);
+        count++;
+        child = childAfter(child);
+      }
+      return totalHeight;
+    }
+    if (!width.isFinite) {
+      double maxChildHeight = 0.0;
+      RenderBox? child = firstChild;
+      while (child != null) {
+        maxChildHeight = math.max(
+          maxChildHeight,
+          child.getMaxIntrinsicHeight(double.infinity),
+        );
+        child = childAfter(child);
+      }
+      return maxChildHeight;
+    }
+    return computeDryLayout(BoxConstraints(maxWidth: width)).height;
+  }
+
   @override
   Size computeDryLayout(BoxConstraints constraints) {
     if (childCount == 0) return constraints.smallest;
@@ -353,21 +501,32 @@ class _RenderAdwWrapBox extends RenderBox
     while (child != null) {
       final size = child.getDryLayout(childConstraints);
       final cMain = _mainSize(size);
+      final cMinMain = _wrapPolicy == AdwWrapPolicy.minimum
+          ? _childMinMain(child, cMain)
+          : cMain;
       final cCross = _crossSize(size);
-      final nextMain = current.children.isEmpty
-          ? cMain
-          : current.mainExtent + _childSpacing + cMain;
+      final nextCheckMain = current.children.isEmpty
+          ? cMinMain
+          : (_wrapPolicy == AdwWrapPolicy.minimum
+                  ? current.minMainExtent
+                  : current.mainExtent) +
+              _childSpacing +
+              cMinMain;
 
       if (current.children.isNotEmpty &&
           mainLimit.isFinite &&
-          nextMain > mainLimit) {
+          nextCheckMain > mainLimit) {
         lines.add(current);
         current = _WrapLine();
       }
       current.children.add(child);
+      current.minMains.add(cMinMain);
       current.mainExtent = current.children.length == 1
           ? cMain
           : current.mainExtent + _childSpacing + cMain;
+      current.minMainExtent = current.children.length == 1
+          ? cMinMain
+          : current.minMainExtent + _childSpacing + cMinMain;
       current.crossExtent = math.max(current.crossExtent, cCross);
       child = childAfter(child);
     }
@@ -376,12 +535,68 @@ class _RenderAdwWrapBox extends RenderBox
     }
 
     double maxMain = 0.0;
-    double totalCross = 0.0;
-    double maxLineCross = 0.0;
     for (final line in lines) {
-      maxMain = math.max(maxMain, line.mainExtent);
+      final lineEffectiveMain = mainLimit.isFinite
+          ? math.min(mainLimit, line.mainExtent)
+          : line.mainExtent;
+      maxMain = math.max(maxMain, lineEffectiveMain);
+    }
+    final containerMain = mainLimit.isFinite ? mainLimit : maxMain;
+
+    // Account for fill/minimum shrinking re-measurement of line cross extents.
+    double maxLineCross = 0.0;
+    for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      final line = lines[lineIndex];
+      final isLastLogicalLine = lineIndex == lines.length - 1;
+      final shouldJustifyFill = _justify == AdwJustifyMode.fill &&
+          (!isLastLogicalLine || _justifyLastLine) &&
+          line.children.isNotEmpty;
+      if (_wrapPolicy == AdwWrapPolicy.minimum &&
+          mainLimit.isFinite &&
+          line.mainExtent > mainLimit &&
+          line.children.isNotEmpty) {
+        final totalSpacing = _childSpacing * (line.children.length - 1);
+        final avail = math.max(0.0, mainLimit - totalSpacing);
+        final naturalSum = math.max(0.0, line.mainExtent - totalSpacing);
+        final minSum = math.max(0.0, line.minMainExtent - totalSpacing);
+        final flexRange = naturalSum - minSum;
+        final ratio = flexRange > 0.0
+            ? ((avail - minSum) / flexRange).clamp(0.0, 1.0)
+            : 0.0;
+        double recomputedCross = 0.0;
+        for (var i = 0; i < line.children.length; i++) {
+          final item = line.children[i];
+          final nat = _mainSize(item.getDryLayout(childConstraints));
+          final targetMain =
+              line.minMains[i] + (nat - line.minMains[i]) * ratio;
+          final tight = _orientation == Axis.horizontal
+              ? BoxConstraints.tightFor(width: targetMain)
+              : BoxConstraints.tightFor(height: targetMain);
+          recomputedCross =
+              math.max(recomputedCross, _crossSize(item.getDryLayout(tight)));
+        }
+        line.crossExtent = recomputedCross;
+      } else if (shouldJustifyFill) {
+        final leftover = math.max(0.0, containerMain - line.mainExtent);
+        if (leftover > 0.0) {
+          final extra = leftover / line.children.length;
+          double recomputedCross = 0.0;
+          for (final item in line.children) {
+            final targetMain =
+                _mainSize(item.getDryLayout(childConstraints)) + extra;
+            final tight = _orientation == Axis.horizontal
+                ? BoxConstraints.tightFor(width: targetMain)
+                : BoxConstraints.tightFor(height: targetMain);
+            recomputedCross =
+                math.max(recomputedCross, _crossSize(item.getDryLayout(tight)));
+          }
+          line.crossExtent = recomputedCross;
+        }
+      }
       maxLineCross = math.max(maxLineCross, line.crossExtent);
     }
+
+    double totalCross = 0.0;
     for (var i = 0; i < lines.length; i++) {
       final lineCross = _lineHomogeneous ? maxLineCross : lines[i].crossExtent;
       totalCross += lineCross;
@@ -389,8 +604,8 @@ class _RenderAdwWrapBox extends RenderBox
     }
 
     final result = _orientation == Axis.horizontal
-        ? Size(mainLimit.isFinite ? mainLimit : maxMain, totalCross)
-        : Size(totalCross, mainLimit.isFinite ? mainLimit : maxMain);
+        ? Size(containerMain, totalCross)
+        : Size(totalCross, containerMain);
     return constraints.constrain(result);
   }
 
@@ -415,21 +630,32 @@ class _RenderAdwWrapBox extends RenderBox
     while (child != null) {
       child.layout(childConstraints, parentUsesSize: true);
       final cMain = _mainSize(child.size);
+      final cMinMain = _wrapPolicy == AdwWrapPolicy.minimum
+          ? _childMinMain(child, cMain)
+          : cMain;
       final cCross = _crossSize(child.size);
-      final nextMain = current.children.isEmpty
-          ? cMain
-          : current.mainExtent + _childSpacing + cMain;
+      final nextCheckMain = current.children.isEmpty
+          ? cMinMain
+          : (_wrapPolicy == AdwWrapPolicy.minimum
+                  ? current.minMainExtent
+                  : current.mainExtent) +
+              _childSpacing +
+              cMinMain;
 
       if (current.children.isNotEmpty &&
           mainLimit.isFinite &&
-          nextMain > mainLimit) {
+          nextCheckMain > mainLimit) {
         lines.add(current);
         current = _WrapLine();
       }
       current.children.add(child);
+      current.minMains.add(cMinMain);
       current.mainExtent = current.children.length == 1
           ? cMain
           : current.mainExtent + _childSpacing + cMain;
+      current.minMainExtent = current.children.length == 1
+          ? cMinMain
+          : current.minMainExtent + _childSpacing + cMinMain;
       current.crossExtent = math.max(current.crossExtent, cCross);
       child = childAfter(child);
     }
@@ -438,13 +664,84 @@ class _RenderAdwWrapBox extends RenderBox
     }
 
     double maxMain = 0.0;
-    double maxLineCross = 0.0;
     for (final line in lines) {
-      maxMain = math.max(maxMain, line.mainExtent);
-      maxLineCross = math.max(maxLineCross, line.crossExtent);
+      final lineEffectiveMain = mainLimit.isFinite
+          ? math.min(mainLimit, line.mainExtent)
+          : line.mainExtent;
+      maxMain = math.max(maxMain, lineEffectiveMain);
     }
 
     final containerMain = mainLimit.isFinite ? mainLimit : maxMain;
+    final actualMain = _orientation == Axis.horizontal
+        ? constraints.constrainWidth(containerMain)
+        : constraints.constrainHeight(containerMain);
+
+    // Re-layout children that need minimum-policy shrinking or fill stretching
+    // BEFORE finalizing line cross extents and overall container size.
+    for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      final line = lines[lineIndex];
+      final isLastLogicalLine = lineIndex == lines.length - 1;
+      final shouldJustifyFill = _justify == AdwJustifyMode.fill &&
+          (!isLastLogicalLine || _justifyLastLine) &&
+          line.children.isNotEmpty;
+
+      if (_wrapPolicy == AdwWrapPolicy.minimum &&
+          mainLimit.isFinite &&
+          line.mainExtent > actualMain &&
+          line.children.isNotEmpty) {
+        final totalSpacing = _childSpacing * (line.children.length - 1);
+        final avail = math.max(0.0, actualMain - totalSpacing);
+        final naturalSum = math.max(0.0, line.mainExtent - totalSpacing);
+        final minSum = math.max(0.0, line.minMainExtent - totalSpacing);
+        final flexRange = naturalSum - minSum;
+        final ratio = flexRange > 0.0
+            ? ((avail - minSum) / flexRange).clamp(0.0, 1.0)
+            : 0.0;
+        double newMain = 0.0;
+        double newCross = 0.0;
+        for (var i = 0; i < line.children.length; i++) {
+          final item = line.children[i];
+          final nat = _mainSize(item.size);
+          final targetMain =
+              line.minMains[i] + (nat - line.minMains[i]) * ratio;
+          final tightConstraints = _orientation == Axis.horizontal
+              ? BoxConstraints.tightFor(width: targetMain)
+              : BoxConstraints.tightFor(height: targetMain);
+          item.layout(tightConstraints, parentUsesSize: true);
+          if (i > 0) newMain += _childSpacing;
+          newMain += _mainSize(item.size);
+          newCross = math.max(newCross, _crossSize(item.size));
+        }
+        line.mainExtent = newMain;
+        line.crossExtent = newCross;
+      } else if (shouldJustifyFill) {
+        final leftover = math.max(0.0, actualMain - line.mainExtent);
+        if (leftover > 0.0) {
+          final extraPerChild = leftover / line.children.length;
+          double newMain = 0.0;
+          double newCross = 0.0;
+          for (var i = 0; i < line.children.length; i++) {
+            final item = line.children[i];
+            final targetMain = _mainSize(item.size) + extraPerChild;
+            final tightConstraints = _orientation == Axis.horizontal
+                ? BoxConstraints.tightFor(width: targetMain)
+                : BoxConstraints.tightFor(height: targetMain);
+            item.layout(tightConstraints, parentUsesSize: true);
+            if (i > 0) newMain += _childSpacing;
+            newMain += _mainSize(item.size);
+            newCross = math.max(newCross, _crossSize(item.size));
+          }
+          line.mainExtent = newMain;
+          line.crossExtent = newCross;
+        }
+      }
+    }
+
+    double maxLineCross = 0.0;
+    for (final line in lines) {
+      maxLineCross = math.max(maxLineCross, line.crossExtent);
+    }
+
     double totalCross = 0.0;
     for (var i = 0; i < lines.length; i++) {
       final lineCross = _lineHomogeneous ? maxLineCross : lines[i].crossExtent;
@@ -458,10 +755,11 @@ class _RenderAdwWrapBox extends RenderBox
           : Size(totalCross, containerMain),
     );
 
-    final actualMain = _mainSize(size);
+    final finalMain = _mainSize(size);
     final flipMain = (_orientation == Axis.horizontal &&
             _textDirection == TextDirection.rtl) ^
         (_packDirection == AdwPackDirection.endToStart);
+    final effectiveAlign = flipMain ? (1.0 - _align) : _align;
 
     final orderedLines = _wrapReverse ? lines.reversed.toList() : lines;
     double crossPos = 0.0;
@@ -475,37 +773,26 @@ class _RenderAdwWrapBox extends RenderBox
           (!isLastLogicalLine || _justifyLastLine) &&
           line.children.isNotEmpty;
 
-      final leftover = math.max(0.0, actualMain - line.mainExtent);
+      final leftover = math.max(0.0, finalMain - line.mainExtent);
       double mainPos = 0.0;
       double spacing = _childSpacing;
-      double extraPerChild = 0.0;
 
       if (shouldJustify) {
-        if (_justify == AdwJustifyMode.fill) {
-          extraPerChild = leftover / line.children.length;
-        } else if (_justify == AdwJustifyMode.spread) {
+        if (_justify == AdwJustifyMode.spread) {
           if (line.children.length > 1) {
             spacing += leftover / (line.children.length - 1);
           } else {
-            mainPos = leftover * _align;
+            mainPos = leftover * effectiveAlign;
           }
         }
       } else {
-        mainPos = leftover * _align;
+        mainPos = leftover * effectiveAlign;
       }
 
       final childrenInLine =
           flipMain ? line.children.reversed.toList() : line.children;
 
       for (final item in childrenInLine) {
-        if (extraPerChild > 0.0) {
-          final targetMain = _mainSize(item.size) + extraPerChild;
-          final tightConstraints = _orientation == Axis.horizontal
-              ? BoxConstraints.tightFor(width: targetMain)
-              : BoxConstraints.tightFor(height: targetMain);
-          item.layout(tightConstraints, parentUsesSize: true);
-        }
-
         final itemCross = _crossSize(item.size);
         final crossOffset = crossPos + (lineCross - itemCross) * 0.5;
         final parentData = item.parentData! as _WrapParentData;

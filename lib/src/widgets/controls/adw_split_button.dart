@@ -98,6 +98,30 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
   bool _dropdownFocused = false;
   bool _isMenuOpen = false;
 
+  bool get _primaryEnabled => widget.onPressed != null;
+  bool get _dropdownEnabled =>
+      widget.menuBuilder != null || widget.menuItems.isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant AdwSplitButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_primaryEnabled) {
+      _primaryHovered = false;
+      _primaryPressed = false;
+      _primaryFocused = false;
+    }
+    if (!_dropdownEnabled) {
+      _dropdownHovered = false;
+      _dropdownPressed = false;
+      _dropdownFocused = false;
+      if (_popoverHandle != null) {
+        _popoverHandle!.dismiss();
+        _popoverHandle = null;
+        _isMenuOpen = false;
+      }
+    }
+  }
+
   @override
   void dispose() {
     _popoverHandle?.dismiss();
@@ -151,10 +175,13 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                 for (final item in widget.menuItems)
                   AdwPopoverMenuItem(
                     label: item.label,
-                    onTap: () {
-                      handle.dismiss();
-                      item.onPressed?.call();
-                    },
+                    enabled: item.onPressed != null,
+                    onTap: item.onPressed != null
+                        ? () {
+                            handle.dismiss();
+                            item.onPressed!();
+                          }
+                        : null,
                   ),
               ],
             ),
@@ -177,54 +204,59 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
     final duration = AdwCurves.resolve(context, AdwCurves.shortDuration);
 
     final fg = theme.colors.windowForeground;
+    final primaryFg = _primaryEnabled ? fg : fg.withValues(alpha: fg.a * 0.4);
+    final dropdownFg = _dropdownEnabled ? fg : fg.withValues(alpha: fg.a * 0.4);
     final baseBg = widget.isFlat
         ? theme.colors.splitButtonFlatSiblingColor.withValues(alpha: 0.0)
         : theme.colors.splitButtonBackground;
-    final bool isAnyActive = _primaryHovered ||
-        _primaryPressed ||
-        _dropdownHovered ||
-        _dropdownPressed ||
-        _isMenuOpen;
+    final bool isAnyActive =
+        (_primaryEnabled && (_primaryHovered || _primaryPressed)) ||
+            (_dropdownEnabled &&
+                (_dropdownHovered || _dropdownPressed || _isMenuOpen));
     final nonFlatHoverBg = Color.lerp(baseBg, fg, 0.08)!;
     final nonFlatActiveBg = Color.lerp(baseBg, fg, 0.16)!;
-    final primaryBg = _primaryPressed
+    final primaryBg = (_primaryEnabled && _primaryPressed)
         ? (widget.isFlat ? theme.colors.activeColor : nonFlatActiveBg)
-        : _primaryHovered
+        : (_primaryEnabled && _primaryHovered)
             ? (widget.isFlat
                 ? theme.colors.splitButtonFlatHoverColor
                 : nonFlatHoverBg)
-            : (widget.isFlat ? baseBg : baseBg);
-    final dropdownBg = (_dropdownPressed || _isMenuOpen)
+            : baseBg;
+    final dropdownBg = (_dropdownEnabled && (_dropdownPressed || _isMenuOpen))
         ? (widget.isFlat ? theme.colors.activeColor : nonFlatActiveBg)
-        : _dropdownHovered
+        : (_dropdownEnabled && _dropdownHovered)
             ? (widget.isFlat
                 ? theme.colors.splitButtonFlatHoverColor
                 : nonFlatHoverBg)
-            : (widget.isFlat ? baseBg : baseBg);
+            : baseBg;
 
-    Widget primaryContent = widget.child ??
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (widget.icon != null) ...[
-              IconTheme(
-                data: IconThemeData(
-                  color: theme.colors.foreground,
-                  size: AdwMetrics.iconSizeSmall,
+    Widget primaryContent = widget.child != null
+        ? Opacity(
+            opacity: _primaryEnabled ? 1.0 : 0.4,
+            child: widget.child!,
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                IconTheme(
+                  data: IconThemeData(
+                    color: primaryFg,
+                    size: AdwMetrics.iconSizeSmall,
+                  ),
+                  child: widget.icon!,
                 ),
-                child: widget.icon!,
-              ),
+                if (widget.label != null)
+                  const SizedBox(width: AdwMetrics.spacingSmall),
+              ],
               if (widget.label != null)
-                const SizedBox(width: AdwMetrics.spacingSmall),
+                Text(
+                  widget.label!,
+                  style: theme.typography.heading.copyWith(color: primaryFg),
+                ),
             ],
-            if (widget.label != null)
-              Text(
-                widget.label!,
-                style: theme.typography.heading,
-              ),
-          ],
-        );
+          );
 
     final primaryHorizontalPadding =
         (widget.label != null || widget.child != null) ? 10.0 : 8.0;
@@ -252,12 +284,15 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
           children: [
             Semantics(
               button: true,
-              enabled: widget.onPressed != null,
-              onTap: widget.onPressed,
+              enabled: _primaryEnabled,
+              onTap: _primaryEnabled ? widget.onPressed : null,
               child: FocusableActionDetector(
-                enabled: widget.onPressed != null,
-                mouseCursor: SystemMouseCursors.click,
+                enabled: _primaryEnabled,
+                mouseCursor: _primaryEnabled
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
                 onShowHoverHighlight: (hovered) {
+                  if (!_primaryEnabled) return;
                   if (_primaryHovered != hovered) {
                     setState(() {
                       _primaryHovered = hovered;
@@ -270,7 +305,7 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                     setState(() => _primaryFocused = focused);
                   }
                 },
-                actions: widget.onPressed != null
+                actions: _primaryEnabled
                     ? <Type, Action<Intent>>{
                         ActivateIntent: CallbackAction<ActivateIntent>(
                           onInvoke: (_) {
@@ -282,10 +317,16 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                     : const <Type, Action<Intent>>{},
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapDown: (_) => setState(() => _primaryPressed = true),
-                  onTapUp: (_) => setState(() => _primaryPressed = false),
-                  onTapCancel: () => setState(() => _primaryPressed = false),
-                  onTap: widget.onPressed,
+                  onTapDown: _primaryEnabled
+                      ? (_) => setState(() => _primaryPressed = true)
+                      : null,
+                  onTapUp: _primaryEnabled
+                      ? (_) => setState(() => _primaryPressed = false)
+                      : null,
+                  onTapCancel: _primaryEnabled
+                      ? () => setState(() => _primaryPressed = false)
+                      : null,
+                  onTap: _primaryEnabled ? widget.onPressed : null,
                   child: AnimatedContainer(
                     duration: duration,
                     height: widget.height,
@@ -346,10 +387,15 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
             ),
             Semantics(
               button: true,
-              onTap: () => _toggleMenu(context),
+              enabled: _dropdownEnabled,
+              onTap: _dropdownEnabled ? () => _toggleMenu(context) : null,
               child: FocusableActionDetector(
-                mouseCursor: SystemMouseCursors.click,
+                enabled: _dropdownEnabled,
+                mouseCursor: _dropdownEnabled
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
                 onShowHoverHighlight: (hovered) {
+                  if (!_dropdownEnabled) return;
                   if (_dropdownHovered != hovered) {
                     setState(() {
                       _dropdownHovered = hovered;
@@ -362,21 +408,29 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                     setState(() => _dropdownFocused = focused);
                   }
                 },
-                actions: <Type, Action<Intent>>{
-                  ActivateIntent: CallbackAction<ActivateIntent>(
-                    onInvoke: (_) {
-                      _toggleMenu(context);
-                      return null;
-                    },
-                  ),
-                },
+                actions: _dropdownEnabled
+                    ? <Type, Action<Intent>>{
+                        ActivateIntent: CallbackAction<ActivateIntent>(
+                          onInvoke: (_) {
+                            _toggleMenu(context);
+                            return null;
+                          },
+                        ),
+                      }
+                    : const <Type, Action<Intent>>{},
                 child: GestureDetector(
                   key: _dropdownKey,
                   behavior: HitTestBehavior.opaque,
-                  onTapDown: (_) => setState(() => _dropdownPressed = true),
-                  onTapUp: (_) => setState(() => _dropdownPressed = false),
-                  onTapCancel: () => setState(() => _dropdownPressed = false),
-                  onTap: () => _toggleMenu(context),
+                  onTapDown: _dropdownEnabled
+                      ? (_) => setState(() => _dropdownPressed = true)
+                      : null,
+                  onTapUp: _dropdownEnabled
+                      ? (_) => setState(() => _dropdownPressed = false)
+                      : null,
+                  onTapCancel: _dropdownEnabled
+                      ? () => setState(() => _dropdownPressed = false)
+                      : null,
+                  onTap: _dropdownEnabled ? () => _toggleMenu(context) : null,
                   child: AnimatedContainer(
                     duration: duration,
                     height: widget.height,
@@ -413,8 +467,7 @@ class _AdwSplitButtonState extends State<AdwSplitButton> {
                     child: Center(
                       child: CustomPaint(
                         size: const Size(14, 14),
-                        painter:
-                            _SplitArrowPainter(color: theme.colors.foreground),
+                        painter: _SplitArrowPainter(color: dropdownFg),
                       ),
                     ),
                   ),

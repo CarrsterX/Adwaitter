@@ -95,9 +95,11 @@ class AdwCarouselIndicatorDots extends StatelessWidget {
     if (count <= 1) return const SizedBox.shrink();
 
     final theme = AdwTheme.of(context);
-    final slotSize = 2.0 * _dotRadiusSelected + _dotSpacing;
+    final isRtl = orientation == Axis.horizontal &&
+        Directionality.of(context) == TextDirection.rtl;
+    const slotSize = 2.0 * _dotRadiusSelected + _dotSpacing;
     final length = count * slotSize - _dotSpacing + _dotMargin * 2;
-    final thickness = 2.0 * _dotRadiusSelected + _dotMargin * 2;
+    const thickness = 2.0 * _dotRadiusSelected + _dotMargin * 2;
 
     final width = orientation == Axis.horizontal ? length : thickness;
     final height = orientation == Axis.horizontal ? thickness : length;
@@ -107,9 +109,10 @@ class AdwCarouselIndicatorDots extends StatelessWidget {
       onTapUp: onTap == null
           ? null
           : (details) {
-              final localCoord = orientation == Axis.horizontal
+              final rawCoord = orientation == Axis.horizontal
                   ? details.localPosition.dx
                   : details.localPosition.dy;
+              final localCoord = isRtl ? (width - rawCoord) : rawCoord;
               final index = ((localCoord - _dotMargin) / slotSize)
                   .floor()
                   .clamp(0, count - 1);
@@ -124,6 +127,7 @@ class AdwCarouselIndicatorDots extends StatelessWidget {
             count: count,
             position: pos,
             orientation: orientation,
+            isRtl: isRtl,
             color: theme.colors.foreground,
             dotRadius: _dotRadius,
             dotRadiusSelected: _dotRadiusSelected,
@@ -142,6 +146,7 @@ class _DotsIndicatorPainter extends CustomPainter {
   final int count;
   final double position;
   final Axis orientation;
+  final bool isRtl;
   final Color color;
   final double dotRadius;
   final double dotRadiusSelected;
@@ -154,6 +159,7 @@ class _DotsIndicatorPainter extends CustomPainter {
     required this.count,
     required this.position,
     required this.orientation,
+    required this.isRtl,
     required this.color,
     required this.dotRadius,
     required this.dotRadiusSelected,
@@ -176,6 +182,7 @@ class _DotsIndicatorPainter extends CustomPainter {
         : (size.height - indicatorLength) / 2.0;
 
     final paint = Paint()..isAntiAlias = true;
+    final effectivePos = isRtl ? ((count - 1) - position) : position;
 
     for (int i = 0; i < count; i++) {
       if (orientation == Axis.horizontal) {
@@ -184,7 +191,7 @@ class _DotsIndicatorPainter extends CustomPainter {
         y += slotSize / 2.0 - dotSpacing / 2.0;
       }
 
-      final progress = (1.0 - (position - i).abs()).clamp(0.0, 1.0);
+      final progress = (1.0 - (effectivePos - i).abs()).clamp(0.0, 1.0);
       final radius = lerpDouble(dotRadius, dotRadiusSelected, progress)!;
       final opacity = lerpDouble(dotOpacity, dotOpacitySelected, progress)!;
 
@@ -204,6 +211,7 @@ class _DotsIndicatorPainter extends CustomPainter {
     return oldDelegate.count != count ||
         oldDelegate.position != position ||
         oldDelegate.orientation != orientation ||
+        oldDelegate.isRtl != isRtl ||
         oldDelegate.color != color;
   }
 }

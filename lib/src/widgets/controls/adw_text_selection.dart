@@ -6,14 +6,10 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter/services.dart'
-    show
-        Clipboard,
-        HapticFeedback,
-        MethodChannel,
-        TextInputAction,
-        TextInputFormatter;
+    show Clipboard, HapticFeedback, TextInputAction, TextInputFormatter;
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_colors.dart';
 import '../../theme/adw_curves.dart';
 import '../../theme/adw_theme.dart';
@@ -23,6 +19,100 @@ import '../overlays/adw_popover.dart';
 
 part 'adw_text_selection_toolbar.dart';
 part 'adw_text_magnifier.dart';
+
+/// Descriptor for an OS-provided text processing action (such as Android
+/// `ACTION_PROCESS_TEXT` entries).
+///
+/// {@category Controls}
+class AdwPlatformTextAction {
+  final String id;
+  final String label;
+  final String packageName;
+  final String className;
+  final Uint8List? iconBytes;
+
+  const AdwPlatformTextAction({
+    required this.id,
+    required this.label,
+    required this.packageName,
+    required this.className,
+    this.iconBytes,
+  });
+}
+
+/// Parameters describing the active text selection lens sent to a native
+/// desktop text magnifier (such as Linux GTK3/Cairo).
+///
+/// {@category Controls}
+class AdwNativeMagnifierParams {
+  final double x;
+  final double y;
+  final String text;
+  final String fontFamily;
+  final double fontSize;
+  final int caretIndex;
+  final int selectionStart;
+  final int selectionEnd;
+  final bool hasSelection;
+  final int textColor;
+  final int bgColor;
+  final int selectionColor;
+  final int cursorColor;
+
+  const AdwNativeMagnifierParams({
+    required this.x,
+    required this.y,
+    required this.text,
+    required this.fontFamily,
+    required this.fontSize,
+    required this.caretIndex,
+    required this.selectionStart,
+    required this.selectionEnd,
+    required this.hasSelection,
+    required this.textColor,
+    required this.bgColor,
+    required this.selectionColor,
+    required this.cursorColor,
+  });
+}
+
+/// Optional platform bridge delegate providing native text actions, OS
+/// localized menu labels, system sharing, emoji picking, and native touch
+/// magnifier rendering to [AdwTextSelectionControls] and `AdwTerminalView`.
+///
+/// Implemented and registered automatically by `libadwaitter`. When `null`,
+/// `adwaitter` stays 100% pure Flutter UI with graceful cross-platform
+/// fallbacks.
+///
+/// {@category Controls}
+abstract class AdwTextPlatformDelegate {
+  bool get supportsLocalizedLabels => false;
+  bool get supportsShare => false;
+  bool get supportsEmojiPicker => false;
+  bool get supportsTextActions => false;
+  bool get supportsNativeMagnifier => false;
+
+  Future<Map<String, String>> getLocalizedLabels() async =>
+      const <String, String>{};
+
+  Future<void> shareText(String text) async {}
+
+  Future<String?> pickEmoji({Offset? anchor}) async => null;
+
+  Future<List<AdwPlatformTextAction>> getTextActions() async =>
+      const <AdwPlatformTextAction>[];
+
+  Future<String?> performTextAction(
+    AdwPlatformTextAction action, {
+    required String text,
+    required bool readOnly,
+  }) async =>
+      null;
+
+  Future<bool> updateMagnifier(AdwNativeMagnifierParams params) async => false;
+
+  Future<void> hideMagnifier() async {}
+}
 
 /// Marker widget wrapping an input container (e.g. [AdwEntry], [AdwEntryRow],
 /// [AdwSearchBar]) so the touch magnifier aligns with the outer input border
@@ -146,13 +236,47 @@ class AdwTextSelectionControls extends TextSelectionControls
   @override
   int get hashCode => accentColor.hashCode;
 
-  static const MethodChannel _portalChannel =
-      MethodChannel('libadwaitter/portal');
-  static const MethodChannel _textActionsChannel =
-      MethodChannel('libadwaitter/text_actions');
+  static AdwTextPlatformDelegate? _platformDelegate;
+  static final Map<String, Map<String, String>> _localizedLabelsByLocale =
+      <String, Map<String, String>>{};
+  static final Set<String> _requestedLabelLocales = <String>{};
 
-  static Map<String, String>? _localizedLabels;
-  static bool _labelsRequested = false;
+  /// Active platform text-actions and portal delegate, or `null` in pure-UI
+  /// mode (registered automatically by `libadwaitter`).
+  static AdwTextPlatformDelegate? get platformDelegate => _platformDelegate;
+
+  static set platformDelegate(AdwTextPlatformDelegate? value) {
+    if (identical(_platformDelegate, value)) return;
+    _platformDelegate = value;
+    _localizedLabelsByLocale.clear();
+    _requestedLabelLocales.clear();
+    _AdwTextMagnifierState._nativeLinuxMagnifierUnsupported = false;
+  }
+
+  static String _localeCacheKey(BuildContext context) {
+    return Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? 'en';
+  }
+
+  static Map<String, String> _fallbackLocalizedLabels(BuildContext context) {
+    final l10n = AdwLocalizations.of(context);
+    return <String, String>{
+      'copy': l10n.copyLabel,
+      'paste': l10n.pasteLabel,
+      'selectAll': l10n.selectAllLabel,
+      'share': l10n.shareLabel,
+      'insertEmoji': l10n.insertEmojiLabel,
+    };
+  }
+
+  static Map<String, String> _cachedLocalizedLabels(BuildContext context) {
+    if (!_shouldUseOsLocalizedLabels(context)) {
+      return const <String, String>{};
+    }
+    final key = _localeCacheKey(context);
+    final cached = _localizedLabelsByLocale[key];
+    if (cached != null) return cached;
+    return _fallbackLocalizedLabels(context);
+  }
 
   static bool _shouldUseOsLocalizedLabels(BuildContext context) {
     final locale = Localizations.maybeLocaleOf(context);
@@ -165,26 +289,27 @@ class AdwTextSelectionControls extends TextSelectionControls
     if (!_shouldUseOsLocalizedLabels(context)) {
       return const <String, String>{};
     }
-    if (_localizedLabels != null) return _localizedLabels!;
-    if (!_labelsRequested &&
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.linux)) {
-      _labelsRequested = true;
+    final key = _localeCacheKey(context);
+    final fallback = _fallbackLocalizedLabels(context);
+    final existing = _localizedLabelsByLocale[key];
+    if (existing != null) return existing;
+    final delegate = _platformDelegate;
+    if (!_requestedLabelLocales.contains(key) &&
+        delegate != null &&
+        delegate.supportsLocalizedLabels) {
+      _requestedLabelLocales.add(key);
       try {
-        final raw = await _textActionsChannel
-            .invokeMapMethod<String, dynamic>('getLocalizedLabels');
-        if (raw != null) {
-          _localizedLabels = raw.map(
-            (k, v) => MapEntry(k, v?.toString() ?? ''),
-          );
-          return _localizedLabels!;
+        final raw = await delegate.getLocalizedLabels();
+        if (raw.isNotEmpty) {
+          final merged = <String, String>{...fallback, ...raw};
+          _localizedLabelsByLocale[key] = merged;
+          return merged;
         }
       } catch (_) {
-        // Fall back to English defaults if runner does not implement channel.
+        // Fall back to AdwLocalizations / English defaults if delegate fails.
       }
     }
-    return _localizedLabels ?? const <String, String>{};
+    return _localizedLabelsByLocale[key] ?? fallback;
   }
 
   /// Adwaita context menu builder for [EditableText.contextMenuBuilder].
@@ -212,10 +337,13 @@ class AdwTextSelectionControls extends TextSelectionControls
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS ||
             !isSecondaryTap);
+    final delegate = _platformDelegate;
 
     if (!kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
         selectedText.isNotEmpty &&
+        delegate != null &&
+        delegate.supportsShare &&
         !items.any((i) => i.type == ContextMenuButtonType.share)) {
       items.add(
         ContextMenuButtonItem(
@@ -223,17 +351,15 @@ class AdwTextSelectionControls extends TextSelectionControls
           label: 'Share',
           onPressed: () {
             ContextMenuController.removeAny();
-            _portalChannel.invokeMethod<dynamic>('share', {
-              'text': selectedText,
-            }).catchError((_) {});
+            delegate.shareText(selectedText).catchError((_) {});
           },
         ),
       );
     }
 
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.linux &&
-        !editableTextState.widget.readOnly) {
+    if (!editableTextState.widget.readOnly &&
+        delegate != null &&
+        delegate.supportsEmojiPicker) {
       final anchor = editableTextState.contextMenuAnchors.primaryAnchor;
       items.add(
         ContextMenuButtonItem(
@@ -241,7 +367,7 @@ class AdwTextSelectionControls extends TextSelectionControls
           label: 'Insert Emoji',
           onPressed: () {
             ContextMenuController.removeAny();
-            _insertNativeLinuxEmoji(editableTextState, anchor);
+            _insertNativeEmoji(delegate, editableTextState, anchor);
           },
         ),
       );
@@ -283,35 +409,33 @@ class AdwTextSelectionControls extends TextSelectionControls
     );
   }
 
-  static Future<void> _insertNativeLinuxEmoji(
+  static Future<void> _insertNativeEmoji(
+    AdwTextPlatformDelegate delegate,
     EditableTextState editableTextState,
     Offset anchor,
   ) async {
     try {
-      final raw = await _portalChannel.invokeMethod<dynamic>('pickEmoji', {
-        'x': anchor.dx,
-        'y': anchor.dy,
-      });
-      if (raw is Map && raw['status'] == 'granted') {
-        final emoji = raw['value'] as String?;
-        if (emoji != null && emoji.isNotEmpty && editableTextState.mounted) {
-          final current = editableTextState.textEditingValue;
-          final sel = current.selection;
-          final start = sel.isValid ? sel.start : current.text.length;
-          final end = sel.isValid ? sel.end : current.text.length;
-          final nextText = current.text.replaceRange(start, end, emoji);
-          editableTextState.userUpdateTextEditingValue(
-            current.copyWith(
-              text: nextText,
-              selection: TextSelection.collapsed(offset: start + emoji.length),
-              composing: TextRange.empty,
-            ),
-            SelectionChangedCause.toolbar,
-          );
-        }
+      final emoji = await delegate.pickEmoji(anchor: anchor);
+      if (emoji != null &&
+          emoji.isNotEmpty &&
+          editableTextState.mounted &&
+          !editableTextState.widget.readOnly) {
+        final current = editableTextState.textEditingValue;
+        final sel = current.selection;
+        final start = sel.isValid ? sel.start : current.text.length;
+        final end = sel.isValid ? sel.end : current.text.length;
+        final nextText = current.text.replaceRange(start, end, emoji);
+        editableTextState.userUpdateTextEditingValue(
+          current.copyWith(
+            text: nextText,
+            selection: TextSelection.collapsed(offset: start + emoji.length),
+            composing: TextRange.empty,
+          ),
+          SelectionChangedCause.toolbar,
+        );
       }
     } catch (_) {
-      // Ignore if portal channel does not implement pickEmoji.
+      // Ignore if delegate does not support emoji picking.
     }
   }
 
@@ -477,13 +601,8 @@ class _AdwSelectionHandleState extends State<_AdwSelectionHandle> {
         decoration: BoxDecoration(
           color: widget.color,
           borderRadius: borderRadius,
-          boxShadow: const <BoxShadow>[
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 3,
-              offset: Offset(0, 1),
-            ),
-          ],
+          boxShadow: AdwTheme.maybeOf(context)?.colors.selectionHandleShadows ??
+              AdwColors.selectionHandleShadows,
         ),
       ),
     );
@@ -822,6 +941,9 @@ class _AdwEditableTextState extends State<AdwEditableText>
                   ? _magnifierConfiguration
                   : TextMagnifierConfiguration.disabled,
               obscureText: widget.obscureText,
+              autocorrect: !widget.obscureText,
+              enableSuggestions: !widget.obscureText,
+              enableIMEPersonalizedLearning: !widget.obscureText,
               readOnly: widget.readOnly,
               textAlign: widget.textAlign,
               keyboardType: widget.keyboardType ??

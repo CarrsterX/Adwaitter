@@ -174,8 +174,18 @@ class AdwColorScheme {
   Color get toggleGroupTrackColor =>
       AdwColors.colorMixTransparent(windowForeground, 0.10);
 
-  /// High-contrast border color for the `AdwAboutDialog` version pill (`#5681BB`).
-  Color get versionPillBorderColor => const Color(0xFF5681BB);
+  /// High-contrast border color for the `AdwAboutDialog` version pill.
+  Color get versionPillBorderColor {
+    if (isDark && accentColor == AdwColors.accentBlue) {
+      return const Color(0xFF5681BB);
+    }
+    return AdwColors.standaloneOklabOver(
+      accentColor,
+      isDark: isDark,
+      opacity: isDark ? 0.65 : 0.55,
+      surface: windowBackground,
+    );
+  }
 
   /// Background color for the `AdwAboutDialog` version pill (`10%` of `--accent-color` in dark mode).
   ///
@@ -311,8 +321,66 @@ class AdwColorScheme {
   /// Modal dimming scrim opacity (`0.40` dark, `0.16` light -> `#D6D6D8` over white).
   double get dimmingAlpha => isDark ? 0.40 : 0.16;
 
+  /// Base RGB tint for modal dimming scrims (`--dimming-color` cool-black).
+  Color get dimmingBaseColor => AdwColors.dimmingBase;
+
   /// Modal dimming scrim color (`--dimming-color`).
-  Color get dimmingColor => Color.fromRGBO(0, 0, 6, dimmingAlpha);
+  Color get dimmingColor => dimmingBaseColor.withValues(alpha: dimmingAlpha);
+
+  /// Default base color for `AdwOverscrollIndicator` edge glow.
+  Color get overscrollGlowColor => isDark ? AdwColors.light1 : AdwColors.dark5;
+
+  /// Expanded trough background for `AdwScrollbar`.
+  Color get scrollbarTroughColor =>
+      isDark ? const Color(0x19FFFFFF) : const Color(0x19000000);
+
+  /// Idle thumb color for `AdwScrollbar`.
+  Color get scrollbarThumbColor =>
+      isDark ? const Color(0x33FFFFFF) : const Color(0x2E000000);
+
+  /// Hovered/expanded thumb color for `AdwScrollbar`.
+  Color get scrollbarThumbHoverColor =>
+      isDark ? const Color(0x73FFFFFF) : const Color(0x66000000);
+
+  /// Dragging/active thumb color for `AdwScrollbar`.
+  Color get scrollbarThumbActiveColor =>
+      isDark ? const Color(0x99FFFFFF) : const Color(0x8C000000);
+
+  /// Idle dark-mode contrast outline for `AdwScrollbar` thumb.
+  Color get scrollbarDarkBorderColor => const Color(0x59000000);
+
+  /// Expanded dark-mode contrast outline for `AdwScrollbar` thumb.
+  Color get scrollbarDarkBorderHoverColor => const Color(0x8C000000);
+
+  /// OSD frame fill for the touch text magnifier lens.
+  Color get magnifierFrameColor => AdwColors.osdMagnifierFrameColor;
+
+  /// OSD hairline border for the touch text magnifier lens.
+  Color get magnifierBorderColor => osdBorderColor;
+
+  /// Touch selection toolbar button-bar surface color.
+  Color get touchSelectionSurfaceColor => AdwColors.touchSelectionSurfaceColor;
+
+  /// Touch selection toolbar vertical divider color.
+  Color get touchSelectionDividerColor => AdwColors.touchSelectionDividerColor;
+
+  /// Touch selection toolbar scrollbar thumb color.
+  Color get touchSelectionScrollbarColor =>
+      AdwColors.touchSelectionScrollbarColor;
+
+  /// Touch selection toolbar icon hover background color.
+  Color get touchSelectionHoverColor => AdwColors.touchSelectionHoverColor;
+
+  /// Touch selection toolbar icon pressed/active background color.
+  Color get touchSelectionActiveColor => AdwColors.touchSelectionActiveColor;
+
+  /// Touch selection toolbar icon foreground color.
+  Color get touchSelectionForegroundColor =>
+      AdwColors.touchSelectionForegroundColor;
+
+  /// Drop shadow for touch text selection droplet handles.
+  List<BoxShadow> get selectionHandleShadows =>
+      AdwColors.selectionHandleShadows;
 
   /// Background color for `AdwBanner` (`#D4D4D6` in light mode, `#333337` in dark mode).
   Color get bannerBackground =>
@@ -472,12 +540,15 @@ class AdwColorScheme {
   Color get tabOverviewCloseBackground =>
       isDark ? const Color(0xD63E3E44) : const Color(0xB82E2E32);
 
-  /// Outer hairline border color for `AdwDialog` in dark/high-contrast modes.
-  Color get dialogBorderColor =>
-      isHighContrast ? borderColor : const Color(0xFF323235);
+  /// Outer hairline border color for `AdwDialog`.
+  Color get dialogBorderColor => isHighContrast
+      ? borderColor
+      : (isDark ? const Color(0xFF323235) : const Color(0x1F000006));
 
-  /// Subtle top-edge highlight border for `AdwAlertDialog` in dark mode.
-  Color get alertDialogBorderColor => const Color(0x14FFFFFF);
+  /// Subtle top-edge highlight border for `AdwAlertDialog`.
+  Color get alertDialogBorderColor => isHighContrast
+      ? borderColor
+      : (isDark ? const Color(0x14FFFFFF) : const Color(0x1F000006));
 
   /// Top shade hairline color for `AdwBottomSheet`.
   Color get bottomSheetTopShadeColor =>
@@ -965,7 +1036,7 @@ class AdwColorScheme {
       successColor: successColor,
       warningColor: warningColor,
       hoverColor: hasBorderContrast
-          ? (isDark ? const Color(0x08FFFFFF) : const Color(0x06000000))
+          ? (isDark ? const Color(0x1AFFFFFF) : const Color(0x14000000))
           : hoverColor,
       activeColor: hasBorderContrast
           ? (isDark ? const Color(0x33FFFFFF) : const Color(0x26000000))
@@ -974,6 +1045,132 @@ class AdwColorScheme {
       sidebarBorder: hasBorderContrast ? effectiveBorder : sidebarBorder,
     );
   }
+
+  /// Creates a copy of this color scheme with selective overrides.
+  AdwColorScheme copyWith({
+    bool? isDark,
+    bool? isHighContrast,
+    Color? windowBackground,
+    Color? windowForeground,
+    Color? secondaryForeground,
+    Color? viewBackground,
+    Color? viewForeground,
+    Color? cardBackground,
+    Color? cardForeground,
+    Color? headerBarBackground,
+    Color? headerBarForeground,
+    Color? dialogBackground,
+    Color? dialogForeground,
+    Color? popoverBackground,
+    Color? popoverForeground,
+    Color? borderColor,
+    Color? dividerColor,
+    Color? accentColor,
+    Color? accentForeground,
+    Color? destructiveColor,
+    Color? destructiveForeground,
+    Color? successColor,
+    Color? warningColor,
+    Color? hoverColor,
+    Color? activeColor,
+    Color? sidebarBackground,
+    Color? sidebarBorder,
+  }) {
+    return AdwColorScheme(
+      isDark: isDark ?? this.isDark,
+      isHighContrast: isHighContrast ?? this.isHighContrast,
+      windowBackground: windowBackground ?? this.windowBackground,
+      windowForeground: windowForeground ?? this.windowForeground,
+      secondaryForeground: secondaryForeground ?? this.secondaryForeground,
+      viewBackground: viewBackground ?? this.viewBackground,
+      viewForeground: viewForeground ?? this.viewForeground,
+      cardBackground: cardBackground ?? this.cardBackground,
+      cardForeground: cardForeground ?? this.cardForeground,
+      headerBarBackground: headerBarBackground ?? this.headerBarBackground,
+      headerBarForeground: headerBarForeground ?? this.headerBarForeground,
+      dialogBackground: dialogBackground ?? this.dialogBackground,
+      dialogForeground: dialogForeground ?? this.dialogForeground,
+      popoverBackground: popoverBackground ?? this.popoverBackground,
+      popoverForeground: popoverForeground ?? this.popoverForeground,
+      borderColor: borderColor ?? this.borderColor,
+      dividerColor: dividerColor ?? this.dividerColor,
+      accentColor: accentColor ?? this.accentColor,
+      accentForeground: accentForeground ?? this.accentForeground,
+      destructiveColor: destructiveColor ?? this.destructiveColor,
+      destructiveForeground:
+          destructiveForeground ?? this.destructiveForeground,
+      successColor: successColor ?? this.successColor,
+      warningColor: warningColor ?? this.warningColor,
+      hoverColor: hoverColor ?? this.hoverColor,
+      activeColor: activeColor ?? this.activeColor,
+      sidebarBackground: sidebarBackground ?? this.sidebarBackground,
+      sidebarBorder: sidebarBorder ?? this.sidebarBorder,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdwColorScheme &&
+          runtimeType == other.runtimeType &&
+          isDark == other.isDark &&
+          isHighContrast == other.isHighContrast &&
+          windowBackground == other.windowBackground &&
+          windowForeground == other.windowForeground &&
+          secondaryForeground == other.secondaryForeground &&
+          viewBackground == other.viewBackground &&
+          viewForeground == other.viewForeground &&
+          cardBackground == other.cardBackground &&
+          cardForeground == other.cardForeground &&
+          headerBarBackground == other.headerBarBackground &&
+          headerBarForeground == other.headerBarForeground &&
+          dialogBackground == other.dialogBackground &&
+          dialogForeground == other.dialogForeground &&
+          popoverBackground == other.popoverBackground &&
+          popoverForeground == other.popoverForeground &&
+          borderColor == other.borderColor &&
+          dividerColor == other.dividerColor &&
+          accentColor == other.accentColor &&
+          accentForeground == other.accentForeground &&
+          destructiveColor == other.destructiveColor &&
+          destructiveForeground == other.destructiveForeground &&
+          successColor == other.successColor &&
+          warningColor == other.warningColor &&
+          hoverColor == other.hoverColor &&
+          activeColor == other.activeColor &&
+          sidebarBackground == other.sidebarBackground &&
+          sidebarBorder == other.sidebarBorder;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        isDark,
+        isHighContrast,
+        windowBackground,
+        windowForeground,
+        secondaryForeground,
+        viewBackground,
+        viewForeground,
+        cardBackground,
+        cardForeground,
+        headerBarBackground,
+        headerBarForeground,
+        dialogBackground,
+        dialogForeground,
+        popoverBackground,
+        popoverForeground,
+        borderColor,
+        dividerColor,
+        accentColor,
+        accentForeground,
+        destructiveColor,
+        destructiveForeground,
+        successColor,
+        warningColor,
+        hoverColor,
+        activeColor,
+        sidebarBackground,
+        sidebarBorder,
+      ]);
 }
 
 /// Libadwaita theme data container combining [colors] and [typography].
@@ -1002,7 +1199,7 @@ class AdwThemeData {
     );
     return AdwThemeData(
       colors: hcColors,
-      typography: AdwTypography.fromColors(
+      typography: typography.withColors(
         foreground: hcColors.windowForeground,
         secondaryForeground: hcColors.secondaryForeground,
       ),
@@ -1039,23 +1236,36 @@ class AdwThemeData {
     return AdwThemeData(colors: colors, typography: typography);
   }
 
-  /// Returns a copy of this theme data with a mutated [accent] color.
-  AdwThemeData withAccent(AdwAccentColor accent) {
-    if (colors.isDark) {
-      return AdwThemeData.dark(accent: accent);
-    } else {
-      return AdwThemeData.light(accent: accent);
-    }
+  /// Returns a copy of this theme data with a mutated [accent] color while
+  /// preserving high contrast, custom surface tokens, and custom typography.
+  AdwThemeData withAccent(AdwAccentColor accent) =>
+      withAccentColor(accent.color);
+
+  /// Returns a copy of this theme data with a custom [accentColor] while
+  /// preserving high contrast, custom surface tokens, and custom typography.
+  AdwThemeData withAccentColor(Color accentColor) {
+    final accentFg = accentColor.computeLuminance() > 0.55
+        ? const Color(0xCC000006)
+        : const Color(0xFFFFFFFF);
+    return AdwThemeData(
+      colors: colors.copyWith(
+        accentColor: accentColor,
+        accentForeground: accentFg,
+      ),
+      typography: typography,
+    );
   }
 
-  /// Returns a copy of this theme data with a custom [accentColor].
-  AdwThemeData withAccentColor(Color accentColor) {
-    if (colors.isDark) {
-      return AdwThemeData.dark(accentColorOverride: accentColor);
-    } else {
-      return AdwThemeData.light(accentColorOverride: accentColor);
-    }
-  }
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdwThemeData &&
+          runtimeType == other.runtimeType &&
+          colors == other.colors &&
+          typography == other.typography;
+
+  @override
+  int get hashCode => Object.hash(colors, typography);
 }
 
 /// Inherited widget for propagating and accessing [AdwThemeData] in the widget tree.

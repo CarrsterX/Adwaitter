@@ -168,6 +168,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   int _animationEpoch = 0;
   bool _isBottomBarHovered = false;
   bool _isBottomBarPressed = false;
+  bool _isBottomBarFocused = false;
   double _lastTravelDistance = 400.0;
   double _rawDragProgress = 0.0;
 
@@ -187,6 +188,11 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   @override
   void didUpdateWidget(covariant AdwBottomSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.canOpen && oldWidget.canOpen) {
+      _isBottomBarHovered = false;
+      _isBottomBarPressed = false;
+      _isBottomBarFocused = false;
+    }
     if (widget.open != null && widget.open != _isOpen) {
       _setOpen(widget.open!, notify: false);
     }
@@ -227,7 +233,11 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    if (kIsWeb) return false;
+    if (kIsWeb || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
     if (!_isOpen || !widget.canClose || _isSystemPredictiveBack) {
       return false;
     }
@@ -278,6 +288,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
     if (notify) {
       widget.onOpenChanged?.call(nextOpen);
     }
+    if (!mounted) return;
 
     final reduceMotion =
         AdwCurves.resolve(context, AdwCurves.shortDuration) == Duration.zero;
@@ -292,6 +303,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
       start: _controller.value,
       end: target,
       velocity: velocity,
+      context: context,
     );
     _controller.animateWith(sim).whenComplete(() {
       if (mounted &&
@@ -373,8 +385,9 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
-    final bool isMobile = defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
+    final bool isMobile = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final double navBottomInset =
         isMobile ? adwBottomSystemInset(context) : 0.0;
     final hasBottomBar = widget.bottomBar != null && widget.revealBottomBar;
@@ -395,8 +408,11 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
       child: CallbackShortcuts(
         bindings: {
           if (_isOpen && widget.canClose)
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                _setOpen(false),
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (!_hasBlockingDescendantOverlay()) {
+                _setOpen(false);
+              }
+            },
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -416,7 +432,9 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
             final sheetWidth = widget.fullWidth
                 ? width
                 : math.min(width, widget.maxWidth ?? width);
-            final sheetX = ((width - sheetWidth) * widget.align)
+            final isRtl = Directionality.of(context) == TextDirection.rtl;
+            final effectiveAlign = isRtl ? (1.0 - widget.align) : widget.align;
+            final sheetX = ((width - sheetWidth) * effectiveAlign)
                 .clamp(0.0, math.max(0.0, width - sheetWidth))
                 .toDouble();
             final flushLeft = sheetX <= 0.5;
@@ -430,6 +448,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
                 if (widget.canClose) _setOpen(false);
               },
               isBottomSheet: true,
+              canClose: widget.canClose,
               child: AdwBottomSheetScope(
                 hideTitle: widget.showDragHandle,
                 canClose: widget.canClose,
@@ -473,37 +492,80 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
 
             final bottomBarChild = widget.bottomBar == null
                 ? const SizedBox.shrink()
-                : MouseRegion(
-                    cursor: widget.canOpen
-                        ? SystemMouseCursors.click
-                        : SystemMouseCursors.basic,
-                    onEnter: (_) => setState(() => _isBottomBarHovered = true),
-                    onExit: (_) => setState(() {
-                      _isBottomBarHovered = false;
-                      _isBottomBarPressed = false;
-                    }),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: widget.canOpen
-                          ? (_) => setState(() => _isBottomBarPressed = true)
-                          : null,
-                      onTapUp: widget.canOpen
-                          ? (_) => setState(() => _isBottomBarPressed = false)
-                          : null,
-                      onTapCancel: () =>
-                          setState(() => _isBottomBarPressed = false),
-                      onTap: widget.canOpen ? () => _setOpen(true) : null,
-                      child: AnimatedContainer(
-                        duration:
-                            AdwCurves.resolve(context, AdwCurves.shortDuration),
-                        height: effectiveBottomBarHeight,
-                        color: _isBottomBarPressed
-                            ? theme.colors.foreground.withValues(alpha: 0.16)
-                            : _isBottomBarHovered
-                                ? theme.colors.foreground
-                                    .withValues(alpha: 0.07)
+                : Semantics(
+                    button: widget.canOpen,
+                    enabled: widget.canOpen,
+                    onTap: widget.canOpen ? () => _setOpen(true) : null,
+                    child: FocusableActionDetector(
+                      enabled: widget.canOpen,
+                      mouseCursor: widget.canOpen
+                          ? SystemMouseCursors.click
+                          : SystemMouseCursors.basic,
+                      onShowHoverHighlight: (hovered) {
+                        if (!hovered) {
+                          if (_isBottomBarHovered || _isBottomBarPressed) {
+                            setState(() {
+                              _isBottomBarHovered = false;
+                              _isBottomBarPressed = false;
+                            });
+                          }
+                        } else if (widget.canOpen && !_isBottomBarHovered) {
+                          setState(() => _isBottomBarHovered = true);
+                        }
+                      },
+                      onShowFocusHighlight: (focused) {
+                        if (_isBottomBarFocused != focused) {
+                          setState(() => _isBottomBarFocused = focused);
+                        }
+                      },
+                      actions: widget.canOpen
+                          ? <Type, Action<Intent>>{
+                              ActivateIntent: CallbackAction<ActivateIntent>(
+                                onInvoke: (_) {
+                                  _setOpen(true);
+                                  return null;
+                                },
+                              ),
+                            }
+                          : const <Type, Action<Intent>>{},
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: widget.canOpen
+                            ? (_) => setState(() => _isBottomBarPressed = true)
+                            : null,
+                        onTapUp: widget.canOpen
+                            ? (_) => setState(() => _isBottomBarPressed = false)
+                            : null,
+                        onTapCancel: () {
+                          if (_isBottomBarPressed) {
+                            setState(() => _isBottomBarPressed = false);
+                          }
+                        },
+                        onTap: widget.canOpen ? () => _setOpen(true) : null,
+                        child: AnimatedContainer(
+                          duration: AdwCurves.resolve(
+                              context, AdwCurves.shortDuration),
+                          height: effectiveBottomBarHeight,
+                          decoration: BoxDecoration(
+                            color: widget.canOpen
+                                ? (_isBottomBarPressed
+                                    ? theme.colors.foreground
+                                        .withValues(alpha: 0.16)
+                                    : (_isBottomBarHovered ||
+                                            _isBottomBarFocused)
+                                        ? theme.colors.foreground
+                                            .withValues(alpha: 0.07)
+                                        : const Color(0x00000000))
                                 : const Color(0x00000000),
-                        child: widget.bottomBar,
+                            border: (widget.canOpen && _isBottomBarFocused)
+                                ? Border.all(
+                                    color: theme.colors.focusBorderColor,
+                                    width: 2.0,
+                                  )
+                                : null,
+                          ),
+                          child: widget.bottomBar,
+                        ),
                       ),
                     ),
                   );
@@ -515,10 +577,24 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
                   bottom: widget.padContentForBottomBar
                       ? effectiveBottomBarHeight
                       : 0.0,
-                  child: widget.padContentForBottomBar &&
-                          effectiveBottomBarHeight > 0.0
-                      ? AdwBottomInsetConsumer(child: widget.content)
-                      : widget.content,
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      final blockContent =
+                          widget.modal && (_isOpen || _controller.value > 0.01);
+                      return ExcludeFocus(
+                        excluding: blockContent,
+                        child: ExcludeSemantics(
+                          excluding: blockContent,
+                          child: child!,
+                        ),
+                      );
+                    },
+                    child: widget.padContentForBottomBar &&
+                            effectiveBottomBarHeight > 0.0
+                        ? AdwBottomInsetConsumer(child: widget.content)
+                        : widget.content,
+                  ),
                 ),
                 AnimatedBuilder(
                   animation: _controller,
@@ -537,7 +613,8 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
                           behavior: HitTestBehavior.opaque,
                           onTap: widget.canClose ? () => _setOpen(false) : null,
                           child: ColoredBox(
-                            color: Color.fromRGBO(0, 0, 6, dimmingAlpha),
+                            color: theme.colors.dimmingBaseColor
+                                .withValues(alpha: dimmingAlpha),
                           ),
                         ),
                       ),
@@ -571,7 +648,7 @@ class _AdwBottomSheetState extends State<AdwBottomSheet>
                     );
 
                     final bool canDrag =
-                        (widget.showDragHandle || widget.bottomBar != null) &&
+                        (widget.showDragHandle || hasBottomBar) &&
                             ((_isOpen && widget.canClose) ||
                                 (!_isOpen && widget.canOpen));
 

@@ -50,9 +50,14 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_useFreeNativePopup && !_metadataLoaded) {
-      _metadataLoaded = true;
-      _loadNativeMetadata();
+    if (!_useFreeNativePopup) {
+      if (!_metadataLoaded) {
+        _metadataLoaded = true;
+        _labels = AdwTextSelectionControls._cachedLocalizedLabels(context);
+        _loadNativeMetadata();
+      } else {
+        _loadNativeMetadata();
+      }
     }
   }
 
@@ -66,6 +71,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
     final isTouchMode = widget.isTouchMode;
     final isEditable = widget.isEditable;
     final readOnly = widget.readOnly;
+    final onPasteRequested = widget.onPasteRequested;
     final itemsSnapshot = List<ContextMenuButtonItem>.of(widget.buttonItems);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -84,14 +90,17 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
               height: 2.0,
             );
       final initialLabels =
-          AdwTextSelectionControls._shouldUseOsLocalizedLabels(context)
-              ? (AdwTextSelectionControls._localizedLabels ??
-                  const <String, String>{})
-              : const <String, String>{};
-      final popupLabels = ValueNotifier<Map<String, String>>(initialLabels);
+          AdwTextSelectionControls._cachedLocalizedLabels(context);
+      final popupState = ValueNotifier<
+          ({
+            Map<String, String> labels,
+            List<ContextMenuButtonItem> items,
+          })>(
+        (labels: initialLabels, items: itemsSnapshot),
+      );
       bool popupClosed = false;
 
-      showAdwPopover(
+      final handle = showAdwPopover(
         context: context,
         anchorRect: anchorRect,
         owner: Object(),
@@ -112,27 +121,33 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
                 maxHeight: 360.0,
               ),
         onDismiss: () {
-          popupClosed = true;
-          popupLabels.dispose();
+          if (!popupClosed) {
+            popupClosed = true;
+            popupState.dispose();
+          }
           ContextMenuController.removeAny();
         },
         builder: (popoverContext, handle) {
-          return ValueListenableBuilder<Map<String, String>>(
-            valueListenable: popupLabels,
-            builder: (context, labels, _) {
+          return ValueListenableBuilder<
+              ({
+                Map<String, String> labels,
+                List<ContextMenuButtonItem> items,
+              })>(
+            valueListenable: popupState,
+            builder: (context, data, _) {
               if (isTouchMode) {
                 return _buildTouchSelectionPopoverSurface(
                   context,
-                  items: itemsSnapshot,
-                  labels: labels,
+                  items: data.items,
+                  labels: data.labels,
                   arrowSide: AdwPopoverArrowSide.top,
                   onDismissPopup: handle.dismiss,
                 );
               }
               return _buildDesktopPopoverMenu(
                 context,
-                items: itemsSnapshot,
-                labels: labels,
+                items: data.items,
+                labels: data.labels,
                 isEditable: isEditable,
                 readOnly: readOnly,
                 onDismissPopup: handle.dismiss,
@@ -142,11 +157,42 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
         },
       );
 
+      if (!handle.isOpen) {
+        if (!popupClosed) {
+          popupClosed = true;
+          popupState.dispose();
+        }
+        return;
+      }
+
       AdwTextSelectionControls._ensureLocalizedLabels(context).then((labels) {
         if (!popupClosed && labels.isNotEmpty) {
-          popupLabels.value = labels;
+          popupState.value = (labels: labels, items: popupState.value.items);
         }
       });
+
+      if (onPasteRequested != null &&
+          !readOnly &&
+          !itemsSnapshot.any((b) => b.type == ContextMenuButtonType.paste)) {
+        Clipboard.hasStrings().then((hasClipboard) {
+          if (popupClosed || !hasClipboard) return;
+          final current = popupState.value;
+          if (current.items.any((b) => b.type == ContextMenuButtonType.paste)) {
+            return;
+          }
+          popupState.value = (
+            labels: current.labels,
+            items: <ContextMenuButtonItem>[
+              ...current.items,
+              ContextMenuButtonItem(
+                type: ContextMenuButtonType.paste,
+                label: current.labels['paste'] ?? 'Paste',
+                onPressed: onPasteRequested,
+              ),
+            ],
+          );
+        }).catchError((_) {});
+      }
     });
   }
 
@@ -174,60 +220,53 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
     }
     final hasCustomItems =
         widget.buttonItems.any((b) => b.type == ContextMenuButtonType.custom);
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
+    final delegate = AdwTextSelectionControls.platformDelegate;
+    if (delegate != null &&
+        delegate.supportsTextActions &&
         (widget.selectedText.isNotEmpty || hasCustomItems)) {
       try {
-        final raw = await AdwTextSelectionControls._textActionsChannel
-            .invokeListMethod<dynamic>('getTextActions');
-        if (raw != null) {
-          final existingLabels = widget.buttonItems
-              .map((b) => (b.label ?? '').toLowerCase())
-              .toSet();
-          for (final entry in raw) {
-            if (entry is! Map) continue;
-            final label = entry['label']?.toString() ?? '';
-            final pkg = entry['packageName']?.toString() ?? '';
-            final cls = entry['className']?.toString() ?? '';
-            if (label.isEmpty || pkg.isEmpty || cls.isEmpty) {
-              continue;
-            }
-            final lowerLabel = label.toLowerCase();
-            final rawIcon = entry['iconBytes'];
-            if (rawIcon is Uint8List && rawIcon.isNotEmpty) {
-              extraIcons[lowerLabel] = rawIcon;
-            }
-            if (widget.selectedText.isEmpty ||
-                existingLabels.contains(lowerLabel)) {
-              continue;
-            }
-            existingLabels.add(lowerLabel);
-            extra.add(
-              ContextMenuButtonItem(
-                type: ContextMenuButtonType.custom,
-                label: label,
-                onPressed: () async {
-                  ContextMenuController.removeAny();
-                  try {
-                    final replaced = await AdwTextSelectionControls
-                        ._textActionsChannel
-                        .invokeMethod<String>('performTextAction', {
-                      'packageName': pkg,
-                      'className': cls,
-                      'text': widget.selectedText,
-                      'readOnly': widget.readOnly,
-                    });
-                    if (replaced != null && replaced.isNotEmpty) {
-                      widget.onReplaceSelectedText?.call(replaced);
-                    }
-                  } catch (_) {}
-                },
-              ),
-            );
+        final actions = await delegate.getTextActions();
+        final existingLabels = widget.buttonItems
+            .map((b) => (b.label ?? '').toLowerCase())
+            .toSet();
+        for (final action in actions) {
+          if (action.label.isEmpty ||
+              action.packageName.isEmpty ||
+              action.className.isEmpty) {
+            continue;
           }
+          final lowerLabel = action.label.toLowerCase();
+          final rawIcon = action.iconBytes;
+          if (rawIcon != null && rawIcon.isNotEmpty) {
+            extraIcons[lowerLabel] = rawIcon;
+          }
+          if (widget.selectedText.isEmpty ||
+              existingLabels.contains(lowerLabel)) {
+            continue;
+          }
+          existingLabels.add(lowerLabel);
+          extra.add(
+            ContextMenuButtonItem(
+              type: ContextMenuButtonType.custom,
+              label: action.label,
+              onPressed: () async {
+                ContextMenuController.removeAny();
+                try {
+                  final replaced = await delegate.performTextAction(
+                    action,
+                    text: widget.selectedText,
+                    readOnly: widget.readOnly,
+                  );
+                  if (replaced != null && replaced.isNotEmpty) {
+                    widget.onReplaceSelectedText?.call(replaced);
+                  }
+                } catch (_) {}
+              },
+            ),
+          );
         }
       } catch (_) {
-        // Ignore if runner does not implement getTextActions.
+        // Ignore if delegate does not support getTextActions.
       }
     }
     if (!mounted) return;
@@ -438,12 +477,20 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
     required Map<String, String> labels,
     Map<String, Uint8List> nativeIcons = const <String, Uint8List>{},
     required AdwPopoverArrowSide arrowSide,
+    double? arrowOffset,
     VoidCallback? onDismissPopup,
   }) {
     if (items.isEmpty) return const SizedBox.shrink();
 
     // 5 buttons * 38px + 4 dividers * 1px = 194px visible before scrolling.
     const double maxVisibleBarWidth = 5 * 38.0 + 4 * 1.0;
+    final colors = AdwTheme.maybeOf(context)?.colors;
+    final surfaceColor = colors?.touchSelectionSurfaceColor ??
+        AdwColors.touchSelectionSurfaceColor;
+    final scrollbarColor = colors?.touchSelectionScrollbarColor ??
+        AdwColors.touchSelectionScrollbarColor;
+    final dividerColor = colors?.touchSelectionDividerColor ??
+        AdwColors.touchSelectionDividerColor;
 
     final iconItems = <(ContextMenuButtonItem, _AdwTouchIconKind)>[
       for (final item in items) (item, _iconKindFor(item)),
@@ -453,6 +500,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
       child: AdwPopoverSurface(
         isOsd: true,
         arrowSide: arrowSide,
+        arrowOffset: arrowOffset,
         padding: const EdgeInsets.all(10.0),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: maxVisibleBarWidth),
@@ -462,7 +510,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
               borderRadius: BorderRadius.circular(6.0),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF35353A),
+                  color: surfaceColor,
                   borderRadius: BorderRadius.circular(6.0),
                 ),
                 child: PrimaryScrollController.none(
@@ -472,7 +520,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
                     scrollbarOrientation: ScrollbarOrientation.bottom,
                     thickness: 2.0,
                     radius: const Radius.circular(1.0),
-                    thumbColor: const Color(0x66FFFFFF),
+                    thumbColor: scrollbarColor,
                     child: ScrollConfiguration(
                       behavior: ScrollConfiguration.of(context)
                           .copyWith(scrollbars: false),
@@ -486,7 +534,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
                                 Container(
                                   width: 1,
                                   height: 34,
-                                  color: const Color(0xFF45454B),
+                                  color: dividerColor,
                                 ),
                               _AdwTouchIconButton(
                                 kind: iconItems[i].$2,
@@ -537,19 +585,43 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
     // Clear the selection handles below the text baseline without leaving
     // extra empty space below the input.
     const double handleClearance = 14.0;
+    const double layoutMargin = 8.0;
+    const double layoutGap = 2.0;
+    // Exact touch toolbar height: 34px bar + 20px padding + 9px arrow = 63px.
+    const double estimatedToolbarHeight = 63.0;
     final anchorBelow = Offset(
       rawAnchorBelow.dx,
       rawAnchorBelow.dy + handleClearance,
     );
-    final placeAbove = anchorBelow.dy + 76.0 > visibleBottom;
+    final placeAbove = anchorBelow.dy + layoutGap + estimatedToolbarHeight >
+        visibleBottom - layoutMargin;
     final arrowSide =
         placeAbove ? AdwPopoverArrowSide.bottom : AdwPopoverArrowSide.top;
+
+    // Estimate exact toolbar width so the arrow points at the selection anchor
+    // even when the popover is clamped near the left/right screen edge.
+    const int maxVisibleCount = 5;
+    final visibleCount = math.min(allItems.length, maxVisibleCount);
+    final estimatedBarWidth =
+        visibleCount * 38.0 + math.max(0, visibleCount - 1) * 1.0;
+    final estimatedPopoverWidth = math.min(maxWidth, estimatedBarWidth + 20.0);
+    final double popoverLeft =
+        (widget.anchors.primaryAnchor.dx - estimatedPopoverWidth / 2.0).clamp(
+      layoutMargin,
+      math.max(layoutMargin,
+          screenSize.width - estimatedPopoverWidth - layoutMargin),
+    );
+    final double arrowOffset =
+        (widget.anchors.primaryAnchor.dx - popoverLeft).clamp(
+      20.0,
+      math.max(20.0, estimatedPopoverWidth - 20.0),
+    );
 
     return CustomSingleChildLayout(
       delegate: _AdwToolbarLayoutDelegate(
         anchorAbove: widget.anchors.primaryAnchor,
         anchorBelow: anchorBelow,
-        preferBelow: true,
+        preferBelow: !placeAbove,
         bottomInset: bottomInset,
       ),
       child: ConstrainedBox(
@@ -560,6 +632,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
           labels: _labels,
           nativeIcons: _nativeActionIcons,
           arrowSide: arrowSide,
+          arrowOffset: arrowOffset,
         ),
       ),
     );
@@ -655,14 +728,19 @@ class _AdwTouchIconButtonState extends State<_AdwTouchIconButton> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AdwTheme.maybeOf(context)?.colors;
     final Color bg;
     if (_pressed) {
-      bg = const Color(0x2EFFFFFF);
+      bg = colors?.touchSelectionActiveColor ??
+          AdwColors.touchSelectionActiveColor;
     } else if (_hovered) {
-      bg = const Color(0x1CFFFFFF);
+      bg = colors?.touchSelectionHoverColor ??
+          AdwColors.touchSelectionHoverColor;
     } else {
       bg = const Color(0x00000000);
     }
+    final iconColor = colors?.touchSelectionForegroundColor ??
+        AdwColors.touchSelectionForegroundColor;
 
     return Semantics(
       label: widget.semanticLabel,
@@ -715,7 +793,7 @@ class _AdwTouchIconButtonState extends State<_AdwTouchIconButton> {
                       size: const Size(16, 16),
                       painter: _AdwTouchSymbolicIconPainter(
                         kind: widget.kind,
-                        color: const Color(0xE6FFFFFF),
+                        color: iconColor,
                       ),
                     ),
             ),

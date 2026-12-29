@@ -20,7 +20,7 @@ import '../../theme/adw_theme.dart';
 /// left-edge drop shadow.
 ///
 /// {@category Navigation}
-class AdwNavigationPageTransition extends StatelessWidget {
+class AdwNavigationPageTransition extends StatefulWidget {
   /// Entrance/exit animation for the active page.
   final Animation<double> primaryAnimation;
 
@@ -44,40 +44,93 @@ class AdwNavigationPageTransition extends StatelessWidget {
   });
 
   @override
+  State<AdwNavigationPageTransition> createState() =>
+      _AdwNavigationPageTransitionState();
+}
+
+class _AdwNavigationPageTransitionState
+    extends State<AdwNavigationPageTransition> {
+  CurvedAnimation? _curvedPrimary;
+  CurvedAnimation? _curvedSecondary;
+  late Listenable _mergedAnimation;
+
+  void _syncAnimations() {
+    _curvedPrimary?.dispose();
+    _curvedSecondary?.dispose();
+    if (widget.linearTransition) {
+      _curvedPrimary = null;
+      _curvedSecondary = null;
+      _mergedAnimation = Listenable.merge([
+        widget.primaryAnimation,
+        widget.secondaryAnimation,
+      ]);
+    } else {
+      _curvedPrimary = CurvedAnimation(
+        parent: widget.primaryAnimation,
+        curve: Curves.easeOutQuart,
+        reverseCurve: Curves.easeInOutCubic,
+      );
+      _curvedSecondary = CurvedAnimation(
+        parent: widget.secondaryAnimation,
+        curve: Curves.easeOutQuart,
+        reverseCurve: Curves.easeInOutCubic,
+      );
+      _mergedAnimation = Listenable.merge([
+        _curvedPrimary!,
+        _curvedSecondary!,
+      ]);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncAnimations();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdwNavigationPageTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.primaryAnimation != widget.primaryAnimation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation ||
+        oldWidget.linearTransition != widget.linearTransition) {
+      _syncAnimations();
+    }
+  }
+
+  @override
+  void dispose() {
+    _curvedPrimary?.dispose();
+    _curvedSecondary?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.maybeOf(context);
     final isDark = theme?.colors.isDark ?? false;
-
-    final Animation<double> effectivePrimary = linearTransition
-        ? primaryAnimation
-        : CurvedAnimation(
-            parent: primaryAnimation,
-            curve: Curves.easeOutQuart,
-            reverseCurve: Curves.easeInOutCubic,
-          );
-
-    final Animation<double> effectiveSecondary = linearTransition
-        ? secondaryAnimation
-        : CurvedAnimation(
-            parent: secondaryAnimation,
-            curve: Curves.easeOutQuart,
-            reverseCurve: Curves.easeInOutCubic,
-          );
+    final Animation<double> effectivePrimary =
+        _curvedPrimary ?? widget.primaryAnimation;
+    final Animation<double> effectiveSecondary =
+        _curvedSecondary ?? widget.secondaryAnimation;
 
     final Color pageBackground = theme?.colors.windowBackground ??
         (isDark ? AdwColors.fallbackDarkWindow : AdwColors.fallbackLightWindow);
 
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
     return AnimatedBuilder(
-      animation: Listenable.merge([effectivePrimary, effectiveSecondary]),
+      animation: _mergedAnimation,
       builder: (context, builtChild) {
         final double enterProgress = effectivePrimary.value.clamp(0.0, 1.0);
         final double exitProgress = effectiveSecondary.value.clamp(0.0, 1.0);
 
-        // Primary slide: enters from 1.0 (right) to 0.0 (center) while the
+        // Primary slide: enters from 1.0 (end edge) to 0.0 (center) while the
         // underlying page stays stationary behind it.
-        final double dx = 1.0 - enterProgress;
+        final double dx =
+            isRtl ? -(1.0 - enterProgress) : (1.0 - enterProgress);
 
-        // Left-edge shadow opacity stays visible throughout the slide and fades
+        // Start-edge shadow opacity stays visible throughout the slide and fades
         // smoothly right at the start/end edges so it never pops in/out.
         final double shadowFactor = (enterProgress > 0.0 && enterProgress < 1.0)
             ? math.min(
@@ -97,25 +150,27 @@ class AdwNavigationPageTransition extends StatelessWidget {
             fit: StackFit.passthrough,
             clipBehavior: Clip.none,
             children: [
-              // Left-edge cast shadow matching Libadwaita's `--shade-color`
+              // Start-edge cast shadow matching Libadwaita's `--shade-color`
               if (shadowFactor > 0.0)
                 Positioned(
                   top: 0,
                   bottom: 0,
-                  left: -18,
+                  left: isRtl ? null : -18,
+                  right: isRtl ? -18 : null,
                   width: 18,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          begin: Alignment.centerRight,
-                          end: Alignment.centerLeft,
+                          begin: isRtl
+                              ? Alignment.centerLeft
+                              : Alignment.centerRight,
+                          end: isRtl
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
                           colors: [
-                            Color.fromRGBO(
-                              0,
-                              0,
-                              0,
-                              (isDark ? 0.28 : 0.14) * shadowFactor,
+                            AdwColors.dark5.withValues(
+                              alpha: (isDark ? 0.28 : 0.14) * shadowFactor,
                             ),
                             const Color(0x00000000),
                           ],
@@ -134,7 +189,7 @@ class AdwNavigationPageTransition extends StatelessWidget {
                 Positioned.fill(
                   child: IgnorePointer(
                     child: ColoredBox(
-                      color: Color.fromRGBO(0, 0, 0, dimAlpha),
+                      color: AdwColors.dark5.withValues(alpha: dimAlpha),
                     ),
                   ),
                 ),
@@ -142,7 +197,7 @@ class AdwNavigationPageTransition extends StatelessWidget {
           ),
         );
       },
-      child: child,
+      child: widget.child,
     );
   }
 }
@@ -158,6 +213,13 @@ class AdwNavigationPageTransition extends StatelessWidget {
 class AdwNavigationPageRoute<T> extends PageRoute<T> {
   final WidgetBuilder builder;
   final bool allowSwipeBack;
+
+  /// Deprecated: mouse-drag swipe-back is disabled to avoid interfering with
+  /// text selection. Two-finger trackpad and touch swipe gestures remain active.
+  @Deprecated(
+    'Mouse-drag swipe-back is disabled to avoid interfering with text '
+    'selection; trackpad and touch gestures remain active automatically.',
+  )
   final bool allowMouseDrag;
   final bool edgeOnly;
   final double edgeWidth;
@@ -172,6 +234,10 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
     this.maintainState = true,
     super.fullscreenDialog = false,
     this.allowSwipeBack = true,
+    @Deprecated(
+      'Mouse-drag swipe-back is disabled to avoid interfering with text '
+      'selection; trackpad and touch gestures remain active automatically.',
+    )
     this.allowMouseDrag = true,
     this.edgeOnly = false,
     this.edgeWidth = 36.0,
@@ -204,8 +270,15 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
   }
 
   bool _skipReverseOnSpringPop = false;
+  bool _isDisposed = false;
   final ValueNotifier<bool> _interactiveGestureNotifier =
       ValueNotifier<bool>(false);
+
+  void _setInteractiveGesture(bool value) {
+    if (!_isDisposed && _interactiveGestureNotifier.value != value) {
+      _interactiveGestureNotifier.value = value;
+    }
+  }
 
   @override
   bool get opaque {
@@ -218,6 +291,7 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _interactiveGestureNotifier.dispose();
     super.dispose();
   }
@@ -278,7 +352,6 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
     return _AdwPredictiveBackScope<T>(
       route: this,
       allowSwipeBack: allowSwipeBack,
-      allowMouseDrag: allowMouseDrag,
       edgeOnly: edgeOnly,
       edgeWidth: edgeWidth,
       springParams: springParams,
@@ -303,7 +376,6 @@ class AdwNavigationPageRoute<T> extends PageRoute<T> {
 class _AdwPredictiveBackScope<T> extends StatefulWidget {
   final AdwNavigationPageRoute<T> route;
   final bool allowSwipeBack;
-  final bool allowMouseDrag;
   final bool edgeOnly;
   final double edgeWidth;
   final AdwSpringParams springParams;
@@ -312,7 +384,6 @@ class _AdwPredictiveBackScope<T> extends StatefulWidget {
   const _AdwPredictiveBackScope({
     required this.route,
     required this.allowSwipeBack,
-    required this.allowMouseDrag,
     required this.edgeOnly,
     required this.edgeWidth,
     required this.springParams,
@@ -333,6 +404,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   bool _isDragging = false;
   bool _isSystemPredictiveBack = false;
   bool _isAnimatingOut = false;
+  VoidCallback? _pendingPopCompletion;
   bool _hasActiveUserGesture = false;
   int _gestureEpoch = 0;
   double _trackpadAccumulatedDx = 0.0;
@@ -371,10 +443,12 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   void dispose() {
     _webScrollIdleTimer?.cancel();
     _webScrollIdleTimer = null;
+    _pendingPopCompletion = null;
+    _isAnimatingOut = false;
     if (_hasActiveUserGesture) {
       final nav = widget.route.navigator;
       _hasActiveUserGesture = false;
-      widget.route._interactiveGestureNotifier.value = false;
+      widget.route._setInteractiveGesture(false);
       if (nav != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (nav.mounted) {
@@ -454,13 +528,13 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
       _hasActiveUserGesture = true;
       widget.route.navigator?.didStartUserGesture();
     }
-    widget.route._interactiveGestureNotifier.value = true;
+    widget.route._setInteractiveGesture(true);
     // ignore: invalid_use_of_protected_member
     widget.route.changedInternalState();
   }
 
   void _finishUserGesture(NavigatorState? nav) {
-    widget.route._interactiveGestureNotifier.value = false;
+    widget.route._setInteractiveGesture(false);
     if (_hasActiveUserGesture) {
       _hasActiveUserGesture = false;
       nav?.didStopUserGesture();
@@ -471,6 +545,10 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   void _startGesture() {
     if (_isDragging) return;
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return;
+    }
     _gestureEpoch++;
     _isDragging = true;
     widget.route._dismissRouteKeyboard();
@@ -510,18 +588,28 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
         if (completed) return;
         completed = true;
         controller.removeListener(onTick);
-        if (!mounted || _gestureEpoch != gestureToken) return;
-        if (controller.value != 0.0) {
-          controller.value = 0.0;
+        if (identical(_pendingPopCompletion, completePop)) {
+          _pendingPopCompletion = null;
         }
-        _finishUserGesture(nav);
-        if (widget.route.isCurrent) {
+        _isAnimatingOut = false;
+        if (!mounted || _gestureEpoch != gestureToken) return;
+        if (widget.route.isCurrent && nav.canPop()) {
+          if (controller.value != 0.0) {
+            controller.value = 0.0;
+          }
+          _finishUserGesture(nav);
           _lastInteractivePopAt = DateTime.now();
           widget.route._skipReverseOnSpringPop = true;
           nav.pop();
+        } else {
+          if (controller.value != 1.0) {
+            controller.value = 1.0;
+          }
+          _finishUserGesture(nav);
         }
-        _isAnimatingOut = false;
       }
+
+      _pendingPopCompletion = completePop;
 
       onTick = () {
         if (!mounted || _gestureEpoch != gestureToken) {
@@ -537,6 +625,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
         start: controller.value,
         end: 0.0,
         velocity: normalizedVelocity,
+        context: context,
       );
       controller.addListener(onTick);
       controller.animateWith(sim).whenComplete(completePop);
@@ -568,6 +657,7 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
         start: controller.value,
         end: 1.0,
         velocity: normalizedVelocity,
+        context: context,
       );
       controller.addListener(onTick);
       controller.animateWith(sim).whenComplete(completeCancel);
@@ -586,6 +676,12 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (kIsWeb) return false;
+    // Flush an in-flight predictive-back pop synchronously so a rapid second
+    // back gesture never leaves the departing route stuck on top of the stack.
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return false;
+    }
     if (!_canHandleSystemBack || _isDragging || _recentlyPoppedInteractively) {
       return false;
     }
@@ -596,9 +692,13 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
 
   @override
   Future<bool> didPopRoute() async {
+    if (_isAnimatingOut) {
+      _pendingPopCompletion?.call();
+      return true;
+    }
     // Absorb duplicate Android/browser back events that arrive while an
-    // interactive swipe-back is already popping or just completed.
-    if (_isDragging || _isAnimatingOut || _recentlyPoppedInteractively) {
+    // interactive swipe-back is already dragging or just completed.
+    if (_isDragging || _recentlyPoppedInteractively) {
       return true;
     }
     if (!_isTopmostRoute) return false;
@@ -890,6 +990,17 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
                     instance
                       ..shouldAcceptPointer = (PointerEvent event) {
                         if (!_canInteractivePop) return false;
+                        if (effectiveEdgeOnly) {
+                          final renderObject = context.findRenderObject();
+                          final localDx = renderObject is RenderBox &&
+                                  renderObject.attached &&
+                                  renderObject.hasSize
+                              ? renderObject.globalToLocal(event.position).dx
+                              : event.position.dx;
+                          if (localDx > effectiveEdgeWidth) {
+                            return false;
+                          }
+                        }
                         // On touch Web (Android, iOS, Linux phones), reject
                         // touches starting in the left or right OS edge-gesture
                         // zones BEFORE entering the gesture arena so Adwaita's
@@ -903,18 +1014,13 @@ class _AdwPredictiveBackScopeState<T> extends State<_AdwPredictiveBackScope<T>>
                             return false;
                           }
                         }
-                        if (AdwCarousel.shouldBlockParentSwipeBack(
-                            event.position)) {
+                        if (_shouldBlockSwipeBack(event.position)) {
                           return false;
                         }
                         return true;
                       }
                       ..onStart = (details) {
                         if (_isDragging || !_canInteractivePop) return;
-                        if (effectiveEdgeOnly &&
-                            details.localPosition.dx > effectiveEdgeWidth) {
-                          return;
-                        }
                         _clearWebScrollState();
                         _startGesture();
                       }

@@ -121,6 +121,15 @@ class _AdwActionRowState extends State<AdwActionRow> {
   }
 
   @override
+  void didUpdateWidget(covariant AdwActionRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isClickable) {
+      _isHovered = false;
+      _isPressed = false;
+    }
+  }
+
+  @override
   void dispose() {
     _rowFocusNode.dispose();
     _propertySelectionFocusNode?.dispose();
@@ -216,8 +225,15 @@ class _AdwActionRowState extends State<AdwActionRow> {
         mouseCursor:
             _isClickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onShowHoverHighlight: (hovered) {
-          if (_isClickable && _isHovered != hovered) {
-            setState(() => _isHovered = hovered);
+          if (!hovered) {
+            if (_isHovered || _isPressed) {
+              setState(() {
+                _isHovered = false;
+                _isPressed = false;
+              });
+            }
+          } else if (_isClickable && !_isHovered) {
+            setState(() => _isHovered = true);
           }
         },
         onShowFocusHighlight: (focused) {

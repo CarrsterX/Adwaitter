@@ -118,8 +118,12 @@ class AdwTerminalController extends ChangeNotifier {
   int _savedEscCursorRow = 0;
   int _savedEscCursorCol = 0;
 
+  static const int _maxCsiLength = 4096;
+  static const int _maxOscLength = 65536;
+
   int _cursorRow = 0;
   int _cursorCol = 0;
+  bool _pendingWrap = false;
   bool _cursorVisible = true;
   bool _isAltScreen = false;
   String _title = 'Terminal';
@@ -268,8 +272,11 @@ class AdwTerminalController extends ChangeNotifier {
           } else if (code >= 0x40 && code <= 0x7E) {
             _handleCsi(_csiBuffer.toString(), String.fromCharCode(code));
             _parseState = _VtParseState.ground;
-          } else {
+          } else if (_csiBuffer.length < _maxCsiLength) {
             _csiBuffer.writeCharCode(code);
+          } else {
+            _csiBuffer.clear();
+            _parseState = _VtParseState.ground;
           }
         case _VtParseState.osc:
           if (code == 0x07 || code == 0x9C) {
@@ -279,8 +286,11 @@ class AdwTerminalController extends ChangeNotifier {
             _parseState = _VtParseState.ground;
           } else if (code == 0x1B) {
             _parseState = _VtParseState.oscEsc;
-          } else {
+          } else if (_oscBuffer.length < _maxOscLength) {
             _oscBuffer.writeCharCode(code);
+          } else {
+            _oscBuffer.clear();
+            _parseState = _VtParseState.ground;
           }
         case _VtParseState.oscEsc:
           if (code == 0x5C) {
@@ -342,20 +352,25 @@ class AdwTerminalController extends ChangeNotifier {
         _parseState = _VtParseState.escape;
       case 0x0D: // CR
         _cursorCol = 0;
+        _pendingWrap = false;
       case 0x0A: // LF
       case 0x0B: // VT
       case 0x0C: // FF
+        _pendingWrap = false;
         _lineFeed();
       case 0x08: // BS
+        _pendingWrap = false;
         if (_cursorCol > 0) _cursorCol--;
       case 0x09: // TAB
+        _pendingWrap = false;
         final int nextTab = ((_cursorCol ~/ 8) + 1) * 8;
         _cursorCol = math.min(_cols - 1, nextTab);
       case 0x07: // BEL
         break;
       default:
-        if (code < 0x20) return;
-        if (_cursorCol >= _cols) {
+        if (code < 0x20 || code == 0x7F) return;
+        if (_pendingWrap || _cursorCol >= _cols) {
+          _pendingWrap = false;
           _cursorCol = 0;
           _lineFeed();
         }
@@ -371,7 +386,45 @@ class AdwTerminalController extends ChangeNotifier {
           underline: _underline,
           inverse: _inverse,
         );
-        _cursorCol++;
+        if (_cursorCol == _cols - 1) {
+          _pendingWrap = true;
+        } else {
+          _cursorCol++;
+        }
+    }
+  }
+
+  void _trimScrollbackOverflow() {
+    int dropped = 0;
+    while (_scrollback.length > maxScrollback) {
+      _scrollback.removeAt(0);
+      dropped++;
+    }
+    if (dropped <= 0) return;
+    for (int i = _blocks.length - 1; i >= 0; i--) {
+      final shifted = _blocks[i].shiftRow(-dropped);
+      if (shifted.startRow + shifted.rowSpan <= 0) {
+        _blocks.removeAt(i);
+      } else {
+        _blocks[i] = shifted;
+      }
+    }
+    if (_selectionStart != null && _selectionEnd != null) {
+      final nextStartRow = _selectionStart!.row - dropped;
+      final nextEndRow = _selectionEnd!.row - dropped;
+      if (nextStartRow < 0 && nextEndRow < 0) {
+        _selectionStart = null;
+        _selectionEnd = null;
+      } else {
+        _selectionStart = AdwTerminalPosition(
+          math.max(0, nextStartRow),
+          nextStartRow < 0 ? 0 : _selectionStart!.col,
+        );
+        _selectionEnd = AdwTerminalPosition(
+          math.max(0, nextEndRow),
+          nextEndRow < 0 ? 0 : _selectionEnd!.col,
+        );
+      }
     }
   }
 
@@ -382,27 +435,7 @@ class AdwTerminalController extends ChangeNotifier {
       final top = _screen.removeAt(0);
       if (!_isAltScreen) {
         _scrollback.add(top);
-        if (_scrollback.length > maxScrollback) {
-          _scrollback.removeAt(0);
-          for (int i = _blocks.length - 1; i >= 0; i--) {
-            final shifted = _blocks[i].shiftRow(-1);
-            if (shifted.startRow + shifted.rowSpan <= 0) {
-              _blocks.removeAt(i);
-            } else {
-              _blocks[i] = shifted;
-            }
-          }
-          if (_selectionStart != null && _selectionEnd != null) {
-            _selectionStart = AdwTerminalPosition(
-              math.max(0, _selectionStart!.row - 1),
-              _selectionStart!.col,
-            );
-            _selectionEnd = AdwTerminalPosition(
-              math.max(0, _selectionEnd!.row - 1),
-              _selectionEnd!.col,
-            );
-          }
-        }
+        _trimScrollbackOverflow();
       }
       _screen.add(_createBlankLine(_cols));
     }
@@ -457,33 +490,51 @@ class AdwTerminalController extends ChangeNotifier {
   void _handleCsi(String paramsRaw, String finalChar) {
     final bool isPrivate = paramsRaw.startsWith('?');
     final bool isSecondary = paramsRaw.startsWith('>');
+    if (paramsRaw.startsWith('<') || paramsRaw.startsWith('=')) {
+      return;
+    }
     final String cleanParams =
         (isPrivate || isSecondary) ? paramsRaw.substring(1) : paramsRaw;
-    final List<int> params = cleanParams.isEmpty
-        ? <int>[]
-        : cleanParams.split(';').map((s) => int.tryParse(s) ?? 0).toList();
+    final List<String> rawTokens =
+        cleanParams.isEmpty ? const <String>[] : cleanParams.split(';');
+    final List<int> params =
+        rawTokens.map((s) => int.tryParse(s.split(':').first) ?? 0).toList();
     int p(int index, [int fallback = 1]) =>
         (index < params.length && params[index] > 0) ? params[index] : fallback;
 
     if (isPrivate) {
-      final int mode = params.isEmpty ? 0 : params.first;
-      if (mode == 25) {
-        _cursorVisible = finalChar == 'h';
-      } else if (mode == 1049 || mode == 47 || mode == 1047) {
-        if (finalChar == 'h' && !_isAltScreen) {
-          _savedMainScreen = _screen;
-          _savedCursorRow = _cursorRow;
-          _savedCursorCol = _cursorCol;
-          _isAltScreen = true;
-          _screen = _createBlankScreen(_cols, _rows);
-          _cursorRow = 0;
-          _cursorCol = 0;
-        } else if (finalChar == 'l' && _isAltScreen) {
-          _screen = _savedMainScreen ?? _createBlankScreen(_cols, _rows);
-          _savedMainScreen = null;
-          _isAltScreen = false;
-          _cursorRow = _savedCursorRow.clamp(0, _rows - 1);
-          _cursorCol = _savedCursorCol.clamp(0, _cols - 1);
+      if (finalChar != 'h' && finalChar != 'l') return;
+      for (final int mode in params) {
+        if (mode == 25) {
+          _cursorVisible = finalChar == 'h';
+        } else if (mode == 1049 || mode == 47 || mode == 1047) {
+          if (finalChar == 'h' && !_isAltScreen) {
+            _savedMainScreen = _screen;
+            _savedCursorRow = _cursorRow;
+            _savedCursorCol = _cursorCol;
+            _isAltScreen = true;
+            _screen = _createBlankScreen(_cols, _rows);
+            _cursorRow = 0;
+            _cursorCol = 0;
+            _pendingWrap = false;
+          } else if (finalChar == 'l' && _isAltScreen) {
+            _screen = _savedMainScreen ?? _createBlankScreen(_cols, _rows);
+            _savedMainScreen = null;
+            _isAltScreen = false;
+            _cursorRow = _savedCursorRow.clamp(0, _rows - 1);
+            _cursorCol = _savedCursorCol.clamp(0, _cols - 1);
+            _pendingWrap = false;
+          }
+        }
+      }
+      return;
+    }
+
+    if (isSecondary) {
+      if (finalChar == 'c') {
+        final mode = params.isEmpty ? 0 : params.first;
+        if (mode == 0) {
+          onTerminalResponse?.call('\x1b[>1;10;0c');
         }
       }
       return;
@@ -491,27 +542,36 @@ class AdwTerminalController extends ChangeNotifier {
 
     switch (finalChar) {
       case 'm':
-        _applySgr(params);
+        _applySgrTokens(rawTokens, params);
       case 'A':
+        _pendingWrap = false;
         _cursorRow = math.max(0, _cursorRow - p(0));
       case 'B':
+        _pendingWrap = false;
         _cursorRow = math.min(_rows - 1, _cursorRow + p(0));
       case 'C':
+        _pendingWrap = false;
         _cursorCol = math.min(_cols - 1, _cursorCol + p(0));
       case 'D':
+        _pendingWrap = false;
         _cursorCol = math.max(0, _cursorCol - p(0));
       case 'E':
+        _pendingWrap = false;
         _cursorRow = math.min(_rows - 1, _cursorRow + p(0));
         _cursorCol = 0;
       case 'F':
+        _pendingWrap = false;
         _cursorRow = math.max(0, _cursorRow - p(0));
         _cursorCol = 0;
       case 'G':
+        _pendingWrap = false;
         _cursorCol = (p(0) - 1).clamp(0, _cols - 1);
       case 'd':
+        _pendingWrap = false;
         _cursorRow = (p(0) - 1).clamp(0, _rows - 1);
       case 'H':
       case 'f':
+        _pendingWrap = false;
         _cursorRow = (p(0) - 1).clamp(0, _rows - 1);
         _cursorCol = (p(1) - 1).clamp(0, _cols - 1);
       case 'J':
@@ -519,20 +579,24 @@ class AdwTerminalController extends ChangeNotifier {
         if (mode == 2) {
           _screen = _createBlankScreen(_cols, _rows);
           if (!_isAltScreen) {
-            _scrollback.clear();
-            _blocks.clear();
+            _blocks.removeWhere((b) => b.startRow >= scrollbackLength);
           }
-          _selectionStart = null;
-          _selectionEnd = null;
-          _cursorRow = 0;
-          _cursorCol = 0;
+          if (_selectionStart != null &&
+              _selectionEnd != null &&
+              (_selectionStart!.row >= scrollbackLength ||
+                  _selectionEnd!.row >= scrollbackLength)) {
+            _selectionStart = null;
+            _selectionEnd = null;
+          }
         } else if (mode == 3) {
           _scrollback.clear();
           _blocks.clear();
           _selectionStart = null;
           _selectionEnd = null;
         } else if (mode == 0) {
-          _blocks.removeWhere((b) => b.startRow >= absoluteCursorRow);
+          if (!_isAltScreen) {
+            _blocks.removeWhere((b) => b.startRow >= absoluteCursorRow);
+          }
           for (int c = _cursorCol; c < _cols; c++) {
             _screen[_cursorRow][c] = AdwTerminalCell.empty;
           }
@@ -570,11 +634,7 @@ class AdwTerminalController extends ChangeNotifier {
       case 'c':
         final mode = params.isEmpty ? 0 : params.first;
         if (mode == 0) {
-          if (isSecondary) {
-            onTerminalResponse?.call('\x1b[>1;10;0c');
-          } else if (!isPrivate) {
-            onTerminalResponse?.call('\x1b[?62;22c');
-          }
+          onTerminalResponse?.call('\x1b[?62;22c');
         }
       case 'n':
         final mode = params.isEmpty ? 0 : params.first;
@@ -594,9 +654,7 @@ class AdwTerminalController extends ChangeNotifier {
           final top = _screen.removeAt(0);
           if (!_isAltScreen) {
             _scrollback.add(top);
-            while (_scrollback.length > maxScrollback) {
-              _scrollback.removeAt(0);
-            }
+            _trimScrollbackOverflow();
           }
           _screen.add(_createBlankLine(_cols));
         }
@@ -631,6 +689,68 @@ class AdwTerminalController extends ChangeNotifier {
           line.insert(_cursorCol, AdwTerminalCell.empty);
           if (line.length > _cols) line.removeLast();
         }
+    }
+  }
+
+  void _applySgrTokens(List<String> rawTokens, List<int> params) {
+    if (rawTokens.isEmpty) {
+      _resetAttributes();
+      return;
+    }
+    final bool hasColon = rawTokens.any((t) => t.contains(':'));
+    if (!hasColon) {
+      _applySgr(params);
+      return;
+    }
+    int i = 0;
+    while (i < rawTokens.length) {
+      final token = rawTokens[i];
+      if (!token.contains(':')) {
+        // Gather contiguous non-colon tokens so standard 38;5;N / 38;2;R;G;B work.
+        int end = i + 1;
+        while (end < rawTokens.length && !rawTokens[end].contains(':')) {
+          end++;
+        }
+        _applySgr(params.sublist(i, end));
+        i = end;
+        continue;
+      }
+      final sub = token.split(':').map((s) => int.tryParse(s) ?? 0).toList();
+      final code = sub.first;
+      if (code == 4) {
+        final style = sub.length > 1 ? sub[1] : 1;
+        _underline = style != 0;
+      } else if ((code == 38 || code == 48) && sub.length >= 3) {
+        final isFg = code == 38;
+        final mode = sub[1];
+        if (mode == 5 && sub.length >= 3) {
+          final color = _xterm256Color(sub[2]);
+          if (isFg) {
+            _fgColor = color;
+            _fgIndex = null;
+          } else {
+            _bgColor = color;
+            _bgIndex = null;
+          }
+        } else if (mode == 2 && sub.length >= 5) {
+          // Support both 38:2:r:g:b (5 parts) and ITU T.416 38:2:cs:r:g:b (6+ parts).
+          final offset = sub.length >= 6 ? 3 : 2;
+          final color = Color.fromARGB(
+            255,
+            sub[offset].clamp(0, 255),
+            sub[offset + 1].clamp(0, 255),
+            sub[offset + 2].clamp(0, 255),
+          );
+          if (isFg) {
+            _fgColor = color;
+            _fgIndex = null;
+          } else {
+            _bgColor = color;
+            _bgIndex = null;
+          }
+        }
+      }
+      i++;
     }
   }
 
@@ -730,25 +850,7 @@ class AdwTerminalController extends ChangeNotifier {
   static Color _xterm256Color(int index) {
     final idx = index.clamp(0, 255);
     if (idx < 16) {
-      const base = <Color>[
-        Color(0xFF000000),
-        Color(0xFFCD0000),
-        Color(0xFF00CD00),
-        Color(0xFFCDCD00),
-        Color(0xFF0000EE),
-        Color(0xFFCD00CD),
-        Color(0xFF00CDCD),
-        Color(0xFFE5E5E5),
-        Color(0xFF7F7F7F),
-        Color(0xFFFF0000),
-        Color(0xFF00FF00),
-        Color(0xFFFFFF00),
-        Color(0xFF5C5CFF),
-        Color(0xFFFF00FF),
-        Color(0xFF00FFFF),
-        Color(0xFFFFFFFF),
-      ];
-      return base[idx];
+      return AdwColors.xtermBasePalette[idx];
     }
     if (idx < 232) {
       final int c = idx - 16;
@@ -762,13 +864,14 @@ class AdwTerminalController extends ChangeNotifier {
     return Color.fromARGB(255, gray, gray, gray);
   }
 
-  /// Resizes the terminal grid to [cols] × [rows].
-  void resize(int cols, int rows) {
-    final nextCols = math.max(1, cols);
-    final nextRows = math.max(1, rows);
-    if (nextCols == _cols && nextRows == _rows) return;
-
-    for (final line in _screen) {
+  int _resizeBuffer(
+    List<List<AdwTerminalCell>> buffer,
+    int nextCols,
+    int nextRows,
+    int cursorRow, {
+    required bool pushToScrollback,
+  }) {
+    for (final line in buffer) {
       if (line.length < nextCols) {
         line.addAll(
           List<AdwTerminalCell>.filled(
@@ -780,34 +883,75 @@ class AdwTerminalController extends ChangeNotifier {
         line.removeRange(nextCols, line.length);
       }
     }
-    if (_screen.length < nextRows) {
-      while (_screen.length < nextRows) {
-        _screen.add(_createBlankLine(nextCols));
+    var adjustedCursorRow = cursorRow;
+    if (buffer.length < nextRows) {
+      while (buffer.length < nextRows) {
+        buffer.add(_createBlankLine(nextCols));
       }
-    } else if (_screen.length > nextRows) {
-      int excess = _screen.length - nextRows;
-      while (excess > 0 && _screen.length - 1 > _cursorRow) {
-        _screen.removeLast();
+    } else if (buffer.length > nextRows) {
+      int excess = buffer.length - nextRows;
+      while (excess > 0 && buffer.length - 1 > adjustedCursorRow) {
+        buffer.removeLast();
         excess--;
       }
       if (excess > 0) {
-        if (!_isAltScreen) {
+        if (pushToScrollback) {
           for (int i = 0; i < excess; i++) {
-            _scrollback.add(_screen[i]);
+            _scrollback.add(buffer[i]);
           }
-          while (_scrollback.length > maxScrollback) {
-            _scrollback.removeAt(0);
-          }
+          _trimScrollbackOverflow();
         }
-        _screen.removeRange(0, excess);
-        _cursorRow = math.max(0, _cursorRow - excess);
+        buffer.removeRange(0, excess);
+        adjustedCursorRow = math.max(0, adjustedCursorRow - excess);
       }
+    }
+    return adjustedCursorRow.clamp(0, nextRows - 1);
+  }
+
+  /// Resizes the terminal grid to [cols] × [rows].
+  void resize(int cols, int rows) {
+    final nextCols = math.max(1, cols);
+    final nextRows = math.max(1, rows);
+    if (nextCols == _cols && nextRows == _rows) return;
+
+    _cursorRow = _resizeBuffer(
+      _screen,
+      nextCols,
+      nextRows,
+      _cursorRow,
+      pushToScrollback: !_isAltScreen,
+    );
+    if (_savedMainScreen != null) {
+      _savedCursorRow = _resizeBuffer(
+        _savedMainScreen!,
+        nextCols,
+        nextRows,
+        _savedCursorRow,
+        pushToScrollback: true,
+      );
+      _savedCursorCol = _savedCursorCol.clamp(0, nextCols - 1);
     }
 
     _cols = nextCols;
     _rows = nextRows;
+    _pendingWrap = false;
     _cursorRow = _cursorRow.clamp(0, _rows - 1);
     _cursorCol = _cursorCol.clamp(0, _cols - 1);
+    if (_selectionStart != null && _selectionEnd != null) {
+      final maxRow = math.max(0, totalLines - 1);
+      _selectionStart = AdwTerminalPosition(
+        _selectionStart!.row.clamp(0, maxRow),
+        _selectionStart!.col.clamp(0, _cols),
+      );
+      _selectionEnd = AdwTerminalPosition(
+        _selectionEnd!.row.clamp(0, maxRow),
+        _selectionEnd!.col.clamp(0, _cols),
+      );
+      if (_selectionStart == _selectionEnd) {
+        _selectionStart = null;
+        _selectionEnd = null;
+      }
+    }
     notifyListeners();
   }
 
@@ -818,6 +962,7 @@ class AdwTerminalController extends ChangeNotifier {
     _screen = _createBlankScreen(_cols, _rows);
     _cursorRow = 0;
     _cursorCol = 0;
+    _pendingWrap = false;
     _selectionStart = null;
     _selectionEnd = null;
     notifyListeners();
@@ -834,7 +979,9 @@ class AdwTerminalController extends ChangeNotifier {
   void selectWordAt(int row, int col) {
     if (row < 0 || row >= totalLines) return;
     final line = lineAt(row);
-    final c = col.clamp(0, _cols - 1);
+    if (line.isEmpty) return;
+    final lineLen = line.length;
+    final c = col.clamp(0, lineLen - 1);
     bool isWordChar(int code) =>
         (code >= 0x30 && code <= 0x39) ||
         (code >= 0x41 && code <= 0x5A) ||
@@ -855,7 +1002,7 @@ class AdwTerminalController extends ChangeNotifier {
     while (start > 0 && isWordChar(line[start - 1].charCode)) {
       start--;
     }
-    while (end < _cols && isWordChar(line[end].charCode)) {
+    while (end < lineLen && isWordChar(line[end].charCode)) {
       end++;
     }
     setSelection(

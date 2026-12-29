@@ -1,11 +1,7 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart'
-    show
-        LogicalKeyboardKey,
-        MethodChannel,
-        SystemNavigator,
-        SystemUiOverlayStyle;
+    show LogicalKeyboardKey, SystemNavigator, SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 
 import '../../core/adw_insets.dart';
@@ -152,10 +148,21 @@ class _AdwApplicationState extends State<AdwApplication>
       ValueNotifier<BorderRadius>(BorderRadius.zero);
   AppLifecycleState? _appLifecycleState;
   FocusNode? _lastAutoScrolledFocus;
+  late List<LocalizationsDelegate<dynamic>> _cachedLocalizationsDelegates;
+
+  List<LocalizationsDelegate<dynamic>> _buildLocalizationsDelegates() {
+    return <LocalizationsDelegate<dynamic>>[
+      if (widget.localizationsDelegates != null)
+        ...widget.localizationsDelegates!,
+      const AdwLocalizationsDelegate(),
+      DefaultWidgetsLocalizations.delegate,
+    ];
+  }
 
   @override
   void initState() {
     super.initState();
+    _cachedLocalizationsDelegates = _buildLocalizationsDelegates();
     _appLifecycleState = WidgetsBinding.instance.lifecycleState;
     if (widget.enableNativeWindowing != null) {
       AdwSubWindowManager.nativeWindowingEnabled =
@@ -174,6 +181,9 @@ class _AdwApplicationState extends State<AdwApplication>
   @override
   void didUpdateWidget(covariant AdwApplication oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.localizationsDelegates != oldWidget.localizationsDelegates) {
+      _cachedLocalizationsDelegates = _buildLocalizationsDelegates();
+    }
     if (widget.enableNativeWindowing != oldWidget.enableNativeWindowing &&
         widget.enableNativeWindowing != null) {
       AdwSubWindowManager.nativeWindowingEnabled =
@@ -225,10 +235,30 @@ class _AdwApplicationState extends State<AdwApplication>
       );
       const double margin = 12.0;
       ScrollPositionAlignmentPolicy? policy;
-      if (topLeft.dy < margin) {
-        policy = ScrollPositionAlignmentPolicy.keepVisibleAtStart;
-      } else if (bottomRight.dy > viewportBox.size.height - margin) {
-        policy = ScrollPositionAlignmentPolicy.keepVisibleAtEnd;
+      final axisDirection = scrollable.axisDirection;
+      final axis = axisDirectionToAxis(axisDirection);
+      final isReversed = axisDirection == AxisDirection.up ||
+          axisDirection == AxisDirection.left;
+      if (axis == Axis.vertical) {
+        if (topLeft.dy < margin) {
+          policy = isReversed
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart;
+        } else if (bottomRight.dy > viewportBox.size.height - margin) {
+          policy = isReversed
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+              : ScrollPositionAlignmentPolicy.keepVisibleAtEnd;
+        }
+      } else {
+        if (topLeft.dx < margin) {
+          policy = isReversed
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart;
+        } else if (bottomRight.dx > viewportBox.size.width - margin) {
+          policy = isReversed
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+              : ScrollPositionAlignmentPolicy.keepVisibleAtEnd;
+        }
       }
       if (policy != null) {
         Scrollable.ensureVisible(
@@ -261,20 +291,15 @@ class _AdwApplicationState extends State<AdwApplication>
     setState(() {});
   }
 
-  static const MethodChannel _styleChannel =
-      MethodChannel('libadwaitter/style');
   Color? _lastNativeBackground;
 
-  /// Keeps the Android Activity window background equal to the Adwaita window
+  /// Keeps the native host window background equal to the Adwaita window
   /// background so no white frame is exposed while the surface is resized
   /// (virtual keyboard, popovers with search, etc.).
   void _syncNativeWindowBackground(Color color) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (_lastNativeBackground == color) return;
     _lastNativeBackground = color;
-    _styleChannel.invokeMethod<void>('setWindowBackground', <String, Object>{
-      'color': color.toARGB32(),
-    }).catchError((_) {});
+    AdwStyleManager.syncNativeWindowBackground(color).catchError((_) {});
   }
 
   bool _hasAnyPoppableNavigator() {
@@ -330,14 +355,6 @@ class _AdwApplicationState extends State<AdwApplication>
     }
   }
 
-  Iterable<LocalizationsDelegate<dynamic>> get _localizationsDelegates sync* {
-    if (widget.localizationsDelegates != null) {
-      yield* widget.localizationsDelegates!;
-    }
-    yield const AdwLocalizationsDelegate();
-    yield DefaultWidgetsLocalizations.delegate;
-  }
-
   @override
   Widget build(BuildContext context) {
     final effectiveAccent =
@@ -352,7 +369,7 @@ class _AdwApplicationState extends State<AdwApplication>
       color: effectiveCustomAccent ?? effectiveAccent.color,
       debugShowCheckedModeBanner: false,
       locale: widget.locale,
-      localizationsDelegates: _localizationsDelegates,
+      localizationsDelegates: _cachedLocalizationsDelegates,
       localeListResolutionCallback: widget.localeListResolutionCallback,
       localeResolutionCallback: widget.localeResolutionCallback,
       supportedLocales: widget.supportedLocales,
@@ -422,19 +439,18 @@ class _AdwApplicationState extends State<AdwApplication>
                     : content;
                 final MediaQueryData? mq = MediaQuery.maybeOf(context);
                 final bool disableAnims = !animSettings.enableAnimations;
-                final Widget scaledInner =
-                    (mq != null && (textScale != 1.0 || disableAnims))
-                        ? MediaQuery(
-                            data: mq.copyWith(
-                              textScaler: textScale != 1.0
-                                  ? TextScaler.linear(textScale)
-                                  : mq.textScaler,
-                              disableAnimations:
-                                  disableAnims || mq.disableAnimations,
-                            ),
-                            child: inner,
-                          )
-                        : inner;
+                final Widget scaledInner = mq != null
+                    ? MediaQuery(
+                        data: mq.copyWith(
+                          textScaler: textScale != 1.0
+                              ? TextScaler.linear(textScale)
+                              : mq.textScaler,
+                          disableAnimations:
+                              disableAnims || mq.disableAnimations,
+                        ),
+                        child: inner,
+                      )
+                    : inner;
                 final overlayStyle = defaultTheme.colors.isDark
                     ? SystemUiOverlayStyle.light.copyWith(
                         statusBarColor: const Color(0x00000000),
@@ -487,7 +503,17 @@ class _AdwApplicationState extends State<AdwApplication>
                             handle: handle,
                             theme: defaultTheme,
                             animSettings: animSettings,
-                            accentColor: effectiveAccent.color,
+                            textScale: textScale,
+                            accentColor:
+                                effectiveCustomAccent ?? effectiveAccent.color,
+                            locale: widget.locale,
+                            localizationsDelegates:
+                                _cachedLocalizationsDelegates,
+                            localeListResolutionCallback:
+                                widget.localeListResolutionCallback,
+                            localeResolutionCallback:
+                                widget.localeResolutionCallback,
+                            supportedLocales: widget.supportedLocales,
                             scrollBehavior: widget.scrollBehavior ??
                                 const AdwScrollBehavior(),
                           ),
@@ -500,6 +526,7 @@ class _AdwApplicationState extends State<AdwApplication>
                             entry: entry,
                             theme: defaultTheme,
                             animSettings: animSettings,
+                            textScale: textScale,
                             textDirection: Directionality.maybeOf(context) ??
                                 TextDirection.ltr,
                             scrollBehavior: widget.scrollBehavior ??
@@ -536,14 +563,26 @@ class _AdwSubWindowHost extends StatefulWidget {
   final AdwSubWindowHandle handle;
   final AdwThemeData theme;
   final AdwAnimationSettings animSettings;
+  final double textScale;
   final Color accentColor;
+  final Locale? locale;
+  final Iterable<LocalizationsDelegate<dynamic>> localizationsDelegates;
+  final LocaleListResolutionCallback? localeListResolutionCallback;
+  final LocaleResolutionCallback? localeResolutionCallback;
+  final Iterable<Locale> supportedLocales;
   final ScrollBehavior scrollBehavior;
 
   const _AdwSubWindowHost({
     required this.handle,
     required this.theme,
     required this.animSettings,
+    required this.textScale,
     required this.accentColor,
+    required this.locale,
+    required this.localizationsDelegates,
+    required this.localeListResolutionCallback,
+    required this.localeResolutionCallback,
+    required this.supportedLocales,
     required this.scrollBehavior,
   });
 
@@ -561,7 +600,7 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
     super.initState();
     widget.handle.adwController.activeListenable?.addListener(_onActiveChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && !widget.handle.isClosed) {
         _windowFocusScope.requestFocus();
       }
     });
@@ -579,7 +618,9 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
   }
 
   void _onActiveChanged() {
-    if (mounted && widget.handle.adwController.isActive) {
+    if (mounted &&
+        !widget.handle.isClosed &&
+        widget.handle.adwController.isActive) {
       _windowFocusScope.requestFocus();
     }
   }
@@ -598,6 +639,11 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
       title: widget.handle.title,
       color: widget.accentColor,
       debugShowCheckedModeBanner: false,
+      locale: widget.locale,
+      localizationsDelegates: widget.localizationsDelegates,
+      localeListResolutionCallback: widget.localeListResolutionCallback,
+      localeResolutionCallback: widget.localeResolutionCallback,
+      supportedLocales: widget.supportedLocales,
       pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) {
         return AdwNavigationPageRoute<T>(
           settings: settings,
@@ -635,6 +681,20 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
           child: clippedNavigator,
         );
 
+        final MediaQueryData? mq = MediaQuery.maybeOf(context);
+        final bool disableAnims = !widget.animSettings.enableAnimations;
+        final Widget scaledContent = mq != null
+            ? MediaQuery(
+                data: mq.copyWith(
+                  textScaler: widget.textScale != 1.0
+                      ? TextScaler.linear(widget.textScale)
+                      : mq.textScaler,
+                  disableAnimations: disableAnims || mq.disableAnimations,
+                ),
+                child: content,
+              )
+            : content;
+
         return AdwTheme(
           data: widget.theme,
           child: IconTheme(
@@ -652,7 +712,7 @@ class _AdwSubWindowHostState extends State<_AdwSubWindowHost> {
                     behavior: HitTestBehavior.translucent,
                     onPointerDown: (_) =>
                         AdwSubWindowManager.instance.dismissAllPopups(),
-                    child: content,
+                    child: scaledContent,
                   ),
                 ),
               ),
@@ -668,6 +728,7 @@ class _AdwPopupWindowHost extends StatelessWidget {
   final AdwPopupWindowEntry entry;
   final AdwThemeData theme;
   final AdwAnimationSettings animSettings;
+  final double textScale;
   final TextDirection textDirection;
   final ScrollBehavior scrollBehavior;
 
@@ -675,13 +736,17 @@ class _AdwPopupWindowHost extends StatelessWidget {
     required this.entry,
     required this.theme,
     required this.animSettings,
+    required this.textScale,
     required this.textDirection,
     required this.scrollBehavior,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
+    final MediaQueryData? mq = MediaQuery.maybeOf(context);
+    final bool disableAnims = !animSettings.enableAnimations;
+
+    Widget popupTree = Directionality(
       textDirection: textDirection,
       child: AdwTheme(
         data: theme,
@@ -722,6 +787,19 @@ class _AdwPopupWindowHost extends StatelessWidget {
         ),
       ),
     );
+
+    if (mq != null) {
+      popupTree = MediaQuery(
+        data: mq.copyWith(
+          textScaler:
+              textScale != 1.0 ? TextScaler.linear(textScale) : mq.textScaler,
+          disableAnimations: disableAnims || mq.disableAnimations,
+        ),
+        child: popupTree,
+      );
+    }
+
+    return popupTree;
   }
 }
 
@@ -760,13 +838,12 @@ class _AdwWindowShadowFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (radius == BorderRadius.zero) {
-      return child;
-    }
-
+    // Keep ClipRRect (and RepaintBoundary on Linux) mounted at a constant tree
+    // depth even when radius switches between rounded and BorderRadius.zero on
+    // maximize/unmaximize, so descendant state, focus, and toasts are preserved.
     final clipped = ClipRRect(
       borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: radius == BorderRadius.zero ? Clip.none : Clip.antiAlias,
       child: child,
     );
 

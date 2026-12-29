@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/adw_localizations.dart';
 import '../../theme/adw_theme.dart';
 import 'adw_sidebar.dart';
 import 'adw_sidebar_item.dart';
@@ -44,28 +45,36 @@ class AdwSearchResultsView extends StatelessWidget {
   /// Results to display in the sidebar list.
   final List<AdwSearchResult> results;
 
-  /// Section title shown above [results]. Defaults to `'Search Results'`.
-  final String resultsTitle;
+  /// Section title shown above [results]. Defaults to
+  /// `AdwLocalizations.of(context).searchResultsTitle`.
+  final String? resultsTitle;
 
-  /// Message shown when [query] is non-empty and [results] is empty.
-  final String emptyResultsText;
+  /// Message shown when [query] is non-empty and [results] is empty. Defaults
+  /// to `AdwLocalizations.of(context).emptySearchResultsText`.
+  final String? emptyResultsText;
 
-  /// Message shown when [query] is empty and [results] is empty.
-  final String emptyQueryText;
+  /// Message shown when [query] is empty and [results] is empty. Defaults to
+  /// `AdwLocalizations.of(context).emptySearchQueryText`.
+  final String? emptyQueryText;
 
   /// Creates a sidebar search results view.
   const AdwSearchResultsView({
     super.key,
     required this.query,
     required this.results,
-    this.resultsTitle = 'Search Results',
-    this.emptyResultsText = 'No results found',
-    this.emptyQueryText = 'Type to search',
+    this.resultsTitle,
+    this.emptyResultsText,
+    this.emptyQueryText,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = AdwTheme.of(context);
+    final l10n = AdwLocalizations.of(context);
+    final effectiveResultsTitle = resultsTitle ?? l10n.searchResultsTitle;
+    final effectiveEmptyResultsText =
+        emptyResultsText ?? l10n.emptySearchResultsText;
+    final effectiveEmptyQueryText = emptyQueryText ?? l10n.emptySearchQueryText;
     final trimmedQuery = query.trim();
     final baseStyle = DefaultTextStyle.of(context).style;
     final highlightStyle = baseStyle.copyWith(
@@ -76,7 +85,7 @@ class AdwSearchResultsView extends StatelessWidget {
     return AdwSidebar(
       sections: [
         AdwSidebarSection(
-          title: resultsTitle,
+          title: effectiveResultsTitle,
           items: results.isEmpty
               ? [
                   Padding(
@@ -85,7 +94,9 @@ class AdwSearchResultsView extends StatelessWidget {
                       vertical: 10,
                     ),
                     child: Text(
-                      trimmedQuery.isEmpty ? emptyQueryText : emptyResultsText,
+                      trimmedQuery.isEmpty
+                          ? effectiveEmptyQueryText
+                          : effectiveEmptyResultsText,
                       style: theme.typography.caption.copyWith(
                         color: theme.colors.windowForeground.withValues(
                           alpha: 0.6,
@@ -146,33 +157,32 @@ class AdwSearchResultsView extends StatelessWidget {
     if (query.isEmpty || text.isEmpty) {
       return [TextSpan(text: text, style: baseStyle)];
     }
-    final lowerText = text.toLowerCase();
-    final lowerQuery = query.toLowerCase();
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(text);
     final spans = <InlineSpan>[];
     var start = 0;
 
-    while (true) {
-      final index = lowerText.indexOf(lowerQuery, start);
-      if (index < 0) {
-        if (start < text.length) {
-          spans.add(TextSpan(text: text.substring(start), style: baseStyle));
-        }
-        break;
-      }
-      if (index > start) {
+    for (final match in matches) {
+      if (match.start > start) {
         spans.add(
-          TextSpan(text: text.substring(start, index), style: baseStyle),
+          TextSpan(text: text.substring(start, match.start), style: baseStyle),
         );
       }
       spans.add(
         TextSpan(
-          text: text.substring(index, index + query.length),
+          text: text.substring(match.start, match.end),
           style: highlightStyle,
         ),
       );
-      start = index + query.length;
+      start = match.end;
     }
 
-    return spans;
+    if (start < text.length) {
+      spans.add(TextSpan(text: text.substring(start), style: baseStyle));
+    }
+
+    return spans.isEmpty ? [TextSpan(text: text, style: baseStyle)] : spans;
   }
 }
