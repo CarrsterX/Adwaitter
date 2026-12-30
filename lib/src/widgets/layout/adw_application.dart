@@ -492,9 +492,10 @@ class _AdwApplicationState extends State<AdwApplication>
                   listenable: AdwSubWindowManager.instance,
                   builder: (context, appSubtree) {
                     final handles = AdwSubWindowManager.instance.windows
-                        .where((handle) => handle.isNativeWindow);
+                        .where((handle) => handle.isNativeWindowReady);
                     final popups =
-                        adwInternalPopups(AdwSubWindowManager.instance);
+                        adwInternalPopups(AdwSubWindowManager.instance)
+                            .where((entry) => entry.handle.isReady);
                     final subViews = <Widget>[
                       ...handles.map((handle) {
                         return adwInternalBuildWindowView(

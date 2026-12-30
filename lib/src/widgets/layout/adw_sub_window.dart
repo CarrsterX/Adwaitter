@@ -44,6 +44,7 @@ abstract class AdwNativeSubWindow {
   int get viewId;
   String get title;
   bool get isDestroyed;
+  bool get isReady => true;
   void setTitle(String title);
   void activate();
   void destroy();
@@ -59,6 +60,7 @@ abstract class AdwNativeSubWindow {
 abstract class AdwNativePopupHandle {
   int get viewId;
   bool get isDestroyed;
+  bool get isReady => true;
   void destroy();
   Widget buildView({required Key key, required Widget child});
 }
@@ -144,6 +146,11 @@ class AdwSubWindowHandle {
         _title = title;
 
   bool get isNativeWindow => _nativeWindow != null;
+
+  bool get isNativeWindowReady =>
+      _nativeWindow != null &&
+      !_nativeWindow!.isDestroyed &&
+      _nativeWindow!.isReady;
 
   bool get isClosed => _isClosed;
 
@@ -504,6 +511,10 @@ class AdwSubWindowManager extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Schedules a listener update after an asynchronous native view finishes
+  /// creation and becomes ready to mount inside `ViewCollection`.
+  void notifyNativeViewReady() => _notifyListenersSafely();
 
   /// Dismisses all active native floating popups.
   void dismissAllPopups() {
