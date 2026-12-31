@@ -228,7 +228,7 @@ AdwPopoverHandle showAdwPopover({
   AdwPopoverHandle._activeOwner = effectiveOwner;
 
   final windowingDelegate = AdwSubWindowManager.nativeWindowingDelegate;
-  if (AdwSubWindowManager.isNativeLinuxWindowingSupported &&
+  if (AdwSubWindowManager.isNativeDesktopWindowingSupported &&
       windowingDelegate != null) {
     _AdwPopoverPlacement? linuxPlacement;
     ({AdwNativePopupHandle handle, VoidCallback disposePlacement})? created;

@@ -35,8 +35,7 @@ class _AdwTextSelectionToolbarState extends State<_AdwTextSelectionToolbar> {
 
   bool get _useFreeNativePopup =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.linux &&
-      AdwSubWindowManager.isNativeLinuxWindowingSupported &&
+      AdwSubWindowManager.isNativeDesktopWindowingSupported &&
       AdwSubWindowManager.instance.isRootWindowRegistered;
 
   @override

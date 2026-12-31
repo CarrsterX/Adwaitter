@@ -6,7 +6,7 @@
 
 Cross-platform **GNOME Adwaita UI** widget library and design system for Flutter (`package:flutter/widgets.dart`), built with **zero external dependencies**, zero dependency on Material or Cupertino, and **100% pure Dart/Flutter** — compatible with Linux, Android, iOS, macOS, Windows, and Web/WASM.
 
-> **Requirements:** Flutter `>= 3.50.0` (enable `flutter config --enable-windowing` for native multi-window support).
+> **Requirements:** Flutter `>= 3.50.0`. Native desktop multi-window in `libadwaitter` uses Flutter's public multi-view APIs directly (no `flutter config --enable-windowing` flag required).
 >
 > **Known Issue (KDE Plasma / KWin Wayland):** Some Flutter `3.50.x` builds fail to initialize the OpenGL context on secondary windows under KDE/KWin Wayland (`Failed to setup compositor shaders, unable to make OpenGL context current`), causing child windows to render transparent. **Flutter `3.50.1`** works reliably on both GNOME and KDE Plasma.
 >
